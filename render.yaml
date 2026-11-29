@@ -1,10 +1,10 @@
 # Render Blueprint
 # Render 대시보드 > New > Blueprint 에서 이 저장소를 선택하면 아래 서비스가 만들어진다.
 #
-# Sandbox(develop 브랜치) 프론트엔드 정적 사이트 2개, 새 Core 백엔드(테스트용), Core와 같은 코드로 도는
+# Sandbox(develop 브랜치) 프론트엔드 정적 사이트 2개, Core 백엔드, Core와 같은 코드로 도는
 # Background Worker(챌린지 회차 자동 생성·예약 메일·작업 큐)를 정의한다.
-# 사이트의 /api/* 요청은 아직 기존 서버(121.254.254.52:8200)로 넘긴다. 새 백엔드는 로그인 토큰이
-# 기존 서버와 달라서, 주요 기능을 모두 옮긴 뒤 destination을 Core 주소로 한 번에 바꾼다.
+# 사이트의 /api/* 요청은 Sandbox Core(altosfunding-core-sandbox)로 넘긴다 (기존 서버에서 한 번에 전환).
+# 운영(Live) 서비스는 main 브랜치 기준의 별도 Blueprint 파일(render.live.yaml)로 정의한다.
 
 services:
   # ── 사용자 웹 ───────────────────────────────────────────────
@@ -35,7 +35,7 @@ services:
       # 위에서부터 순서대로 적용된다. 실제 파일이 있으면 규칙보다 파일이 먼저다.
       - type: rewrite
         source: /api/*
-        destination: http://121.254.254.52:8200/api/*
+        destination: https://altosfunding-core-sandbox.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
@@ -68,13 +68,13 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: http://121.254.254.52:8200/api/*
+        destination: https://altosfunding-core-sandbox.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
 
-  # ── 새 Core 백엔드 (테스트용) ──────────────────────────────
-  # 지금은 사이트와 연결하지 않고 별도 주소(https://altosfunding-core-sandbox.onrender.com)로만 확인한다.
+  # ── Core 백엔드 (Sandbox) ──────────────────────────────────
+  # 웹·백오피스의 /api/* 가 이 서비스로 연결된다. 직접 주소: https://altosfunding-core-sandbox.onrender.com
   # - API 문서: /docs, DB 연결 확인: /health/db
   # - 로컬 웹에서 시험할 때: frontend/web/.env.local 의 API_PROXY_TARGET 을 이 주소로 바꾼다.
   - type: web
