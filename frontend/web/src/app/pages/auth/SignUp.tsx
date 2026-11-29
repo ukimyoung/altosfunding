@@ -44,7 +44,7 @@ export function SignUp() {
   };
 
   const handleGoogleSignIn = () => {
-    navigateToGoogleAuth();
+    navigateToGoogleAuth(searchParams.get('ref')?.trim() || referralCode);
   };
 
   useEffect(() => {
