@@ -13,7 +13,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.security import decrypt_text
 from app.services import challenge_order as orders
-from app.services import mt4, payout_settings
+from app.services import mt4, payout, payout_settings
 from app.services.wallet import as_float, day_range
 
 PAYMENT_METHOD_LABEL = "통합 지갑 (USDT)"
@@ -406,7 +406,7 @@ async def my_account(session: AsyncSession, user: User, account_id: uuid.UUID) -
         "leverage": a.leverage,
         # 출금 가능 수익 = max(0, 잔고 − 자본금) (기존 서버와 같음)
         "available_balance": max(0.0, out["total_profit"]),
-        "total_completed_payout": 0.0,
+        "total_completed_payout": float((await payout.completed_amounts(session, [a.id])).get(a.id, 0)),
         "session_id": a.challenge_id,
         "session_name": c.name if c else None,
         "start_at": a.start_at,
