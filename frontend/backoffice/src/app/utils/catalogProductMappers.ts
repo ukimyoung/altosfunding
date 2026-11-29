@@ -67,6 +67,7 @@ export const mapCatalogProductToFundedProduct = (product: CatalogProduct): Funde
   maxDrawdownVip: null,
   creationDelayHours: product.funding_start_delay_hours,
   relatedChallengeId: product.related_id ?? '',
+  payoutPeriodDays: product.payout_period_days ?? null,
 });
 
 export const mapCatalogProductToLiveDemoProduct = (

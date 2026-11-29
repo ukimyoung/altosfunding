@@ -70,4 +70,6 @@ export interface FundedProduct {
   creationDelayHours: number | null;
   /** 연관 챌린지 상품 id (예: 1001). 빈 문자열이면 연결 없음 */
   relatedChallengeId?: string;
+  /** 출금 주기(일). 펀디드 시작 또는 마지막 지급 후 이 일수가 지나야 다시 출금 신청 가능. 0이면 제한 없음 */
+  payoutPeriodDays: number | null;
 }

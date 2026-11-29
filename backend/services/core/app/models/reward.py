@@ -41,7 +41,7 @@ class TradingBonusRecord(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
-    payout_request_id: Mapped[int] = mapped_column(BigInteger)
+    payout_request_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_requests.id"))
     mt4_login: Mapped[int | None] = mapped_column(BigInteger)
     trader_profit: Mapped[Decimal | None] = mapped_column(Money)
     profit_split_pct: Mapped[Decimal | None] = mapped_column(Numeric(9, 4))

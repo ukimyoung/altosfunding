@@ -3,6 +3,7 @@
 core.platform_config PAYOUT scope
 - profit_split_pct: 트레이더 몫 % (50~100). 바꿀 때마다 core.platform_config_history에 남긴다.
 - network_fees: [{name, desc, fee, is_active}] — 웹 입금·출금 팝업의 네트워크 목록과 출금 수수료
+- min_payout_amount: 펀디드 수익 출금 최소 금액 (USDT, 분배 전 수익 기준). 0이면 제한 없음.
 """
 
 import math
@@ -19,6 +20,7 @@ SCOPE = "PAYOUT"
 PROFIT_SPLIT_KEY = "profit_split_pct"
 NETWORK_FEES_KEY = "network_fees"
 DEFAULT_PROFIT_SPLIT = 80.0
+MIN_PAYOUT_KEY = "min_payout_amount"
 
 
 async def _save(session: AsyncSession, key: str, value: object, description: str) -> None:
@@ -97,3 +99,31 @@ async def set_network_fees(session: AsyncSession, networks: list[dict]) -> list[
     await _save(session, NETWORK_FEES_KEY, rows, "네트워크별 출금 수수료")
     await session.commit()
     return await get_network_fees(session)
+
+
+async def get_min_payout_amount(session: AsyncSession) -> float:
+    value = await session.scalar(
+        select(PlatformConfig.value).where(PlatformConfig.scope == SCOPE, PlatformConfig.key == MIN_PAYOUT_KEY)
+    )
+    try:
+        return max(0.0, round(float(value), 2))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+async def get_payout_rules(session: AsyncSession) -> dict:
+    return {"min_payout_amount": await get_min_payout_amount(session)}
+
+
+async def set_payout_rules(session: AsyncSession, admin: User, min_payout_amount: float) -> dict:
+    new = round(float(min_payout_amount), 2)
+    if new < 0 or new != float(min_payout_amount):
+        raise AppError(422, "invalid_min_payout_amount", "최소 출금 금액은 0 이상, 소수점 둘째 자리까지 입력할 수 있습니다.")
+    old = await get_min_payout_amount(session)
+    if new != old:
+        await _save(session, MIN_PAYOUT_KEY, new, "펀디드 수익 출금 최소 금액 (USDT, 분배 전 수익 기준). 0이면 제한 없음")
+        session.add(
+            PlatformConfigHistory(scope=SCOPE, key=MIN_PAYOUT_KEY, old_value=old, new_value=new, changed_by=admin.id)
+        )
+        await session.commit()
+    return await get_payout_rules(session)
