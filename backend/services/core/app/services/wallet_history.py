@@ -2,6 +2,10 @@
 
 입금 요청과 출금 요청을 한 목록으로 합친다. 두 테이블은 번호 시퀀스를 같이 써서 id가 겹치지 않는다.
 상태 표시: 입금 PENDING/APPROVED/REJECTED, 출금 REQUESTED/APPROVED/REJECTED → Pending / Completed / Failed
+
+백오피스 목록에는 펀디드 수익 출금 신청(Payout, source PAYOUT_REQ)도 합친다 (같은 번호 시퀀스).
+  REQUESTED·FAILED → Pending(승인 대기 — FAILED는 다시 승인하거나 거절), APPROVED → Processing(Worker 지급 중),
+  EXECUTED → Completed, REJECTED → Failed. 기존 화면과 같이 방향은 OUT(펀디드 계좌에서 나가는 돈)으로 보여 준다.
 """
 
 import math
@@ -10,10 +14,11 @@ from datetime import datetime
 from sqlalchemy import String, case, cast, func, literal, null, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import DepositRequest, User, WithdrawalRequest
+from app.models import DepositRequest, PayoutRequest, User, WithdrawalRequest
 from app.services.wallet import as_float, day_range
 
 EXTERNAL_WALLET = "External Wallet"
+PAYOUT = "Payout"
 
 
 def _display_status(status_col):
@@ -24,8 +29,17 @@ def _display_status(status_col):
     )
 
 
-def _requests_union():
-    """입금·출금 요청을 같은 컬럼으로 맞춘 하위 쿼리."""
+def _payout_display_status(status_col):
+    return case(
+        (status_col.in_(("REQUESTED", "FAILED")), literal("Pending")),
+        (status_col == "APPROVED", literal("Processing")),
+        (status_col == "EXECUTED", literal("Completed")),
+        else_=literal("Failed"),
+    )
+
+
+def _requests_union(*, payouts: bool = False):
+    """입금·출금 요청(백오피스는 펀디드 수익 출금 포함)을 같은 컬럼으로 맞춘 하위 쿼리."""
     deposits = select(
         DepositRequest.id.label("id"),
         literal("DEPOSIT_REQ").label("source"),
@@ -43,6 +57,8 @@ def _requests_union():
         literal("입금 요청").label("description"),
         DepositRequest.processed_at.label("processed_at"),
         DepositRequest.created_at.label("created_at"),
+        literal(EXTERNAL_WALLET).label("display_tx_type"),
+        cast(null(), String).label("source_account"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -61,8 +77,37 @@ def _requests_union():
         literal("외부 출금 요청"),
         WithdrawalRequest.processed_at,
         WithdrawalRequest.created_at,
+        literal(EXTERNAL_WALLET),
+        cast(null(), String),
     )
-    return union_all(deposits, withdrawals).subquery("reqs")
+    parts = [deposits, withdrawals]
+    if payouts:
+        parts.append(
+            select(
+                PayoutRequest.id,
+                literal("PAYOUT_REQ"),
+                PayoutRequest.user_id,
+                literal("PAYOUT"),
+                literal("OUT"),
+                PayoutRequest.amount,
+                PayoutRequest.fee,
+                PayoutRequest.status,
+                _payout_display_status(PayoutRequest.status),
+                cast(null(), String),
+                PayoutRequest.network,
+                PayoutRequest.wallet_address,
+                func.coalesce(PayoutRequest.rejected_reason, PayoutRequest.last_error),
+                func.concat(
+                    "펀디드 수익 출금 (수익 ", cast(PayoutRequest.gross_profit, String), " × ",
+                    cast(func.round(PayoutRequest.profit_split_pct, 2), String), "%)",
+                ),
+                func.coalesce(PayoutRequest.executed_at, PayoutRequest.rejected_at),
+                PayoutRequest.created_at,
+                literal(PAYOUT),
+                cast(PayoutRequest.mt4_login, String),
+            )
+        )
+    return union_all(*parts).subquery("reqs")
 
 
 def _apply_dates(stmt, col, start: str | None, end: str | None):
@@ -140,7 +185,7 @@ async def list_my_transactions(
 
 
 def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: str | None, end_date: str | None):
-    r = _requests_union()
+    r = _requests_union(payouts=True)
     nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
     stmt = select(
         r,
@@ -151,11 +196,13 @@ def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: s
     if keyword and keyword.strip():
         kw = f"%{keyword.strip()}%"
         stmt = stmt.where(
-            or_(User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), r.c.tx_hash.ilike(kw), r.c.wallet_address.ilike(kw))
+            or_(
+                User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), r.c.tx_hash.ilike(kw),
+                r.c.wallet_address.ilike(kw), r.c.source_account.ilike(kw),
+            )
         )
-    # 지금은 External Wallet(입금·출금)만 있다. Payout 등은 해당 기능을 옮길 때 합친다.
-    if display_tx_type and display_tx_type.lower() != "all" and display_tx_type != EXTERNAL_WALLET:
-        stmt = stmt.where(literal(False))
+    if display_tx_type and display_tx_type.lower() != "all":
+        stmt = stmt.where(r.c.display_tx_type == display_tx_type)
     stmt = _apply_dates(stmt, r.c.created_at, start_date, end_date)
     return stmt, r
 
@@ -169,12 +216,12 @@ def _admin_item(row) -> dict:
         "user_uid": row.user_uid,
         "user_email": row.user_email,
         "user_nickname": row.user_nickname or row.user_email.split("@")[0],
-        "display_tx_type": EXTERNAL_WALLET,
+        "display_tx_type": row.display_tx_type,
         "tx_type": row.tx_type,
         "direction": row.direction,
         "amount": as_float(row.amount),
         "balance_after": None,
-        "source_account": None,
+        "source_account": row.source_account,
         "status": row.status,
         "display_status": row.display_status,
         "wallet_type": "INTEGRATED",
@@ -208,7 +255,7 @@ async def list_admin_requests(
         order = (r.c.created_at.asc(), r.c.id.asc())  # 오래된 요청부터 처리
     else:
         stmt = stmt.where(r.c.display_status != "Pending")
-        if display_status and display_status in ("Completed", "Failed"):
+        if display_status and display_status in ("Completed", "Failed", "Processing"):
             stmt = stmt.where(r.c.display_status == display_status)
         if direction and direction.upper() in ("IN", "OUT"):
             stmt = stmt.where(r.c.direction == direction.upper())
@@ -236,7 +283,7 @@ async def admin_summary(
                 func.count().filter(is_pending),
                 func.count().filter(~is_pending),
                 func.count().filter(is_pending, sub.c.tx_type == "DEPOSIT"),
-                func.count().filter(is_pending, sub.c.tx_type == "WITHDRAW"),
+                func.count().filter(is_pending, sub.c.direction == "OUT"),  # 외부 출금 + 펀디드 수익 출금
             ).select_from(sub)
         )
     ).one()
@@ -263,7 +310,7 @@ async def admin_totals(
     (status, created_at) include (amount) 인덱스로 회원 검색어가 없으면 테이블을 읽지 않고 합산한다.
     """
     zero = {"total_deposit_amount": 0.0, "total_withdraw_amount": 0.0}
-    # 지금은 External Wallet(입금·출금)만 있다. Payout 등은 해당 기능을 옮길 때 합친다.
+    # 카드는 외부 지갑 입금·출금 금액만 (펀디드 수익 출금은 '펀디드 출금이력'에서 본다)
     if display_tx_type and display_tx_type.lower() != "all" and display_tx_type != EXTERNAL_WALLET:
         return zero
 

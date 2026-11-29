@@ -5,7 +5,14 @@
   2) 신청 화면 → POST /payouts/calculate: 서버가 MT4 잔고로 수익(잔고 − 자본금)을 계산해 트레이더 몫을 보여 준다.
      웹이 보낸 금액은 쓰지 않는다 (기존 서버는 웹 금액을 그대로 믿었음).
   3) POST /payouts/request: 조건 검사 → 계좌 PENDING_PAYOUT + ReadOnly 작업 → 신청 REQUESTED.
-  4) 승인·지급(3단계): Worker가 MT4 잔고에서 수익 전액 차감 → 통합 지갑 적립.
+  4) 관리자 승인 → APPROVED + Worker 지급 작업(payout.execute):
+     a) MT4 거래 잠금 확인 → 잔고가 신청 때와 같고 열린 포지션이 없으면 수익 전액 차감(티켓 기록 후 커밋)
+        - 잔고가 이미 '신청 잔고 − 수익'이면 지난 시도가 응답 없이 차감된 것으로 보고 넘어간다
+        - 잔고가 둘 다 아니면 지급하지 않고 FAILED (관리자 확인)
+     b) 한 트랜잭션: 통합 지갑 적립·분개(차 EXPENSE:FUNDED_PAYOUT / 대 LIABILITY:USER_WALLET) → EXECUTED
+        → 계좌 ACTIVE·잠금 해제 작업 → MDD·Daily Loss 기준선 재설정 → 트레이딩 보너스(비율 0이면 없음) → 완료 메일
+     재시도를 다 쓰면 FAILED. 관리자가 다시 승인하면 차감 기록을 보고 남은 단계부터 이어서 한다.
+  5) 관리자 거절(REQUESTED·FAILED, MT4 차감 전만) → REJECTED, 계좌 INACTIVE(잠금 유지), 거절 메일.
 
 신청 조건
   - 본인 소유 FUNDED 계좌, 발급 완료, 상태 ACTIVE
@@ -39,12 +46,15 @@ from app.models import (
     User,
 )
 from app.services import challenge_order as orders
-from app.services import mt4, payout_settings
+from app.services import jobs, mt4, payout_settings
 
 CENT = Decimal("0.01")
 CURRENCY = "USDT"
 OPEN_STATUSES = ("REQUESTED", "APPROVED", "FAILED")
 POSITION_TYPES = {"BUY", "SELL", "0", "1"}
+EXECUTE_JOB = "payout.execute"
+RESULT_MAIL_JOB = "notify.payout_result"
+EXPENSE = "EXPENSE:FUNDED_PAYOUT"
 # 웹 Funded 상단 카드: 진행 중 계좌
 ACTIVE_ACCOUNT_STATUSES = ("ACTIVE", "IN_PROGRESS", "PENDING_PAYOUT")
 
@@ -378,3 +388,237 @@ async def funding_summary(session: AsyncSession, user: User) -> dict:
         "pending_payout_count": pending_count,
         "by_product": [{"product_id": pid, "product_name": name, "count": n} for pid, name, n in by_product.tuples()],
     }
+
+
+# ── 관리자: 승인·거절 (3단계) ─────────────────────────────────
+
+
+async def _lock_request(session: AsyncSession, payout_id: int) -> PayoutRequest:
+    req = await session.scalar(
+        select(PayoutRequest).where(PayoutRequest.id == payout_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if req is None:
+        raise AppError(404, "payout_not_found", "출금 신청을 찾을 수 없습니다.")
+    return req
+
+
+def _history(session: AsyncSession, req: PayoutRequest, to_status: str, actor: User | None = None, note: str | None = None) -> None:
+    session.add(
+        PayoutRequestHistory(
+            payout_request_id=req.id, from_status=req.status, to_status=to_status,
+            actor_id=actor.id if actor else None, note=note,
+        )
+    )
+
+
+async def approve(session: AsyncSession, admin: User, payout_id: int) -> PayoutRequest:
+    """REQUESTED·FAILED → APPROVED, Worker 지급 작업을 넣는다."""
+    req = await _lock_request(session, payout_id)
+    if req.status not in ("REQUESTED", "FAILED"):
+        raise AppError(409, "invalid_payout_status", f"승인할 수 없는 상태입니다 ({req.status}).")
+    account = await session.get(TradingAccount, req.account_id, with_for_update=True, populate_existing=True)
+    if account is None or account.status != "PENDING_PAYOUT":
+        raise AppError(
+            409, "invalid_account_status",
+            f"계좌가 출금 대기(PENDING_PAYOUT) 상태가 아닙니다 ({account.status if account else '-'}).",
+        )
+    now = _now()
+    _history(session, req, "APPROVED", admin)
+    req.status, req.approved_by, req.approved_at, req.last_error = "APPROVED", admin.id, now, None
+    await jobs.enqueue(
+        session, EXECUTE_JOB, {"payout_id": req.id},
+        dedupe_key=f"payout:{req.id}:{int(now.timestamp() * 1000)}",
+        ref_type="payout_request", ref_id=str(req.id), priority=6, max_attempts=8,
+    )
+    await session.commit()
+    await session.refresh(req)
+    return req
+
+
+async def reject(session: AsyncSession, admin: User, payout_id: int, reason: str | None) -> PayoutRequest:
+    """REQUESTED·FAILED → REJECTED. 계좌는 INACTIVE로 두고 거래 잠금을 유지한다 (관리자가 '거래 재개'로 푼다)."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise AppError(422, "rejection_reason_required", "거절 사유를 입력해 주세요.")
+    req = await _lock_request(session, payout_id)
+    if req.status not in ("REQUESTED", "FAILED"):
+        raise AppError(409, "invalid_payout_status", f"거절할 수 없는 상태입니다 ({req.status}).")
+    if req.mt4_deducted_at is not None:
+        raise AppError(
+            409, "payout_already_deducted",
+            "MT4 잔고에서 이미 수익을 차감했습니다. 거절하지 말고 다시 승인해 지급을 마쳐 주세요.",
+        )
+    now = _now()
+    _history(session, req, "REJECTED", admin, reason)
+    req.status, req.rejected_by, req.rejected_at, req.rejected_reason = "REJECTED", admin.id, now, reason[:500]
+    account = await session.get(TradingAccount, req.account_id, with_for_update=True, populate_existing=True)
+    if account is not None and account.status == "PENDING_PAYOUT":
+        session.add(
+            TradingAccountStatusHistory(
+                account_id=account.id, action="PAYOUT_REJECTED", from_status=account.status, to_status="INACTIVE",
+                reason=f"수익 출금 거절 #{req.id}: {reason}"[:500], changed_by=admin.id,
+            )
+        )
+        account.status = "INACTIVE"
+        await orders.enqueue_read_only(session, account, True)
+    await _enqueue_mail(session, req)
+    await session.commit()
+    await session.refresh(req)
+    return req
+
+
+async def _enqueue_mail(session: AsyncSession, req: PayoutRequest) -> None:
+    await jobs.enqueue(
+        session, RESULT_MAIL_JOB, {"payout_id": req.id},
+        dedupe_key=f"payout-mail:{req.id}:{req.status}", ref_type="payout_request", ref_id=str(req.id),
+    )
+
+
+# ── Worker: 지급 실행 ────────────────────────────────────────
+
+
+class PayoutHalt(Exception):
+    """지급을 멈추고 FAILED로 둘 상황 (재시도해도 같음). 관리자가 확인 후 다시 승인하거나 거절한다."""
+
+
+async def deduct_from_mt4(session: AsyncSession, req: PayoutRequest, account: TradingAccount) -> None:
+    """MT4 잔고에서 수익 전액을 뺀다. 이미 뺐으면(지난 시도) 기록만 남긴다. 끝나면 커밋한다."""
+    if req.mt4_deducted_at is not None:
+        return
+    if not account.is_read_only:
+        # 신청 때 넣은 잠금 작업이 아직 MT4에 반영되지 않았다 → 잠시 뒤 다시
+        await orders.enqueue_read_only(session, account, True)
+        await session.commit()
+        raise RuntimeError("MT4 거래 잠금이 아직 반영되지 않아 잠시 뒤 다시 시도합니다.")
+    client = mt4.client_for(account.mt4_server)
+    data = await client.balance(account.mt4_login)
+    if not data or data.get("balance") is None:
+        raise RuntimeError("MT4 잔고를 조회하지 못했습니다.")
+    balance = _cents(Decimal(str(data["balance"])))
+    expected_after = req.balance_at_request - req.gross_profit
+    if balance == expected_after:
+        # 지난 시도에서 차감 요청이 응답 없이 끝났지만 MT4에는 반영됐다
+        req.mt4_deducted_at = _now()
+        await session.commit()
+        return
+    if balance != req.balance_at_request:
+        raise PayoutHalt(
+            f"MT4 잔고({balance:,.2f})가 신청 때({req.balance_at_request:,.2f})와 달라 지급하지 않았습니다."
+        )
+    positions = [o for o in await client.open_orders(account.mt4_login) if isinstance(o, dict) and _is_position(o)]
+    if positions:
+        raise PayoutHalt(f"열린 포지션 {len(positions)}개가 있어 지급하지 않았습니다.")
+    ticket = await client.balance_operation(
+        account.mt4_login, -float(req.gross_profit), f"Altos payout #{req.id}"[:60]
+    )
+    req.mt4_ticket, req.mt4_deducted_at = ticket, _now()
+    await session.commit()
+
+
+async def _reset_risk_baseline(session: AsyncSession, account: TradingAccount, balance: Decimal) -> None:
+    """지급 뒤 MDD·Daily Loss 기준선을 다시 잡는다 (잔고가 자본금 근처로 돌아오므로 위반으로 보지 않게)."""
+    from app.models import AccountRiskState
+
+    state = await session.get(AccountRiskState, account.id, with_for_update=True)
+    if state is None:
+        return
+    if state.dd_amount is not None:
+        state.dd_floor = balance - Decimal(state.dd_amount)
+    state.peak_close_equity = None
+    state.day_start_balance = balance
+    state.day_start_equity = balance
+    state.last_equity = balance
+    account.balance = balance
+    account.equity = balance
+    account.equity_updated_at = _now()
+
+
+async def _trading_bonus(session: AsyncSession, req: PayoutRequest) -> None:
+    """트레이딩 보너스: 회사 몫 × 추가율(올림 정수), 대기(PENDING). 비율이 0이면 만들지 않는다."""
+    from app.models import TradingBonusRecord
+    from app.services import reward_policy
+
+    rate = Decimal(str((await reward_policy.get_policy(session)).trading_bonus_rate))
+    if rate <= 0:
+        return
+    company = req.gross_profit - req.trader_share
+    bonus = Decimal(math.ceil(company * rate)) if company > 0 else Decimal(0)
+    if bonus <= 0:
+        return
+    session.add(
+        TradingBonusRecord(
+            user_id=req.user_id, payout_request_id=req.id, mt4_login=req.mt4_login, trader_profit=req.trader_share,
+            profit_split_pct=req.profit_split_pct, company_share=company, bonus_rate=rate, bonus_amount=bonus,
+        )
+    )
+
+
+async def complete(session: AsyncSession, req: PayoutRequest, account: TradingAccount) -> None:
+    """MT4 차감 뒤: 지갑 적립·분개·EXECUTED·계좌 재개·기준선·보너스·메일 (한 트랜잭션, 호출한 쪽이 커밋)."""
+    from app.services.wallet import USER_WALLET, Line, _change_balance, _post_journal, get_wallet
+
+    now = _now()
+    wallet = await get_wallet(session, req.user_id, lock=True)
+    description = f"펀디드 수익 출금 #{req.id} (계좌 {req.mt4_login})"
+    journal = await _post_journal(
+        session, entry_type="FUNDED_PAYOUT", description=f"{description} — {req.amount} USDT",
+        lines=[Line(EXPENSE, debit=req.trader_share), Line(USER_WALLET, credit=req.amount, user_id=req.user_id)],
+        reference_type="payout_request", reference_id=req.id,
+    )
+    tx = await _change_balance(
+        session, wallet, tx_type="FUNDED_PAYOUT", direction="IN", amount=req.amount, description=description,
+        journal=journal, reference_type="payout_request", reference_id=req.id,
+    )
+    _history(session, req, "EXECUTED")
+    req.status, req.executed_at, req.wallet_tx_id, req.journal_entry_id, req.last_error = (
+        "EXECUTED", now, tx.id, journal.id, None
+    )
+    if account.status == "PENDING_PAYOUT":
+        session.add(
+            TradingAccountStatusHistory(
+                account_id=account.id, action="PAYOUT_EXECUTED", from_status=account.status, to_status="ACTIVE",
+                reason=f"수익 출금 지급 완료 #{req.id}",
+            )
+        )
+        account.status = "ACTIVE"
+        await orders.enqueue_read_only(session, account, False)
+    await _reset_risk_baseline(session, account, req.balance_at_request - req.gross_profit)
+    await _trading_bonus(session, req)
+    await _enqueue_mail(session, req)
+
+
+async def execute(session: AsyncSession, payout_id: int) -> dict:
+    req = await session.scalar(
+        select(PayoutRequest).where(PayoutRequest.id == payout_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if req is None:
+        raise jobs.PermanentJobError("출금 신청이 없습니다.")
+    if req.status != "APPROVED":
+        return {"skipped": req.status}
+    account = await session.get(TradingAccount, req.account_id, with_for_update=True, populate_existing=True)
+    if account is None or account.mt4_login is None:
+        raise jobs.PermanentJobError("계좌가 없습니다.")
+    try:
+        await deduct_from_mt4(session, req, account)
+    except PayoutHalt as exc:
+        raise jobs.PermanentJobError(str(exc)) from exc
+    # 커밋 뒤 다시 잠근다
+    req = await session.scalar(
+        select(PayoutRequest).where(PayoutRequest.id == payout_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if req.status != "APPROVED":
+        return {"skipped": req.status}
+    account = await session.get(TradingAccount, req.account_id, with_for_update=True, populate_existing=True)
+    await complete(session, req, account)
+    return {"payout_id": req.id, "amount": float(req.amount), "mt4_ticket": req.mt4_ticket}
+
+
+async def mark_failed(session: AsyncSession, payout_id: int, error: str) -> None:
+    req = await session.scalar(
+        select(PayoutRequest).where(PayoutRequest.id == payout_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if req is None or req.status != "APPROVED":
+        return
+    first_line = (error.strip().splitlines() or ["지급 실패"])[0][:500]
+    _history(session, req, "FAILED", note=first_line)
+    req.status, req.last_error = "FAILED", first_line

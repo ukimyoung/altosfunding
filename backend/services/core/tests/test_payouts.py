@@ -1,5 +1,7 @@
-"""펀디드 수익 출금(Payout): 1단계 테이블 제약·설정값·펀디드 상품 출금 주기, 2단계 회원 신청 API (모의 MT4)."""
+"""펀디드 수익 출금(Payout): 1단계 테이블 제약·설정값·펀디드 상품 출금 주기, 2단계 회원 신청 API,
+3단계 관리자 승인·거절과 Worker 지급 (모의 MT4)."""
 
+import asyncio
 import json
 
 import asyncpg
@@ -14,6 +16,7 @@ from tests.test_admin_users import ADMIN_EMAIL, admin_headers  # noqa: F401
 from tests.test_catalog import _product, _ruleset
 from tests.test_challenge_orders import BUYER, buyer  # noqa: F401
 from tests.test_login import member  # noqa: F401
+from tests.test_challenge_orders import _balance, _ledger
 
 RULES = "/api/v1/admin/payout-settings/payout-rules"
 
@@ -149,20 +152,28 @@ LOGIN = 21000001
 
 
 class LiveMt4:
-    """펀디드(live) MT4 모의 서버: 잔고·열린 포지션 조회만."""
+    """펀디드(live) MT4 모의 서버: 잔고·열린 포지션 조회, 잔고 차감, 거래 잠금."""
 
     def __init__(self) -> None:
         self.balance = 10500.0
         self.positions: list[dict] = []
         self.fail = False
+        self.read_only: bool | None = None
         self.calls: list[tuple[str, str]] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.calls.append((request.method, request.url.path))
         if self.fail:
             return httpx.Response(500, json={"code": "MtServerError"})
+        body = json.loads(request.content) if request.content else None
         if request.url.path == f"/api/mt4/accounts/{LOGIN}/balance" and request.method == "GET":
             return httpx.Response(200, json={"balance": self.balance, "equity": self.balance})
+        if request.url.path == f"/api/mt4/accounts/{LOGIN}/balance" and request.method == "POST":
+            self.balance = round(self.balance + body["value"], 2)
+            return httpx.Response(200, json={"orderId": 777001})
+        if request.url.path == f"/api/mt4/accounts/{LOGIN}/readonly":
+            self.read_only = body["value"]
+            return httpx.Response(200)
         if request.url.path == f"/api/mt4/accounts/{LOGIN}/orders/open":
             return httpx.Response(200, json=self.positions)
         return httpx.Response(404)
@@ -310,3 +321,174 @@ def test_payout_request_needs_funded_account(client, admin_headers, buyer, live_
     res = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)})
     assert res.status_code == 400 and res.json()["error_code"] == "invalid_account_tier"
     assert client.post(REQUEST, headers=buyer, json={"account_id": "not-a-uuid"}).status_code == 422
+
+
+# ── 3단계: 관리자 승인·거절, Worker 지급 ─────────────────────────
+
+PENDING_LIST = "/api/v1/admin/wallets/requests/pending"
+HISTORY_LIST = "/api/v1/admin/wallets/requests/history"
+
+
+def _work(rounds=1):
+    from app import db
+    from app.jobs import mt4 as _m, payout as _p  # noqa: F401  처리기 등록
+    from app.worker import run_job_queue
+
+    db.get_engine()
+    for _ in range(rounds):
+        run_sql("update core.jobs set run_at = now() - interval '1 second' where status = 'PENDING'")
+        asyncio.run(run_job_queue(db._sessionmaker))
+
+
+def _requested(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    _, account_id, user_id = _funded_account(client, admin_headers, payout_period_days=0)
+    res = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)})
+    assert res.status_code == 200, res.text
+    _work()  # 거래 잠금 작업
+    assert live_mt4.read_only is True
+    return account_id, user_id, res.json()["id"]
+
+
+def _payout(pid):
+    return run_sql("select * from core.payout_requests where id = $1", pid)[0]
+
+
+def _account(account_id):
+    return run_sql("select status, is_read_only, balance from core.trading_accounts where id = $1", account_id)[0]
+
+
+def test_payout_approve_and_execute(client, admin_headers, buyer, live_mt4, sent_emails):  # noqa: F811
+    account_id, user_id, pid = _requested(client, admin_headers, buyer, live_mt4)
+    # 룰 감시 상태가 있으면 지급 뒤 기준선을 다시 잡는다
+    run_sql(
+        "insert into core.account_risk_state (account_id, capital, dd_amount, dd_floor, peak_close_equity,"
+        " current_trading_date, day_start_balance, day_start_equity, last_equity)"
+        " values ($1, 10000, 1000, 9500, 10500, current_date, 10500, 10500, 10500)", account_id,
+    )
+
+    # 백오피스 '입출금 승인' 목록에 Payout으로 보인다
+    pending = client.get(PENDING_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()
+    assert pending["total"] == 1
+    item = pending["items"][0]
+    assert (item["source"], item["ref_id"], item["display_tx_type"], item["direction"], item["amount"],
+            item["status"], item["display_status"], item["source_account"]) == (
+        "PAYOUT_REQ", pid, "Payout", "OUT", 400.0, "REQUESTED", "Pending", str(LOGIN)
+    )
+    assert client.get(PENDING_LIST, headers=admin_headers, params={"display_tx_type": "External Wallet"}).json()[
+        "total"
+    ] == 0
+    summary = client.get("/api/v1/admin/wallets/requests/summary", headers=admin_headers).json()
+    assert summary["withdraw_pending_count"] == 1
+    assert client.get(PENDING_LIST, headers=admin_headers, params={"keyword": str(LOGIN)}).json()["total"] == 1
+
+    assert client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=buyer).status_code == 403
+    wallet_before = _balance(client, buyer)
+    res = client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "APPROVED"
+    # 지급 중이면 처리 이력에 Processing으로
+    hist = client.get(HISTORY_LIST, headers=admin_headers).json()["items"]
+    assert [(h["source"], h["display_status"]) for h in hist if h["source"] == "PAYOUT_REQ"] == [("PAYOUT_REQ", "Processing")]
+    assert client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers).status_code == 409
+
+    _work(rounds=3)  # 지급 → 잠금 해제·메일
+    row = _payout(pid)
+    assert (row["status"], row["mt4_ticket"], row["mt4_deducted_at"] is not None, row["executed_at"] is not None) == (
+        "EXECUTED", 777001, True, True
+    )
+    assert live_mt4.balance == 10000 and live_mt4.read_only is False
+    assert ("POST", f"/api/mt4/accounts/{LOGIN}/balance") in live_mt4.calls
+    # 통합 지갑에 트레이더 몫, 원장: 차) 펀디드 지급 비용 / 대) 회원 지갑
+    assert _balance(client, buyer) == wallet_before + 400
+    ledger = _ledger()
+    assert ledger["EXPENSE:FUNDED_PAYOUT"] == -400
+    tx = run_sql("select tx_type, direction, amount from core.wallet_transactions where id = $1", row["wallet_tx_id"])[0]
+    assert (tx["tx_type"], tx["direction"], float(tx["amount"])) == ("FUNDED_PAYOUT", "IN", 400)
+    # 계좌 재개
+    acc = _account(account_id)
+    assert (acc["status"], acc["is_read_only"], float(acc["balance"])) == ("ACTIVE", False, 10000)
+    actions = [r["action"] for r in run_sql(
+        "select action from core.trading_account_status_history where account_id = $1 order by id", account_id)]
+    assert actions == ["PAYOUT_REQUEST", "PAYOUT_EXECUTED"]
+    # 기준선 재설정
+    state = run_sql("select dd_floor, peak_close_equity, day_start_balance, day_start_equity from core.account_risk_state")[0]
+    assert (float(state["dd_floor"]), state["peak_close_equity"], float(state["day_start_balance"]),
+            float(state["day_start_equity"])) == (9000, None, 10000, 10000)
+    # 트레이딩 보너스: 회사 몫 100 × 1% → 1 (대기)
+    bonus = run_sql("select payout_request_id, company_share, bonus_amount, status from core.trading_bonus_records")
+    assert [(b["payout_request_id"], float(b["company_share"]), float(b["bonus_amount"]), b["status"]) for b in bonus] == [
+        (pid, 100, 1, "PENDING")
+    ]
+    # 상태 이력·메일
+    assert [r["to_status"] for r in run_sql(
+        "select to_status from core.payout_request_history where payout_request_id = $1 order by id", pid)] == [
+        "REQUESTED", "APPROVED", "EXECUTED"
+    ]
+    assert [m["purpose"] for m in sent_emails if m.get("payout_id") == pid] == ["payout_approved"]
+    hist = client.get(HISTORY_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()["items"]
+    assert [(h["ref_id"], h["display_status"]) for h in hist] == [(pid, "Completed")]
+    # 웹: 누적 정산액
+    assert client.get(f"/api/v1/accounts/{account_id}", headers=buyer).json()["total_completed_payout"] == 400
+
+
+def test_payout_reject(client, admin_headers, buyer, live_mt4, sent_emails):  # noqa: F811
+    account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
+    url = f"/api/v1/admin/payouts/{pid}/reject"
+    assert client.post(url, headers=admin_headers, json={"note": "  "}).json()["error_code"] == "rejection_reason_required"
+    res = client.post(url, headers=admin_headers, json={"note": "거래 패턴 확인 필요"})
+    assert res.status_code == 200, res.text
+    assert (res.json()["status"], res.json()["rejected_reason"]) == ("REJECTED", "거래 패턴 확인 필요")
+    assert client.post(url, headers=admin_headers, json={"note": "x"}).status_code == 409
+    assert client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers).status_code == 409
+    _work(rounds=2)
+    # 계좌는 INACTIVE, MT4 잠금 유지, 잔고 그대로
+    acc = _account(account_id)
+    assert (acc["status"], acc["is_read_only"]) == ("INACTIVE", True)
+    assert live_mt4.balance == 10500 and live_mt4.read_only is True
+    assert [m["purpose"] for m in sent_emails if m.get("payout_id") == pid] == ["payout_rejected"]
+    hist = client.get(HISTORY_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()["items"]
+    assert [(h["display_status"], h["reject_reason"]) for h in hist] == [("Failed", "거래 패턴 확인 필요")]
+    assert run_sql("select count(*) n from core.trading_bonus_records")[0]["n"] == 0
+
+
+def test_payout_balance_changed_fails_then_reapprove(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
+    run_sql("insert into core.platform_config (scope, key, value) values ('REWARD', 'trading_bonus_rate', '0')"
+            " on conflict (scope, key) do update set value = '0'")
+    live_mt4.balance = 10600  # 신청 뒤 잔고가 바뀜
+    client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    _work()
+    row = _payout(pid)
+    assert row["status"] == "FAILED" and "신청 때" in row["last_error"] and row["mt4_deducted_at"] is None
+    assert live_mt4.balance == 10600  # 차감하지 않음
+    # 승인 대기 목록에 다시 나온다 (다시 승인하거나 거절)
+    pending = client.get(PENDING_LIST, headers=admin_headers).json()["items"]
+    assert [(p["status"], p["display_status"]) for p in pending if p["source"] == "PAYOUT_REQ"] == [("FAILED", "Pending")]
+
+    # 잔고를 바로잡고 다시 승인 → 지급. 보너스 비율 0이면 보너스를 만들지 않는다
+    live_mt4.balance = 10500
+    assert client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers).status_code == 200
+    _work(rounds=2)
+    assert _payout(pid)["status"] == "EXECUTED" and live_mt4.balance == 10000
+    assert run_sql("select count(*) n from core.trading_bonus_records")[0]["n"] == 0
+
+
+def test_payout_lost_response_is_not_deducted_twice(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
+    client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    live_mt4.balance = 10000  # 지난 시도가 응답 없이 차감된 상태
+    _work()
+    row = _payout(pid)
+    assert row["status"] == "EXECUTED" and row["mt4_ticket"] is None
+    assert live_mt4.balance == 10000
+    assert ("POST", f"/api/mt4/accounts/{LOGIN}/balance") not in live_mt4.calls
+
+
+def test_payout_waits_for_read_only(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
+    run_sql("update core.trading_accounts set is_read_only = false where id = $1", account_id)
+    client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    _work()
+    assert _payout(pid)["status"] == "APPROVED" and live_mt4.balance == 10500
+    _work(rounds=3)  # 잠금 작업 → 지급 재시도
+    assert _payout(pid)["status"] == "EXECUTED" and live_mt4.balance == 10000

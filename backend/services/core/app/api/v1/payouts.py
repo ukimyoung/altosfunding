@@ -6,15 +6,18 @@
     GET  /payouts/mine                          내 출금 신청 내역
     GET  /accounts/funding-summary              웹 Funded 화면 상단 요약
 
-승인·지급(관리자·Worker)은 다음 단계에서 추가한다.
+관리자 (백오피스 '입출금 승인' 화면에서 Payout 유형으로 함께 보인다: GET /admin/wallets/requests/pending)
+    POST /admin/payouts/{id}/approve   승인 → Worker가 MT4 차감·지갑 적립 (REQUESTED·FAILED)
+    POST /admin/payouts/{id}/reject    거절 {note} → 계좌 INACTIVE·잠금 유지 (REQUESTED·FAILED, MT4 차감 전)
 """
 
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel
 
-from app.deps import CurrentUser, Session
+from app.deps import AdminUser, CurrentUser, Session
 from app.errors import AppError
 from app.schemas.payout import (
     FundingSummary,
@@ -28,6 +31,11 @@ from app.schemas.payout import (
 from app.services import payout as svc
 
 router = APIRouter(tags=["payouts"])
+
+
+class PayoutRejectIn(BaseModel):
+    note: str | None = None
+    reason: str | None = None
 
 
 @router.get("/payouts/check-positions/{account_id}", response_model=PayoutCheckOut, summary="열린 포지션 확인")
@@ -69,3 +77,15 @@ async def my_payouts(
 @router.get("/accounts/funding-summary", response_model=FundingSummary, summary="내 펀디드 계좌 요약")
 async def funding_summary(user: CurrentUser, session: Session) -> dict:
     return await svc.funding_summary(session, user)
+
+
+@router.post("/admin/payouts/{payout_id}/approve", response_model=PayoutOut, summary="펀디드 수익 출금 승인 (관리자)")
+async def approve_payout(payout_id: int, admin: AdminUser, session: Session) -> dict:
+    req = await svc.approve(session, admin, payout_id)
+    return svc.payout_out(req)
+
+
+@router.post("/admin/payouts/{payout_id}/reject", response_model=PayoutOut, summary="펀디드 수익 출금 거절 (관리자)")
+async def reject_payout(payout_id: int, body: PayoutRejectIn, admin: AdminUser, session: Session) -> dict:
+    req = await svc.reject(session, admin, payout_id, body.note or body.reason)
+    return svc.payout_out(req)
