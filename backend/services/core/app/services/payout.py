@@ -622,3 +622,150 @@ async def mark_failed(session: AsyncSession, payout_id: int, error: str) -> None
     first_line = (error.strip().splitlines() or ["지급 실패"])[0][:500]
     _history(session, req, "FAILED", note=first_line)
     req.status, req.last_error = "FAILED", first_line
+
+
+# ── 관리자: 펀디드 출금이력 (4단계) ──────────────────────────
+
+ADMIN_STATUSES = ("REQUESTED", "APPROVED", "EXECUTED", "REJECTED", "FAILED")
+
+
+def _admin_conditions(keyword: str | None, start_date: str | None, end_date: str | None) -> list:
+    from app.services.wallet import day_range
+
+    pr = PayoutRequest
+    cond: list = []
+    if keyword and keyword.strip():
+        kw = f"%{keyword.strip()}%"
+        nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
+        match = [User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw)]
+        digits = keyword.strip()
+        if digits.isdigit():
+            match += [pr.mt4_login == int(digits), pr.id == int(digits)]
+        cond.append(or_(*match))
+    start, end = day_range(start_date, end_date)
+    if start:
+        cond.append(pr.created_at >= start)
+    if end:
+        cond.append(pr.created_at < end)
+    return cond
+
+
+def admin_payout_out(req: PayoutRequest, user: User | None, product_name: str | None = None) -> dict:
+    out = payout_out(req, user)
+    out.update(
+        {
+            "user_uid": user.uid if user else None,
+            "product_name": product_name,
+            "capital": float(req.capital),
+            "balance_at_request": float(req.balance_at_request),
+            "company_share": float(req.gross_profit - req.trader_share),
+            "rejected_at": req.rejected_at,
+            "mt4_ticket": req.mt4_ticket,
+            "mt4_deducted_at": req.mt4_deducted_at,
+            "last_error": req.last_error,
+            "updated_at": req.updated_at,
+        }
+    )
+    return out
+
+
+async def admin_list(
+    session: AsyncSession, *, keyword: str | None, status: str | None, start_date: str | None,
+    end_date: str | None, page: int, size: int,
+) -> dict:
+    pr = PayoutRequest
+    cond = _admin_conditions(keyword, start_date, end_date)
+    if status and status.upper() in ADMIN_STATUSES:
+        cond.append(pr.status == status.upper())
+    base = (
+        select(pr, User, Product.name)
+        .join(User, User.id == pr.user_id)
+        .join(TradingAccount, TradingAccount.id == pr.account_id)
+        .outerjoin(Product, Product.product_id == TradingAccount.product_id)
+        .where(*cond)
+    )
+    total = await session.scalar(
+        select(func.count()).select_from(pr).join(User, User.id == pr.user_id).where(*cond)
+    ) or 0
+    rows = await session.execute(base.order_by(pr.created_at.desc(), pr.id.desc()).offset((page - 1) * size).limit(size))
+    return {
+        "items": [admin_payout_out(r, u, name) for r, u, name in rows.tuples()],
+        "total": total, "page": page, "size": size, "pages": math.ceil(total / size) if size else 0,
+    }
+
+
+async def admin_summary(
+    session: AsyncSession, *, keyword: str | None, start_date: str | None, end_date: str | None
+) -> dict:
+    """상단 카드 (검색어·기간만 적용, 상태 필터는 적용하지 않는다)."""
+    pr = PayoutRequest
+    cond = _admin_conditions(keyword, start_date, end_date)
+    executed = pr.status == "EXECUTED"
+    row = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(pr.status.in_(("REQUESTED", "FAILED"))),
+                func.count().filter(pr.status == "APPROVED"),
+                func.count().filter(executed),
+                func.coalesce(func.sum(pr.amount).filter(executed), 0),
+                func.coalesce(func.sum(pr.gross_profit - pr.trader_share).filter(executed), 0),
+                func.count().filter(pr.status == "REJECTED"),
+            )
+            .select_from(pr)
+            .join(User, User.id == pr.user_id)
+            .where(*cond)
+        )
+    ).one()
+    return {
+        "total_count": row[0], "pending_count": row[1], "processing_count": row[2], "executed_count": row[3],
+        "executed_amount": float(row[4]), "company_amount": float(row[5]), "rejected_count": row[6],
+    }
+
+
+async def admin_detail(session: AsyncSession, payout_id: int) -> dict:
+    req = await session.get(PayoutRequest, payout_id)
+    if req is None:
+        raise AppError(404, "payout_not_found", "출금 신청을 찾을 수 없습니다.")
+    user = await session.get(User, req.user_id)
+    account = await session.get(TradingAccount, req.account_id)
+    product = await session.get(Product, account.product_id) if account else None
+    out = admin_payout_out(req, user, product.name if product else None)
+    actors = {
+        uid: email
+        for uid, email in (
+            await session.execute(
+                select(User.id, User.email).where(
+                    User.id.in_([x for x in (req.approved_by, req.rejected_by) if x is not None]
+                                + list(await session.scalars(
+                                    select(PayoutRequestHistory.actor_id).where(
+                                        PayoutRequestHistory.payout_request_id == req.id,
+                                        PayoutRequestHistory.actor_id.is_not(None),
+                                    )
+                                )))
+                )
+            )
+        ).tuples()
+    }
+    history = (
+        await session.scalars(
+            select(PayoutRequestHistory)
+            .where(PayoutRequestHistory.payout_request_id == req.id)
+            .order_by(PayoutRequestHistory.created_at, PayoutRequestHistory.id)
+        )
+    ).all()
+    out.update(
+        {
+            "account_status": account.status if account else None,
+            "approved_by_email": actors.get(req.approved_by),
+            "rejected_by_email": actors.get(req.rejected_by),
+            "history": [
+                {
+                    "from_status": h.from_status, "to_status": h.to_status, "note": h.note,
+                    "actor_email": actors.get(h.actor_id), "created_at": h.created_at,
+                }
+                for h in history
+            ],
+        }
+    )
+    return out

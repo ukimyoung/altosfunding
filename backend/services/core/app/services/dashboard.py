@@ -10,6 +10,7 @@
 """
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +22,7 @@ from app.models.contact import ContactMessage
 from app.models.job import Job, WorkerHeartbeat
 from app.models.reward import RewardRecord, TradingBonusRecord
 from app.models.trading import RuleViolation
-from app.models.wallet import DepositRequest, WithdrawalRequest
+from app.models.wallet import DepositRequest, PayoutRequest, WithdrawalRequest
 from app.services import trading_query as q
 from app.services.wallet import as_float
 
@@ -135,6 +136,16 @@ async def _actions(session: AsyncSession) -> dict:
             )
         )
     ).one()
+    # 입출금 승인 관리 화면에 함께 나오는 펀디드 수익 출금 대기(신청·지급 실패)도 출금 대기에 넣는다
+    payout_count, payout_amount = (
+        await session.execute(
+            select(func.count(), func.coalesce(func.sum(PayoutRequest.amount), 0)).where(
+                PayoutRequest.status.in_(("REQUESTED", "FAILED"))
+            )
+        )
+    ).one()
+    withdraw_count = (withdraw_count or 0) + (payout_count or 0)
+    withdraw_amount = Decimal(withdraw_amount or 0) + Decimal(payout_amount or 0)
     deposit_count = await session.scalar(
         select(func.count()).select_from(DepositRequest).where(DepositRequest.status == "PENDING")
     )
@@ -184,14 +195,28 @@ def _change(cur: float, prev: float) -> float | None:
     return round((cur - prev) / prev * 100, 1)
 
 
+async def _funded_revenue(session: AsyncSession, start: date, end: date) -> float:
+    """매출 현황 펀디드 탭과 같은 기준: 지급 완료(EXECUTED) 수익 출금의 회사 몫, 지급 시각."""
+    s, e = _utc_bounds(start, end)
+    value = await session.scalar(
+        select(func.coalesce(func.sum(PayoutRequest.gross_profit - PayoutRequest.trader_share), 0)).where(
+            PayoutRequest.status == "EXECUTED", PayoutRequest.executed_at >= s, PayoutRequest.executed_at < e
+        )
+    )
+    return round(as_float(value) or 0.0, 2)
+
+
 async def _revenue(session: AsyncSession, start: date, end: date, prev_start: date, prev_end: date) -> dict:
     cur = await _challenge_revenue(session, start, end)
     prev = await _challenge_revenue(session, prev_start, prev_end)
+    f_cur = await _funded_revenue(session, start, end)
+    f_prev = await _funded_revenue(session, prev_start, prev_end)
+    total, total_prev = round(cur + f_cur, 2), round(prev + f_prev, 2)
     return {
         "challenge": {"amount": cur, "prev_amount": prev, "change_pct": _change(cur, prev)},
-        # 펀디드 정산(회사 몫)은 수익 출금·분배 기능을 옮긴 뒤 채운다. 화면은 '준비 중'으로 표시.
-        "funded": {"ready": False, "amount": None, "prev_amount": None, "change_pct": None},
-        "total": {"amount": cur, "prev_amount": prev, "change_pct": _change(cur, prev)},
+        # 펀디드 정산 = 지급 완료된 수익 출금의 회사 몫
+        "funded": {"ready": True, "amount": f_cur, "prev_amount": f_prev, "change_pct": _change(f_cur, f_prev)},
+        "total": {"amount": total, "prev_amount": total_prev, "change_pct": _change(total, total_prev)},
     }
 
 
@@ -464,13 +489,24 @@ async def _grouped(session: AsyncSession, period: str, time_col, product_col, va
 
 
 async def _revenue_trend(session, period, start, end, buckets) -> dict:
+    """products = 챌린지 상품별 매출, funded = 펀디드 정산(회사 몫), totals = 챌린지 + 펀디드."""
     rows = await _grouped(
         session, period, ChallengeOrder.created_at, ChallengeOrder.product_id,
         func.coalesce(func.sum(ChallengeOrder.total_price - ChallengeOrder.refunded_amount), 0),
         (ChallengeOrder.status == "COMPLETED",), start, end,
     )
     products = await _products(session, "CHALLENGE", {r[1] for r in rows if r[2]})
-    return _series(buckets, period, products, rows)
+    out = _series(buckets, period, products, rows)
+    funded = await _simple_trend(
+        session, period, start, end, buckets, PayoutRequest.executed_at,
+        func.coalesce(func.sum(PayoutRequest.gross_profit - PayoutRequest.trader_share), 0),
+        (PayoutRequest.status == "EXECUTED",),
+    )
+    out["challenge_totals"] = out["totals"]
+    out["funded"] = funded["totals"]
+    out["totals"] = [round(c + f, 2) for c, f in zip(out["totals"], funded["totals"], strict=True)]
+    out["sum"] = round(sum(out["totals"]), 2)
+    return out
 
 
 async def _account_trend(session, tier, period, start, end, buckets) -> dict:

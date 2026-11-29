@@ -19,6 +19,7 @@ from app.services.wallet import as_float, day_range
 
 EXTERNAL_WALLET = "External Wallet"
 PAYOUT = "Payout"
+REFERENCE_TYPES = {"DEPOSIT_REQ": "deposit_request", "WITHDRAW_REQ": "withdrawal_request", "PAYOUT_REQ": "payout_request"}
 
 
 def _display_status(status_col):
@@ -38,8 +39,12 @@ def _payout_display_status(status_col):
     )
 
 
-def _requests_union(*, payouts: bool = False):
-    """입금·출금 요청(백오피스는 펀디드 수익 출금 포함)을 같은 컬럼으로 맞춘 하위 쿼리."""
+def _requests_union(*, payouts: str | None = None):
+    """입금·출금 요청 + 펀디드 수익 출금을 같은 컬럼으로 맞춘 하위 쿼리.
+
+    payouts="admin": 모든 신청, 방향 OUT (백오피스 승인·내역 화면, 펀디드 계좌에서 나가는 돈)
+    payouts="wallet": 지급 완료(EXECUTED)만, 방향 IN (웹 거래 내역, 통합 지갑에 들어온 돈)
+    """
     deposits = select(
         DepositRequest.id.label("id"),
         literal("DEPOSIT_REQ").label("source"),
@@ -82,13 +87,13 @@ def _requests_union(*, payouts: bool = False):
     )
     parts = [deposits, withdrawals]
     if payouts:
-        parts.append(
-            select(
+        wallet_view = payouts == "wallet"
+        stmt = select(
                 PayoutRequest.id,
                 literal("PAYOUT_REQ"),
                 PayoutRequest.user_id,
                 literal("PAYOUT"),
-                literal("OUT"),
+                literal("IN" if wallet_view else "OUT"),
                 PayoutRequest.amount,
                 PayoutRequest.fee,
                 PayoutRequest.status,
@@ -102,11 +107,14 @@ def _requests_union(*, payouts: bool = False):
                     cast(func.round(PayoutRequest.profit_split_pct, 2), String), "%)",
                 ),
                 func.coalesce(PayoutRequest.executed_at, PayoutRequest.rejected_at),
-                PayoutRequest.created_at,
+                # 웹 거래 내역은 지갑에 들어온 시각(지급 완료)으로 보여 준다
+                PayoutRequest.executed_at if wallet_view else PayoutRequest.created_at,
                 literal(PAYOUT),
                 cast(PayoutRequest.mt4_login, String),
             )
-        )
+        if wallet_view:
+            stmt = stmt.where(PayoutRequest.status == "EXECUTED")
+        parts.append(stmt)
     return union_all(*parts).subquery("reqs")
 
 
@@ -141,10 +149,11 @@ async def list_my_transactions(
     page: int,
     size: int,
 ) -> dict:
-    r = _requests_union()
+    r = _requests_union(payouts="wallet")
     stmt = select(r).where(r.c.user_id == user.id)
+    # 입금만 = 지갑에 들어온 돈(외부 입금 + 펀디드 수익 지급), 출금만 = 외부 출금
     if category and category.upper() in ("DEPOSIT", "WITHDRAW"):
-        stmt = stmt.where(r.c.tx_type == category.upper())
+        stmt = stmt.where(r.c.direction == ("IN" if category.upper() == "DEPOSIT" else "OUT"))
     if status and status in ("Pending", "Completed", "Failed"):
         stmt = stmt.where(r.c.display_status == status)
     stmt = _apply_dates(stmt, r.c.created_at, start_date, end_date)
@@ -161,10 +170,10 @@ async def list_my_transactions(
                 "date": _iso(row.created_at),
                 "wallet_type": "INTEGRATED",
                 "tx_type": row.tx_type,
-                "label": EXTERNAL_WALLET,
-                "display_tx_type": EXTERNAL_WALLET,
+                "label": row.display_tx_type,
+                "display_tx_type": row.display_tx_type,
                 "direction": row.direction,
-                "reference_type": "deposit_request" if is_in else "withdrawal_request",
+                "reference_type": REFERENCE_TYPES[row.source],
                 "deposit": as_float(row.amount) if is_in else None,
                 "withdraw": None if is_in else as_float(row.amount),
                 "fee": None if is_in else as_float(row.fee),
@@ -185,7 +194,7 @@ async def list_my_transactions(
 
 
 def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: str | None, end_date: str | None):
-    r = _requests_union(payouts=True)
+    r = _requests_union(payouts="admin")
     nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
     stmt = select(
         r,

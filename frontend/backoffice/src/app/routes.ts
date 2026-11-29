@@ -26,6 +26,7 @@ import { DemoAccountPage } from './pages/accounts/DemoAccountPage';
 import { PurchaseHistoryPage } from './pages/purchases/PurchaseHistoryPage';
 import { RevenuePage } from './pages/revenue/RevenuePage';
 import { TransactionHistoryPage } from './pages/transactions/TransactionHistoryPage';
+import { FundedPayoutHistoryPage } from './pages/payouts/FundedPayoutHistoryPage';
 import { LeaderboardPage } from './pages/leaderboards/LeaderboardPage';
 import { TransactionApprovalPage } from './pages/transactions/TransactionApprovalPage';
 import { CompetitionListPage } from './pages/competitions/CompetitionListPage';
@@ -168,6 +169,10 @@ export const router = createBrowserRouter([
       {
         path: appPath(ROUTE_BY_PAGE_ID['transaction-approval']),
         Component: TransactionApprovalPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['funded-payout-history']),
+        Component: FundedPayoutHistoryPage,
       },
       {
         path: appPath(ROUTE_BY_PAGE_ID['ib-partner-management']),
