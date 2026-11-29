@@ -52,7 +52,7 @@ MT4_CHECK_SECONDS = 600
 
 def import_job_handlers() -> None:
     """작업 처리기를 등록하는 모듈을 불러온다. 처리기를 새로 만들면 여기에 추가한다."""
-    from app.jobs import mt4, partner  # noqa: F401
+    from app.jobs import mt4, partner, payout  # noqa: F401
 
 
 # ── 주기 작업 ───────────────────────────────────────────────
