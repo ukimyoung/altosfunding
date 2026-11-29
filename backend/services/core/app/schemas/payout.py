@@ -82,3 +82,52 @@ class FundingSummary(BaseModel):
     pending_payout_amount: float = 0
     pending_payout_count: int = 0
     by_product: list[FundingProductCount] = Field(default_factory=list)
+
+
+# ── 관리자: 펀디드 출금이력 ─────────────────────────────────
+
+
+class AdminPayoutOut(PayoutOut):
+    user_uid: str | None = None
+    product_name: str | None = None
+    capital: float
+    balance_at_request: float
+    company_share: float
+    rejected_at: datetime | None = None
+    mt4_ticket: int | None = None
+    mt4_deducted_at: datetime | None = None
+    last_error: str | None = None
+    updated_at: datetime | None = None
+
+
+class AdminPayoutPage(BaseModel):
+    items: list[AdminPayoutOut]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class AdminPayoutSummary(BaseModel):
+    total_count: int = 0
+    pending_count: int = 0
+    processing_count: int = 0
+    executed_count: int = 0
+    executed_amount: float = 0
+    company_amount: float = 0
+    rejected_count: int = 0
+
+
+class PayoutHistoryOut(BaseModel):
+    from_status: str | None = None
+    to_status: str
+    note: str | None = None
+    actor_email: str | None = None
+    created_at: datetime
+
+
+class AdminPayoutDetail(AdminPayoutOut):
+    account_status: str | None = None
+    approved_by_email: str | None = None
+    rejected_by_email: str | None = None
+    history: list[PayoutHistoryOut] = Field(default_factory=list)

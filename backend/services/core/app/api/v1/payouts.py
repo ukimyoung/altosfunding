@@ -9,6 +9,9 @@
 관리자 (백오피스 '입출금 승인' 화면에서 Payout 유형으로 함께 보인다: GET /admin/wallets/requests/pending)
     POST /admin/payouts/{id}/approve   승인 → Worker가 MT4 차감·지갑 적립 (REQUESTED·FAILED)
     POST /admin/payouts/{id}/reject    거절 {note} → 계좌 INACTIVE·잠금 유지 (REQUESTED·FAILED, MT4 차감 전)
+    GET  /admin/payouts                재무/정산 > 펀디드 출금이력 (전체 신청, 상태·검색어·신청일 필터)
+    GET  /admin/payouts/summary        상단 카드
+    GET  /admin/payouts/{id}           상세 (금액 근거·MT4 차감·상태 이력)
 """
 
 import uuid
@@ -20,6 +23,9 @@ from pydantic import BaseModel
 from app.deps import AdminUser, CurrentUser, Session
 from app.errors import AppError
 from app.schemas.payout import (
+    AdminPayoutDetail,
+    AdminPayoutPage,
+    AdminPayoutSummary,
     FundingSummary,
     PayoutCalculateIn,
     PayoutCalculateOut,
@@ -89,3 +95,35 @@ async def approve_payout(payout_id: int, admin: AdminUser, session: Session) -> 
 async def reject_payout(payout_id: int, body: PayoutRejectIn, admin: AdminUser, session: Session) -> dict:
     req = await svc.reject(session, admin, payout_id, body.note or body.reason)
     return svc.payout_out(req)
+
+
+@router.get("/admin/payouts", response_model=AdminPayoutPage, summary="펀디드 출금이력 (관리자)")
+async def admin_payouts(
+    admin: AdminUser,
+    session: Session,
+    keyword: Annotated[str | None, Query(description="회원 이름·이메일·UID, MT4 번호, 신청 번호")] = None,
+    status: Annotated[str | None, Query(description="REQUESTED | APPROVED | EXECUTED | REJECTED | FAILED")] = None,
+    start_date: Annotated[str | None, Query(description="신청일 YYYY-MM-DD (한국 시간)")] = None,
+    end_date: str | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict:
+    return await svc.admin_list(
+        session, keyword=keyword, status=status, start_date=start_date, end_date=end_date, page=page, size=size
+    )
+
+
+@router.get("/admin/payouts/summary", response_model=AdminPayoutSummary, summary="펀디드 출금이력 요약 (관리자)")
+async def admin_payouts_summary(
+    admin: AdminUser,
+    session: Session,
+    keyword: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    return await svc.admin_summary(session, keyword=keyword, start_date=start_date, end_date=end_date)
+
+
+@router.get("/admin/payouts/{payout_id}", response_model=AdminPayoutDetail, summary="펀디드 출금 상세 (관리자)")
+async def admin_payout_detail(payout_id: int, admin: AdminUser, session: Session) -> dict:
+    return await svc.admin_detail(session, payout_id)

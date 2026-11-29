@@ -492,3 +492,93 @@ def test_payout_waits_for_read_only(client, admin_headers, buyer, live_mt4):  # 
     assert _payout(pid)["status"] == "APPROVED" and live_mt4.balance == 10500
     _work(rounds=3)  # 잠금 작업 → 지급 재시도
     assert _payout(pid)["status"] == "EXECUTED" and live_mt4.balance == 10000
+
+
+# ── 4단계: 펀디드 매출·출금이력·웹 거래 내역·대시보드·거래 재개 ──────────
+
+
+def _executed(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    account_id, user_id, pid = _requested(client, admin_headers, buyer, live_mt4)
+    client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    _work(rounds=3)
+    assert _payout(pid)["status"] == "EXECUTED"
+    return account_id, user_id, pid
+
+
+def test_payout_reports_and_history(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    account_id, user_id, pid = _executed(client, admin_headers, buyer, live_mt4)
+    # 거절된 신청 하나 더 (매출에는 들어가지 않는다)
+    run_sql("update core.trading_accounts set status = 'ACTIVE' where id = $1", account_id)
+    live_mt4.balance = 10300
+    rejected = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)}).json()["id"]
+    client.post(f"/api/v1/admin/payouts/{rejected}/reject", headers=admin_headers, json={"note": "확인 필요"})
+
+    # 매출 현황 > 펀디드: 지급 완료만, 수익·트레이더·회사 몫
+    sales = client.get("/api/v1/admin/reports/sales/funded", headers=admin_headers, params={"period": "daily"}).json()
+    assert sales["summary"] == {"request_count": 1, "request_amount": 500.0, "trader_amount": 400.0, "company_amount": 100.0}
+    assert len(sales["items"]) == 1 and sales["items"][0]["request_count"] == 1
+    assert sales["profit_split"] == {"trader_pct": 80.0, "company_pct": 20.0}
+    none = client.get("/api/v1/admin/reports/sales/funded", headers=admin_headers,
+                      params={"period": "daily", "start_date": "2020-01-01", "end_date": "2020-01-02"}).json()
+    assert none["items"] == [] and none["summary"]["request_count"] == 0
+
+    # 재무/정산 > 펀디드 출금이력
+    listed = client.get("/api/v1/admin/payouts", headers=admin_headers).json()
+    assert [(i["id"], i["status"]) for i in listed["items"]] == [(rejected, "REJECTED"), (pid, "EXECUTED")]
+    first = listed["items"][1]
+    assert (first["product_name"], first["company_share"], first["capital"], first["mt4_ticket"]) == (
+        "Funded 10K", 100.0, 10000.0, 777001
+    )
+    assert client.get("/api/v1/admin/payouts", headers=admin_headers, params={"status": "EXECUTED"}).json()["total"] == 1
+    assert client.get("/api/v1/admin/payouts", headers=admin_headers, params={"keyword": str(LOGIN)}).json()["total"] == 2
+    assert client.get("/api/v1/admin/payouts", headers=admin_headers, params={"keyword": "nobody"}).json()["total"] == 0
+    assert client.get("/api/v1/admin/payouts", headers=buyer).status_code == 403
+    summary = client.get("/api/v1/admin/payouts/summary", headers=admin_headers).json()
+    assert summary == {"total_count": 2, "pending_count": 0, "processing_count": 0, "executed_count": 1,
+                       "executed_amount": 400.0, "company_amount": 100.0, "rejected_count": 1}
+    detail = client.get(f"/api/v1/admin/payouts/{pid}", headers=admin_headers).json()
+    assert detail["approved_by_email"] == ADMIN_EMAIL and detail["account_status"] == "INACTIVE"
+    assert [(h["to_status"], h["actor_email"]) for h in detail["history"]] == [
+        ("REQUESTED", None), ("APPROVED", ADMIN_EMAIL), ("EXECUTED", None)
+    ]
+    rej = client.get(f"/api/v1/admin/payouts/{rejected}", headers=admin_headers).json()
+    assert (rej["rejected_reason"], rej["rejected_by_email"]) == ("확인 필요", ADMIN_EMAIL)
+    assert client.get("/api/v1/admin/payouts/999999", headers=admin_headers).status_code == 404
+
+    # 웹 거래 내역: 지급 완료만 입금(Payout)으로
+    tx = client.get("/api/v1/wallets/me/transactions", headers=buyer).json()["items"]
+    payouts = [i for i in tx if i["display_tx_type"] == "Payout"]
+    assert [(p["id"], p["deposit"], p["direction"], p["display_status"], p["reference_type"]) for p in payouts] == [
+        (pid, 400.0, "IN", "Completed", "payout_request")
+    ]
+    deposits = client.get("/api/v1/wallets/me/transactions", headers=buyer, params={"category": "DEPOSIT"}).json()
+    assert pid in [i["id"] for i in deposits["items"]]
+    withdrawals = client.get("/api/v1/wallets/me/transactions", headers=buyer, params={"category": "WITHDRAW"}).json()
+    assert pid not in [i["id"] for i in withdrawals["items"]]
+
+    # 대시보드: 펀디드 정산(회사 몫)과 합산 매출
+    dash = client.get("/api/v1/admin/dashboard/summary", headers=admin_headers, params={"range": "today"}).json()
+    assert dash["revenue"]["funded"]["amount"] == 100.0 and dash["revenue"]["funded"]["ready"] is True
+    assert dash["revenue"]["total"]["amount"] == dash["revenue"]["challenge"]["amount"] + 100.0
+    trend = client.get("/api/v1/admin/dashboard/trends", headers=admin_headers, params={"metric": "revenue"}).json()
+    assert trend["revenue"]["sum"] == 100.0 and sum(trend["revenue"]["funded"]) == 100.0
+
+
+def test_payout_pending_in_dashboard_actions(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    _requested(client, admin_headers, buyer, live_mt4)
+    actions = client.get("/api/v1/admin/dashboard/summary", headers=admin_headers).json()["actions"]
+    assert actions["withdraw_pending_count"] == 1 and actions["withdraw_pending_amount"] == 400.0
+
+
+def test_rejected_account_resumes_trading(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    """거절로 비활성이 된 펀디드 계좌는 계좌 관리의 '활성 복귀'로 다시 거래한다."""
+    account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
+    client.post(f"/api/v1/admin/payouts/{pid}/reject", headers=admin_headers, json={"note": "확인 필요"})
+    _work()
+    res = client.post(f"/api/v1/admin/accounts/{account_id}/unfreeze", headers=admin_headers)
+    assert res.status_code == 200, res.text
+    _work()
+    acc = _account(account_id)
+    assert (acc["status"], acc["is_read_only"]) == ("ACTIVE", False) and live_mt4.read_only is False
+    # 다시 신청할 수 있다
+    assert client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)}).status_code == 200

@@ -25,6 +25,7 @@ import {
   CalendarClock,
   Ban,
   Handshake,
+  Landmark,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -98,6 +99,7 @@ export const NAV: NavSection[] = [
       { id: 'purchase-history', label: '전체구매/결제이력', icon: CreditCard },
       { id: 'transaction-history', label: '입출금 내역', icon: Wallet2 },
       { id: 'transaction-approval', label: '입출금 승인 관리', icon: Wallet2 },
+      { id: 'funded-payout-history', label: '펀디드 출금이력', icon: Landmark },
       {
         id: 'affiliate-program',
         label: '제휴 프로그램',
@@ -179,6 +181,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'purchase-history': { parts: ['재무/정산', '전체구매/결제이력'] },
   'transaction-history': { parts: ['재무/정산', '입출금 내역'] },
   'transaction-approval': { parts: ['재무/정산', '입출금 승인 관리'] },
+  'funded-payout-history': { parts: ['재무/정산', '펀디드 출금이력'] },
   'affiliate-program': { parts: ['재무/정산', '제휴 프로그램'] },
   'ib-partner-management': { parts: ['재무/정산', '제휴 프로그램', 'IB 파트너 관리'] },
   'affiliate-network': { parts: ['재무/정산', '제휴 프로그램', '네트워크 및 조직도 관리'] },
@@ -229,6 +232,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'purchase-history': '/purchase-history',
   'transaction-history': '/transaction-history',
   'transaction-approval': '/transaction-approval',
+  'funded-payout-history': '/funded-payout-history',
   'ib-partner-management': '/affiliate/ib-partners',
   'affiliate-network': '/affiliate/network',
   'affiliate-commission-detail': '/affiliate/commissions',
