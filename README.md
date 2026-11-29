@@ -55,7 +55,7 @@ supabase db reset                # 로컬 DB에 마이그레이션 + seed 적용
 
 ## 운영(Live) 처음 만들기
 
-1. Supabase production 프로젝트: 리전 Singapore, GitHub 연동(디렉터리 `supabase`, Production branch `main`, Deploy to production 켬), 미리보기 브랜치 끔, Session pooler 연결 문자열 확인.
+1. Supabase production 프로젝트: 리전 Singapore, GitHub 연동(Working directory `.`, Production branch `main`, Deploy to production 켬), Automatic branching 끔, Session pooler 연결 문자열 확인.
 2. `develop` → `main` 첫 머지(merge commit) → production DB에 마이그레이션 적용 확인 (`select count(*) from supabase_migrations.schema_migrations;`).
 3. Render > New > Blueprint > 이 저장소, 브랜치 `main`, 파일 `render.live.yaml`. 입력 칸에 운영 값을 넣는다. 제휴사(`PARTNER_MEMBERS_API_*`)는 받기 전까지 비워 둔다.
 4. Core `/health`·`/health/db`, Worker 로그의 '상태:' 줄 확인.
