@@ -14,7 +14,7 @@
 #
 # 주소: 아래 이름 그대로 만들어지면 https://<서비스 이름>.onrender.com 이 된다.
 # Render가 다른 주소를 주면(이름이 이미 쓰이는 경우) 이 파일의 주소들을 그 주소로 고친다.
-# 도메인(altosfunding.com) 전환 때 WEB_BASE_URL·VITE_API_BASE_URL 을 새 도메인으로 바꾼다.
+# 운영 도메인: 웹 altosfunding.com(www는 Render가 루트로 넘김), 백오피스는 Custom Domains에서 연결.
 
 services:
   # ── 사용자 웹 ───────────────────────────────────────────────
@@ -40,7 +40,7 @@ services:
         sync: false
       # 이 사이트의 주소. Google 로그인 시작 주소와 og:image 에 쓰인다. 값을 바꾸면 사이트를 다시 배포해야 반영된다.
       - key: VITE_API_BASE_URL
-        value: https://altosfunding-web-live.onrender.com
+        value: https://altosfunding.com
     routes:
       # 위에서부터 순서대로 적용된다. 실제 파일이 있으면 규칙보다 파일이 먼저다.
       - type: rewrite
@@ -141,9 +141,9 @@ services:
         value: Altos Funding
       - key: COOKIE_SECURE
         value: "true"
-      # 비밀번호 재설정 메일 링크와 Google 로그인 뒤 돌아갈 주소. 도메인 전환 때 https://altosfunding.com 으로 바꾼다.
+      # 비밀번호 재설정 메일 링크와 Google 로그인 뒤 돌아갈 주소 (운영 도메인).
       - key: WEB_BASE_URL
-        value: https://altosfunding-web-live.onrender.com
+        value: https://altosfunding.com
       # MT4 API (Tools For Brokers). demo: 챌린지 서버(mexn-mt4-alto-demo), live: 펀디드 서버(mexn-mt4-alto). https://... 까지만.
       # Sandbox와 같은 MT4 서버를 쓰므로 상품별 MT4 번호 범위를 Sandbox와 겹치지 않게 백오피스에서 등록한다.
       - key: MT4_DEMO_BASE_URL
@@ -222,7 +222,7 @@ services:
       - key: EMAIL_FROM_NAME
         value: Altos Funding
       - key: WEB_BASE_URL
-        value: https://altosfunding-web-live.onrender.com
+        value: https://altosfunding.com
       - key: MT4_DEMO_BASE_URL
         fromService:
           type: web
