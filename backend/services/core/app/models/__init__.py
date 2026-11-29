@@ -52,6 +52,8 @@ from app.models.wallet import (
     JournalEntry,
     JournalLine,
     LedgerAccount,
+    PayoutRequest,
+    PayoutRequestHistory,
     PlatformConfigHistory,
     Wallet,
     WalletTransaction,
@@ -118,4 +120,6 @@ __all__ = [
     "Wallet",
     "WalletTransaction",
     "WithdrawalRequest",
+    "PayoutRequest",
+    "PayoutRequestHistory",
 ]

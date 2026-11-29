@@ -1,14 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  getPayoutRules,
   getProfitSplitSettings,
   listProfitSplitHistory,
   listNetworkFeeSettings,
   updateNetworkFeeSettings,
+  updatePayoutRules,
   updateProfitSplitSettings,
 } from '@/api/payoutSettings';
 import type {
   ListProfitSplitHistoryParams,
   NetworkFeeSettings,
+  PayoutRules,
   ProfitSplitSettings,
   UpdateNetworkFeeSettingsRequest,
   UpdateProfitSplitSettingsRequest,
@@ -21,6 +24,7 @@ export const payoutSettingsQueryKeys = {
   profitSplitHistory: (params: ListProfitSplitHistoryParams = {}) =>
     [...payoutSettingsQueryKeys.profitSplitHistoryRoot(), params] as const,
   networkFees: () => [...payoutSettingsQueryKeys.all, 'network-fees'] as const,
+  payoutRules: () => [...payoutSettingsQueryKeys.all, 'payout-rules'] as const,
 };
 
 export function useProfitSplitSettingsQuery() {
@@ -35,6 +39,24 @@ export function useProfitSplitHistoryQuery(params: ListProfitSplitHistoryParams 
     queryKey: payoutSettingsQueryKeys.profitSplitHistory(params),
     queryFn: () => listProfitSplitHistory(params),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function usePayoutRulesQuery() {
+  return useQuery({
+    queryKey: payoutSettingsQueryKeys.payoutRules(),
+    queryFn: getPayoutRules,
+  });
+}
+
+export function useUpdatePayoutRulesMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: PayoutRules) => updatePayoutRules(payload),
+    onSuccess: (data: PayoutRules) => {
+      queryClient.setQueryData(payoutSettingsQueryKeys.payoutRules(), data);
+    },
   });
 }
 

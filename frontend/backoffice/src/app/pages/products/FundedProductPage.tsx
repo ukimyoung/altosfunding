@@ -174,6 +174,10 @@ export function FundedProductPage() {
               product.relatedChallengeId ?? '',
               exists.relatedChallengeId ?? '',
             ),
+            payout_period_days: getCatalogProductUpdateValue(
+              product.payoutPeriodDays ?? 0,
+              exists.payoutPeriodDays ?? 0,
+            ),
           },
         },
         {
@@ -202,6 +206,7 @@ export function FundedProductPage() {
           mt4_login_pool_end: product.accountRangeEnd,
           ruleset_id: product.ruleset ?? '',
           related_id: product.relatedChallengeId || null,
+          payout_period_days: product.payoutPeriodDays ?? 0,
         },
         {
           onSuccess: () => {

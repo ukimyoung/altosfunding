@@ -6,6 +6,7 @@ from tests.conftest import run_sql
 from tests.test_admin_users import _create, admin_headers  # noqa: F401
 from tests.test_challenge_orders import BUYER, _balance, _join, _ledger, _work, buyer, fake_mt4, round_  # noqa: F401
 from tests.test_login import _login, member  # noqa: F401
+from tests.test_payouts import executed_payouts
 
 REFERRER = "referrer@example.com"
 WAITING = "waiting@example.com"
@@ -142,12 +143,13 @@ def test_trading_bonuses(client, admin_headers, referrer):  # noqa: F811
     stats = client.get("/api/v1/admin/rewards/trading-bonuses/stats", headers=admin_headers).json()
     assert stats == {"total_accumulated": 0.0, "total_approved": 0.0, "total_pending": 0.0, "trading_bonus_rate": 0.01}
 
-    # 수익 정산이 Core에 생기면 그쪽에서 만든다. 지금은 직접 넣어 승인 흐름만 확인한다.
+    # 보너스는 수익 출금 지급 완료 때 만들어진다. 여기서는 직접 넣어 승인 흐름만 확인한다.
+    payout_ids = executed_payouts(client, admin_headers, REFERRER, 2)
     run_sql(
         "insert into core.trading_bonus_records (user_id, payout_request_id, mt4_login, trader_profit, profit_split_pct,"
         " company_share, bonus_rate, bonus_amount) select id, n, 10000001, 1000, 80, 200, 0.01, 2"
-        " from core.users, generate_series(1, 2) n where email = $1",
-        REFERRER,
+        " from core.users, unnest($2::bigint[]) n where email = $1",
+        REFERRER, payout_ids,
     )
     body = client.get("/api/v1/admin/rewards/trading-bonuses", headers=admin_headers, params={"status": "PENDING"}).json()
     assert body["total"] == 2

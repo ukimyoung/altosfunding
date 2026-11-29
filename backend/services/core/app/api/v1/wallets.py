@@ -12,7 +12,7 @@
     GET  /admin/wallets/requests/history/totals  입출금 내역 상단 카드 (승인된 입금·출금 합계)
     POST /admin/wallets/deposits/{id}/approve|reject
     POST /admin/wallets/withdrawals/{id}/approve|reject
-    GET/PUT /admin/payout-settings/network-fees, profit-split, GET profit-split/history
+    GET/PUT /admin/payout-settings/network-fees, profit-split, payout-rules, GET profit-split/history
 """
 
 import logging
@@ -29,6 +29,8 @@ from app.schemas.wallet import (
     MyAssetOut,
     NetworkFeesUpdate,
     NetworkItem,
+    PayoutRulesOut,
+    PayoutRulesUpdate,
     ProfitSplitHistoryPage,
     ProfitSplitOut,
     ProfitSplitUpdate,
@@ -297,6 +299,16 @@ async def get_profit_split(admin: AdminUser, session: Session) -> dict:
 @admin_router.put("/admin/payout-settings/profit-split", response_model=ProfitSplitOut, summary="기본 수익 분배 비율 저장")
 async def put_profit_split(body: ProfitSplitUpdate, admin: AdminUser, session: Session) -> dict:
     return await payout_settings.set_profit_split(session, admin, body.trader_pct)
+
+
+@admin_router.get("/admin/payout-settings/payout-rules", response_model=PayoutRulesOut, summary="펀디드 수익 출금 조건 (최소 금액)")
+async def get_payout_rules(admin: AdminUser, session: Session) -> dict:
+    return await payout_settings.get_payout_rules(session)
+
+
+@admin_router.put("/admin/payout-settings/payout-rules", response_model=PayoutRulesOut, summary="펀디드 수익 출금 조건 저장")
+async def put_payout_rules(body: PayoutRulesUpdate, admin: AdminUser, session: Session) -> dict:
+    return await payout_settings.set_payout_rules(session, admin, body.min_payout_amount)
 
 
 @admin_router.get("/admin/payout-settings/profit-split/history", response_model=ProfitSplitHistoryPage, summary="분배 비율 변경 이력")

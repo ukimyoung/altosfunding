@@ -5,9 +5,11 @@ import { buildPaginationItems } from '../../components/shared/DataTable';
 import { Toast } from '../../components/shared/Toast';
 import {
   useNetworkFeeSettingsQuery,
+  usePayoutRulesQuery,
   useProfitSplitHistoryQuery,
   useProfitSplitSettingsQuery,
   useUpdateNetworkFeeSettingsMutation,
+  useUpdatePayoutRulesMutation,
   useUpdateProfitSplitSettingsMutation,
 } from '../../queries/payoutSettings';
 
@@ -235,6 +237,10 @@ export function ProfitSplitPage() {
   const { data: networkFeeSettings } = useNetworkFeeSettingsQuery();
   const updateProfitSplitSettings = useUpdateProfitSplitSettingsMutation();
   const updateNetworkFeeSettings = useUpdateNetworkFeeSettingsMutation();
+  const { data: payoutRules } = usePayoutRulesQuery();
+  const updatePayoutRules = useUpdatePayoutRulesMutation();
+  const [minPayoutAmount, setMinPayoutAmount] = useState('');
+  const [isPayoutRulesDirty, setIsPayoutRulesDirty] = useState(false);
   const [traderRatio, setTraderRatio] = useState(80);
   const [companyRatio, setCompanyRatio] = useState(20);
   const [networks, setNetworks] = useState<NetworkFee[]>([]);
@@ -260,6 +266,12 @@ export function ProfitSplitPage() {
       setCompanyRatio(profitSplitSettings.company_pct);
     }
   }, [isProfitSplitDirty, profitSplitSettings?.company_pct, profitSplitSettings?.trader_pct]);
+
+  useEffect(() => {
+    if (isPayoutRulesDirty) return;
+    if (typeof payoutRules?.min_payout_amount !== 'number') return;
+    setMinPayoutAmount(String(payoutRules.min_payout_amount));
+  }, [isPayoutRulesDirty, payoutRules?.min_payout_amount]);
 
   useEffect(() => {
     if (isNetworkFeesDirty) return;
@@ -400,6 +412,33 @@ export function ProfitSplitPage() {
         showToast('네트워크별 출금 수수료 저장에 실패했습니다.', 'warning');
       },
     });
+  };
+
+  const minPayoutValue = Number(minPayoutAmount);
+  const isMinPayoutInvalid =
+    minPayoutAmount.trim() === '' ||
+    !Number.isFinite(minPayoutValue) ||
+    minPayoutValue < 0 ||
+    Math.round(minPayoutValue * 100) !== minPayoutValue * 100;
+
+  const handleSavePayoutRules = () => {
+    if (isMinPayoutInvalid) {
+      showToast('최소 출금 금액은 0 이상, 소수점 둘째 자리까지 입력할 수 있습니다.', 'warning');
+      return;
+    }
+    updatePayoutRules.mutate(
+      { min_payout_amount: minPayoutValue },
+      {
+        onSuccess: (data) => {
+          setIsPayoutRulesDirty(false);
+          setMinPayoutAmount(String(data.min_payout_amount));
+          showToast('펀디드 출금 조건이 저장되었습니다.', 'success');
+        },
+        onError: () => {
+          showToast('펀디드 출금 조건 저장에 실패했습니다.', 'warning');
+        },
+      },
+    );
   };
 
   const handleSaveProfitSplit = () => {
@@ -617,6 +656,82 @@ export function ProfitSplitPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div style={card}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 6,
+              }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 600, color: t.text }}>펀디드 출금 조건</div>
+              <button
+                type="button"
+                onClick={handleSavePayoutRules}
+                disabled={updatePayoutRules.isPending}
+                style={{
+                  height: 30,
+                  padding: '0 16px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: t.accent,
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: updatePayoutRules.isPending ? 'not-allowed' : 'pointer',
+                  opacity: updatePayoutRules.isPending ? 0.65 : 1,
+                }}
+              >
+                {updatePayoutRules.isPending ? '저장 중' : '저장'}
+              </button>
+            </div>
+            <div style={{ fontSize: 12, color: t.textSec, marginBottom: 16 }}>
+              회원이 펀디드 계좌 수익 출금을 신청할 수 있는 최소 수익 금액입니다. 0이면 제한이 없습니다.
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ fontSize: 13, color: t.textSec, flexShrink: 0, width: 110 }}>최소 출금 금액</span>
+              <div style={{ position: 'relative', flex: 1 }}>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={minPayoutAmount}
+                  onChange={(event) => {
+                    setIsPayoutRulesDirty(true);
+                    setMinPayoutAmount(event.target.value);
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    padding: '0 56px 0 12px',
+                    borderRadius: 8,
+                    border: `1px solid ${isMinPayoutInvalid ? '#DC2626' : t.border}`,
+                    background: t.surface2,
+                    color: t.text,
+                    fontSize: 13,
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    fontSize: 12,
+                    color: t.textHint,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  USDT
+                </span>
+              </div>
+            </div>
+            <div style={{ fontSize: 11, color: t.textHint, marginTop: 8 }}>
+              ※ 분배 전 수익(잔고 − 자본금) 기준. 출금 주기는 펀디드 상품별로 '펀디드 상품 수정'에서 설정합니다.
             </div>
           </div>
 

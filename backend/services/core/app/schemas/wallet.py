@@ -74,6 +74,14 @@ class ProfitSplitUpdate(BaseModel):
     trader_pct: float = Field(ge=50, le=100)
 
 
+class PayoutRulesOut(BaseModel):
+    min_payout_amount: float
+
+
+class PayoutRulesUpdate(BaseModel):
+    min_payout_amount: float = Field(ge=0, le=1_000_000)
+
+
 class ProfitSplitHistoryItem(BaseModel):
     id: int
     old_pct: float | None
