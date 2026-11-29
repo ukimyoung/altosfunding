@@ -144,3 +144,51 @@ def test_google_login_not_configured(client, monkeypatch, db):
     res = client.get("/api/v1/auth/google/login", follow_redirects=False)
     assert res.status_code == 503
     assert res.json()["error_code"] == "google_login_not_configured"
+
+
+def _start_with_ref(client, ref):
+    res = client.get(
+        "/api/v1/auth/google/login",
+        params={"prompt": "select_account", "state": "https://local.altosfunding.com:5173", "ref": ref},
+        follow_redirects=False,
+    )
+    assert res.status_code == 302, res.text
+    return parse_qs(urlsplit(res.headers["location"]).query)["state"][0]
+
+
+def _sponsor_of(email):
+    rows = run_sql(
+        "select s.email as sponsor_email from core.users u"
+        " left join core.member_relations r on r.member_id = u.id"
+        " left join core.users s on s.id = r.sponsor_id"
+        f" where u.email = '{email}'"
+    )
+    assert len(rows) == 1
+    return rows[0]["sponsor_email"]
+
+
+def test_google_signup_links_referrer_from_ref(client, monkeypatch, member):  # noqa: F811
+    code = run_sql(f"select referral_code from core.users where email = '{EMAIL.lower()}'")[0]["referral_code"]
+    _fake_google(monkeypatch)
+    res = _callback(client, _start_with_ref(client, code.lower()))
+    assert res.status_code == 302
+    assert "welcome=true" in res.headers["location"]
+    assert _sponsor_of("new.trader@gmail.com") == EMAIL.lower()
+
+
+def test_google_signup_with_unknown_ref_still_signs_up(client, monkeypatch, db):
+    _fake_google(monkeypatch)
+    res = _callback(client, _start_with_ref(client, "NOSUCH99"))
+    assert res.status_code == 302
+    assert "welcome=true" in res.headers["location"]
+    assert _sponsor_of("new.trader@gmail.com") is None
+
+
+def test_google_login_of_existing_member_ignores_ref(client, monkeypatch, member):  # noqa: F811
+    _fake_google(monkeypatch, email="other@gmail.com")
+    _callback(client, _start(client))  # 추천 코드 없이 먼저 가입
+    code = run_sql(f"select referral_code from core.users where email = '{EMAIL.lower()}'")[0]["referral_code"]
+    res = _callback(client, _start_with_ref(client, code))
+    assert res.status_code == 302
+    assert "welcome=true" not in res.headers["location"]
+    assert _sponsor_of("other@gmail.com") is None

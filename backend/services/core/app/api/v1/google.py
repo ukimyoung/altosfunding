@@ -28,10 +28,10 @@ router = APIRouter(prefix="/auth/google", tags=["auth"])
 NONCE_COOKIE = "google_oauth_nonce"
 
 
-def _start(state: str | None, prompt: str | None) -> tuple[str, str]:
+def _start(state: str | None, prompt: str | None, ref: str | None = None) -> tuple[str, str]:
     google_auth.ensure_configured()
     origin = google_auth.resolve_frontend_origin(state)
-    signed_state, nonce = google_auth.create_state(origin)
+    signed_state, nonce = google_auth.create_state(origin, ref)
     return google_auth.authorize_url(signed_state, prompt), nonce
 
 
@@ -39,10 +39,11 @@ def _start(state: str | None, prompt: str | None) -> tuple[str, str]:
 async def google_login_url(
     state: Annotated[str | None, Query(description="로그인 뒤 돌아갈 사용자 웹 주소")] = None,
     prompt: str | None = None,
+    ref: Annotated[str | None, Query(description="가입 초대(추천) 코드. 새로 가입할 때만 연결한다")] = None,
 ) -> dict:
     """주소만 돌려준다. 브라우저가 이 주소로 이동하기 전에 nonce 쿠키가 필요하므로
     일반적으로는 `GET /auth/google/login`을 쓴다."""
-    url, _ = _start(state, prompt)
+    url, _ = _start(state, prompt, ref)
     return {"url": url}
 
 
@@ -50,9 +51,10 @@ async def google_login_url(
 async def google_login(
     state: Annotated[str | None, Query(description="로그인 뒤 돌아갈 사용자 웹 주소")] = None,
     prompt: str | None = None,
+    ref: Annotated[str | None, Query(description="가입 초대(추천) 코드. 새로 가입할 때만 연결한다")] = None,
 ) -> RedirectResponse:
-    """예: `/api/v1/auth/google/login?state=https://altosfunding.com&prompt=select_account`"""
-    url, nonce = _start(state, prompt)
+    """예: `/api/v1/auth/google/login?state=https://altosfunding.com&prompt=select_account&ref=ABCD1234`"""
+    url, nonce = _start(state, prompt, ref)
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, NONCE_COOKIE, nonce, google_auth.STATE_TTL_MINUTES * 60)
     return response
@@ -94,7 +96,9 @@ async def google_callback(
         google_auth.ensure_configured()
         profile = await google_auth.exchange_code(code)
         # 새 회원의 언어는 브라우저 언어로 정한다 (웹에서 언어를 바꾸면 그때 저장된다).
-        user, is_new = await google_auth.find_or_create_user(session, profile, _locale(request))
+        user, is_new = await google_auth.find_or_create_user(
+            session, profile, _locale(request), referral_code=payload.get("ref")
+        )
         auth.ensure_can_sign_in(user)
     except AppError as exc:
         await session.rollback()
