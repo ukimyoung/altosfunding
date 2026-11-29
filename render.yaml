@@ -1,0 +1,262 @@
+# Render Blueprint
+# Render 대시보드 > New > Blueprint 에서 이 저장소를 선택하면 아래 서비스가 만들어진다.
+#
+# Sandbox(develop 브랜치) 프론트엔드 정적 사이트 2개, Core 백엔드, Core와 같은 코드로 도는
+# Background Worker(챌린지 회차 자동 생성·예약 메일·작업 큐)를 정의한다.
+# 사이트의 /api/* 요청은 Sandbox Core(altosfunding-core-sandbox)로 넘긴다 (기존 서버에서 한 번에 전환).
+# 운영(Live) 서비스는 main 브랜치 기준의 별도 Blueprint 파일(render.live.yaml)로 정의한다.
+
+services:
+  # ── 사용자 웹 ───────────────────────────────────────────────
+  - type: web
+    runtime: static
+    name: altosfunding-web-sandbox
+    branch: develop
+    rootDir: frontend
+    buildCommand: npm ci && npm run build:web
+    staticPublishPath: web/dist
+    buildFilter:
+      paths:
+        - frontend/web/**
+        - frontend/shared/**
+        - frontend/package.json
+        - frontend/package-lock.json
+        - frontend/tsconfig.base.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Google reCAPTCHA site key. Google reCAPTCHA 관리 콘솔에서 onrender.com 도메인을 허용해야 로그인·가입이 동작한다.
+      - key: VITE_RECAPTCHA_SITE_KEY
+        sync: false
+      # 이 사이트의 주소 (예: https://altosfunding-web-sandbox.onrender.com). Google 로그인과 og:image 에 쓰인다.
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      # 위에서부터 순서대로 적용된다. 실제 파일이 있으면 규칙보다 파일이 먼저다.
+      - type: rewrite
+        source: /api/*
+        destination: https://altosfunding-core-sandbox.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # ── 관리자 백오피스 ─────────────────────────────────────────
+  - type: web
+    runtime: static
+    name: altosfunding-backoffice-sandbox
+    branch: develop
+    rootDir: frontend
+    buildCommand: npm ci && npm run build:backoffice
+    staticPublishPath: backoffice/dist
+    buildFilter:
+      paths:
+        - frontend/backoffice/**
+        - frontend/shared/**
+        - frontend/package.json
+        - frontend/package-lock.json
+        - frontend/tsconfig.base.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_RECAPTCHA_SITE_KEY
+        sync: false
+    headers:
+      # 관리자 화면은 검색엔진에 노출하지 않는다.
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://altosfunding-core-sandbox.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # ── Core 백엔드 (Sandbox) ──────────────────────────────────
+  # 웹·백오피스의 /api/* 가 이 서비스로 연결된다. 직접 주소: https://altosfunding-core-sandbox.onrender.com
+  # - API 문서: /docs, DB 연결 확인: /health/db
+  # - 로컬 웹에서 시험할 때: frontend/web/.env.local 의 API_PROXY_TARGET 을 이 주소로 바꾼다.
+  - type: web
+    runtime: python
+    name: altosfunding-core-sandbox
+    branch: develop
+    plan: starter
+    region: singapore
+    rootDir: backend/services/core
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - backend/services/core/**
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: sandbox
+      # Supabase staging 프로젝트 > Connect > Session pooler 연결 문자열 (postgresql://... 그대로 넣어도 된다)
+      - key: DATABASE_URL
+        sync: false
+      # JWT 서명, 2FA 비밀키 암호화 등에 쓰는 비밀 값. Render가 임의 값을 만들어 준다. 바꾸면 기존 로그인·2FA가 모두 무효가 된다.
+      - key: SECRET_KEY
+        generateValue: true
+      # 내부 작업 API(/api/v1/internal/jobs/...)를 부를 때 X-System-Api-Key 헤더로 보내는 값.
+      # 주기 작업은 아래 Worker가 하므로 외부 스케줄러는 필요 없다. 수동 점검용으로만 남긴다.
+      - key: SYSTEM_API_KEY
+        generateValue: true
+      # Sumsub KYC. 비어 있으면 KYC 상태 조회만 되고 인증 시작은 "설정되지 않음" 오류가 난다.
+      # 웹훅 주소: https://altosfunding-core-sandbox.onrender.com/api/v1/webhooks/sumsub
+      - key: SUMSUB_APP_TOKEN
+        sync: false
+      - key: SUMSUB_SECRET_KEY
+        sync: false
+      - key: SUMSUB_WEBHOOK_SECRET
+        sync: false
+      - key: SUMSUB_LEVEL_NAME
+        value: id-and-liveness
+      # 비어 있으면 sandbox에서는 reCAPTCHA 검증을 건너뛴다.
+      - key: RECAPTCHA_SECRET_KEY
+        sync: false
+      # 메일 발송 방식. console: Render 로그로만 출력 / ses: AWS SES로 실제 발송.
+      # ses로 바꾸려면 아래 AWS_ACCESS_KEY_ID·AWS_SECRET_ACCESS_KEY·EMAIL_FROM_ADDRESS를 먼저 넣고 대시보드에서 값을 ses로 바꾼다.
+      - key: EMAIL_BACKEND
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        value: ap-southeast-1
+      # SES에서 인증된 발신 주소 (예: noreply@altosfunding.com)
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: Altos Funding
+      - key: COOKIE_SECURE
+        value: "true"
+      # 비밀번호 재설정 메일 링크와 Google 로그인 뒤 돌아갈 기본 주소
+      - key: WEB_BASE_URL
+        value: https://altosfunding-web-sandbox.onrender.com
+      # 로컬 웹(로컬 개발 서버)에서 Google 로그인을 시험할 수 있게 허용
+      - key: FRONTEND_ALLOWED_ORIGINS
+        value: https://local.altosfunding.com:5173
+      # MT4 API (Tools For Brokers). 챌린지 계좌 발급·거래 잠금에 쓴다. 호출은 Worker가 한다.
+      # demo: 챌린지·데모 서버(mexn-mt4-alto-demo), live: 펀디드·라이브 서버(mexn-mt4-alto). 주소는 https://... 까지만 넣는다.
+      - key: MT4_DEMO_BASE_URL
+        sync: false
+      - key: MT4_DEMO_API_KEY
+        sync: false
+      - key: MT4_LIVE_BASE_URL
+        sync: false
+      - key: MT4_LIVE_API_KEY
+        sync: false
+      # 제휴사(10Power·xnsoft) 회원 조회 API. 제휴사가 테스트 주소·전용 키를 발급하기 전까지는 'mock'(가짜 회원 25명)으로 둔다.
+      # 실제 값을 받으면 URL은 https://<10Power 도메인>/api/partner/v1/members 로 바꾸고 키는 대시보드에 입력한다.
+      - key: PARTNER_MEMBERS_API_URL
+        value: mock
+      - key: PARTNER_MEMBERS_API_KEY
+        sync: false
+      # Google 로그인. 비어 있으면 /api/v1/auth/google/* 는 503을 돌려준다.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+
+  # ── Background Worker ───────────────────────────────────────
+  # Core와 같은 코드·같은 DB로 `python -m app.worker`를 돌린다 (HTTP 포트 없음).
+  # - 1분마다: 챌린지 회차 시작·종료 처리와 다음 회차 자동 생성, 예약 수동 메일 발송
+  # - 5초마다: 작업 큐(core.jobs) 처리 (챌린지 MT4 계좌 발급·거래 잠금·발급 메일, 실패 시 재시도, 이력은 core.job_attempts)
+  # - 상태 확인: Core의 GET /api/v1/admin/system/worker (관리자 로그인 필요)
+  # DB·메일 설정은 Core 서비스의 값을 그대로 가져온다 (fromService). Core 값을 바꾸면 Worker도 다시 배포한다.
+  - type: worker
+    runtime: python
+    name: altosfunding-worker-sandbox
+    branch: develop
+    plan: starter
+    region: singapore
+    rootDir: backend/services/core
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.worker
+    buildFilter:
+      paths:
+        - backend/services/core/**
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: sandbox
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: DATABASE_URL
+      # 수신거부 링크 서명에 쓰이므로 Core와 같아야 한다.
+      - key: SECRET_KEY
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: SECRET_KEY
+      - key: EMAIL_BACKEND
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: EMAIL_BACKEND
+      - key: AWS_ACCESS_KEY_ID
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: AWS_ACCESS_KEY_ID
+      - key: AWS_SECRET_ACCESS_KEY
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: AWS_SECRET_ACCESS_KEY
+      - key: AWS_REGION
+        value: ap-southeast-1
+      - key: EMAIL_FROM_ADDRESS
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: EMAIL_FROM_ADDRESS
+      - key: EMAIL_FROM_NAME
+        value: Altos Funding
+      - key: WEB_BASE_URL
+        value: https://altosfunding-web-sandbox.onrender.com
+      # MT4 API 값도 Core에서 가져온다 (사용자는 Core에만 입력).
+      - key: MT4_DEMO_BASE_URL
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: MT4_DEMO_BASE_URL
+      - key: MT4_DEMO_API_KEY
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: MT4_DEMO_API_KEY
+      - key: MT4_LIVE_BASE_URL
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: MT4_LIVE_BASE_URL
+      - key: MT4_LIVE_API_KEY
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: MT4_LIVE_API_KEY
+      # 제휴사 회원 가져오기도 Worker가 한다 (값은 Core에서 가져온다).
+      - key: PARTNER_MEMBERS_API_URL
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: PARTNER_MEMBERS_API_URL
+      - key: PARTNER_MEMBERS_API_KEY
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: PARTNER_MEMBERS_API_KEY
+      # 예약 메일 속 이미지·수신거부 링크의 주소. Worker에는 공개 주소가 없어서 Core 주소를 직접 적는다.
+      - key: CORE_PUBLIC_URL
+        value: https://altosfunding-core-sandbox.onrender.com
