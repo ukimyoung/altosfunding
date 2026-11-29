@@ -13,7 +13,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.security import decrypt_text
 from app.services import challenge_order as orders
-from app.services import mt4, payout_settings
+from app.services import mt4, payout, payout_settings
 from app.services.wallet import as_float, day_range
 
 PAYMENT_METHOD_LABEL = "통합 지갑 (USDT)"
@@ -406,7 +406,7 @@ async def my_account(session: AsyncSession, user: User, account_id: uuid.UUID) -
         "leverage": a.leverage,
         # 출금 가능 수익 = max(0, 잔고 − 자본금) (기존 서버와 같음)
         "available_balance": max(0.0, out["total_profit"]),
-        "total_completed_payout": 0.0,
+        "total_completed_payout": float((await payout.completed_amounts(session, [a.id])).get(a.id, 0)),
         "session_id": a.challenge_id,
         "session_name": c.name if c else None,
         "start_at": a.start_at,
@@ -583,13 +583,53 @@ async def funded_sales(
     session: AsyncSession, *, period: str | None, start_date: str | None, end_date: str | None,
     keyword: str | None, timezone: str | None,
 ) -> dict:
-    """펀디드 매출(수익 출금 요청 분배)은 펀디드·출금 기능을 옮긴 뒤 채운다. 지금은 빈 집계."""
+    """펀디드 매출: 지급이 끝난(EXECUTED) 수익 출금만, 지급 시각(executed_at) 기준으로 묶는다.
+
+    실패·거절·처리 중 신청은 넣지 않는다 (전체 신청은 '펀디드 출금이력'에서 본다).
+    request_amount = 수익(분배 전), trader_amount = 회원 지갑에 지급한 트레이더 몫, company_amount = 나머지(회사 몫).
+    기간·주 경계는 X-Timezone(기본 한국 시간)."""
+    from app.models import PayoutRequest
+
     period = _require_period(period)
-    await _keyword_user_ids(session, keyword)
+    tz = zone(timezone)
+    user_ids = await _keyword_user_ids(session, keyword)
     split = await payout_settings.get_profit_split(session)
+    pr = PayoutRequest
+    bucket = func.date_trunc(PERIOD_UNIT[period], func.timezone(tz.key, pr.executed_at)).label("bucket")
+    filters = [pr.status == "EXECUTED"]
+    start = _local_day_bounds(start_date, tz)
+    end = _local_day_bounds(end_date, tz)
+    if start:
+        filters.append(pr.executed_at >= start)
+    if end:
+        filters.append(pr.executed_at < end + timedelta(days=1))
+    if user_ids is not None:
+        filters.append(pr.user_id.in_(user_ids))
+    rows = await session.execute(
+        select(
+            bucket,
+            func.count(),
+            func.coalesce(func.sum(pr.gross_profit), 0),
+            func.coalesce(func.sum(pr.amount), 0),
+            func.coalesce(func.sum(pr.gross_profit - pr.trader_share), 0),
+        )
+        .where(*filters)
+        .group_by(bucket)
+        .order_by(bucket)
+    )
+    items = []
+    summary = {"request_count": 0, "request_amount": 0.0, "trader_amount": 0.0, "company_amount": 0.0}
+    for bucket_value, count, gross, trader, company in rows.tuples():
+        item = {
+            "date": _bucket_label(bucket_value, period), "request_count": int(count),
+            "request_amount": _f(gross), "trader_amount": _f(trader), "company_amount": _f(company),
+        }
+        items.append(item)
+        for key in summary:
+            summary[key] = round(summary[key] + item[key], 2) if key != "request_count" else summary[key] + item[key]
     return {
         "period": period,
         "profit_split": {"trader_pct": split["trader_pct"], "company_pct": split["company_pct"]},
-        "items": [], "total": 0, "page": 1, "size": 1, "pages": 0,
-        "summary": {"request_count": 0, "request_amount": 0, "trader_amount": 0, "company_amount": 0},
+        "items": items, "total": len(items), "page": 1, "size": max(len(items), 1), "pages": 1 if items else 0,
+        "summary": summary,
     }

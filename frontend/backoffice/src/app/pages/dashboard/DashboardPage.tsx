@@ -393,12 +393,9 @@ export function DashboardPage() {
           {revenue && <Delta value={revenue.challenge} compare={rangeInfo.compare} t={t} />}
         </div>
         <div style={{ ...card, padding: "18px 20px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 600, color: t.textSec, fontFamily: KR }}>펀디드 정산(회사)</span>
-            <ReadyBadge t={t} />
-          </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: t.textHint, fontFamily: MONO }}>-</div>
-          <div style={{ fontSize: 11, color: t.textHint, marginTop: 6, fontFamily: KR }}>펀디드 수익 출금·분배 기능 이후 집계됩니다</div>
+          <div style={{ fontSize: 11, fontWeight: 600, color: t.textSec, marginBottom: 8, fontFamily: KR }}>펀디드 정산(회사)</div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: t.text, fontFamily: MONO }}>{fmtMoney(revenue?.funded.amount)}</div>
+          {revenue && <Delta value={revenue.funded} compare={rangeInfo.compare} t={t} />}
         </div>
         <div style={{ background: "linear-gradient(135deg, #7C6AF7 0%, #5B4EE0 100%)", borderRadius: 12, padding: "18px 20px" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "rgba(255,255,255,0.75)", marginBottom: 8, fontFamily: KR }}>합산 총 매출</div>
@@ -410,7 +407,7 @@ export function DashboardPage() {
       {/* ── 매출 추이 ── */}
       <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24 }}>
         <DashboardTrendCard
-          title="총매출 추이" metric="revenue" caption="챌린지 + 펀디드 합산 매출 (펀디드 준비 중)"
+          title="총매출 추이" metric="revenue" caption="챌린지 매출 + 펀디드 정산(회사 몫) 합산"
           pick={(d) => d.revenue ? { labels: d.revenue.labels, series: [{ label: "총매출", color: "#7C6AF7", values: d.revenue.totals }] } : null}
           formatAxis={fmtMoneyAxis} formatValue={fmtMoney} area pointLabels emptyText="이 구간에는 매출이 없습니다" t={t}
         />

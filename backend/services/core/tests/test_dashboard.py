@@ -45,7 +45,7 @@ def test_summary_and_trends(client, admin_headers, buyer, round_, fake_mt4):  # 
     assert body["range"] == "today"
     assert body["revenue"]["challenge"]["amount"] == 160  # 할인가 80 × 2
     assert body["revenue"]["challenge"]["change_pct"] is None  # 어제 매출 0
-    assert body["revenue"]["funded"]["ready"] is False
+    assert body["revenue"]["funded"]["ready"] is True and body["revenue"]["funded"]["amount"] == 0
     assert body["revenue"]["total"]["amount"] == 160
     assert body["actions"]["kyc_pending"] == 1
     assert set(body["actions"]) >= {"withdraw_pending_count", "deposit_pending_count", "contacts_unanswered",

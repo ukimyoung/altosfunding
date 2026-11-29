@@ -48,6 +48,7 @@ export function FundedProductModal({ product, isOpen, onClose, onSave, onNavigat
       accountRangeStart: null,
       accountRangeEnd: null,
       creationDelayHours: null,
+      payoutPeriodDays: 14,
     }
   );
 
@@ -76,6 +77,7 @@ export function FundedProductModal({ product, isOpen, onClose, onSave, onNavigat
       accountRangeStart: null,
       accountRangeEnd: null,
       creationDelayHours: null,
+      payoutPeriodDays: 14,
     });
   }, [isOpen, product]);
 
@@ -270,6 +272,18 @@ export function FundedProductModal({ product, isOpen, onClose, onSave, onNavigat
                     onChange={(v) => setFormData({ ...formData, relatedChallengeId: v })}
                     t={t}
                   />
+                  <InputField
+                    label="출금 주기"
+                    type="number"
+                    value={formData.payoutPeriodDays == null ? "" : String(formData.payoutPeriodDays)}
+                    onChange={(v) => setFormData({ ...formData, payoutPeriodDays: v === "" ? null : Math.max(0, Math.floor(Number(v))) })}
+                    suffix="일"
+                    placeholder="0"
+                    t={t}
+                  />
+                </div>
+                <div style={{ fontSize: 11, color: t.textHint, marginTop: -8 }}>
+                  ※ 출금 주기: 펀디드 계좌 시작일 또는 마지막 출금 완료일로부터 이 일수가 지나야 다시 출금 신청할 수 있습니다. 0이면 제한 없음.
                 </div>
               </div>
             </div>

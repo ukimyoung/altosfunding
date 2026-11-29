@@ -26,6 +26,8 @@ export interface CatalogProduct {
   funding_start_delay_hours: number | null;
   /** 챌린지 상품: 펀디드 계좌 발급 방법 AUTO(자동) | MANUAL(수동) */
   funded_issue_method?: FundedIssueMethod;
+  /** 펀디드 상품: 출금 주기(일). 0이면 제한 없음 */
+  payout_period_days?: number;
   leverage: number | null;
   duration_days: number | null;
 }
@@ -64,6 +66,7 @@ export interface CreateCatalogProductRequest {
   stop_out_pct?: number | null;
   funding_start_delay_hours?: number | null;
   funded_issue_method?: FundedIssueMethod | null;
+  payout_period_days?: number | null;
   mt4_login_pool_start?: number | null;
   mt4_login_pool_end?: number | null;
   ruleset_id?: string | null;

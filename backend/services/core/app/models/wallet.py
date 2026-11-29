@@ -1,4 +1,7 @@
-"""지갑·원장·입출금 요청. 테이블 정의는 supabase/migrations/20261116050000_core_wallet_ledger.sql."""
+"""지갑·원장·입출금 요청·펀디드 수익 출금.
+
+테이블 정의는 supabase/migrations/20261116050000_core_wallet_ledger.sql, 20261129010000_core_payout_requests.sql.
+"""
 
 import uuid
 from datetime import datetime
@@ -128,4 +131,51 @@ class PlatformConfigHistory(Base):
     old_value: Mapped[object | None] = mapped_column(JSONB)
     new_value: Mapped[object] = mapped_column(JSONB)
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PayoutRequest(Base):
+    """펀디드 수익 출금 신청 (REQUESTED → APPROVED → EXECUTED | REJECTED | FAILED)."""
+
+    __tablename__ = "payout_requests"
+
+    id: Mapped[int] = mapped_column(BigInteger, REQUEST_ID_SEQ, primary_key=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    mt4_login: Mapped[int] = mapped_column(BigInteger)
+    capital: Mapped[Decimal] = mapped_column(Money)
+    balance_at_request: Mapped[Decimal] = mapped_column(Money)
+    gross_profit: Mapped[Decimal] = mapped_column(Money)
+    profit_split_pct: Mapped[Decimal] = mapped_column(Numeric(9, 4))
+    trader_share: Mapped[Decimal] = mapped_column(Money)
+    fee: Mapped[Decimal] = mapped_column(Money, server_default="0")
+    amount: Mapped[Decimal] = mapped_column(Money)
+    currency: Mapped[str] = mapped_column(server_default="USDT")
+    network: Mapped[str | None]
+    wallet_address: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="REQUESTED")
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    approved_at: Mapped[datetime | None]
+    rejected_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    rejected_at: Mapped[datetime | None]
+    rejected_reason: Mapped[str | None]
+    mt4_ticket: Mapped[int | None] = mapped_column(BigInteger)
+    mt4_deducted_at: Mapped[datetime | None]
+    executed_at: Mapped[datetime | None]
+    wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
+    journal_entry_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.journal_entries.id"))
+    last_error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PayoutRequestHistory(Base):
+    __tablename__ = "payout_request_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    payout_request_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_requests.id"))
+    from_status: Mapped[str | None]
+    to_status: Mapped[str]
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    note: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
