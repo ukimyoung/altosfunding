@@ -137,6 +137,8 @@ export const myAssetKo: MyAssetTranslations = {
   depositInfo2: '최소 입금 금액: 10.00 USDT',
   depositInfo3: '입금은 네트워크 블록 승인 완료 후 반영됩니다.',
   depositInfo4: '다른 자산을 전송할 경우 영구적으로 손실될 수 있습니다.',
+  depositInfoBinance:
+    "TxID 경우, 바이낸스 거래소로부터의 입금은 내부 전송이므로 'Off-chain Transfer' 문구 뒤에 표시되는 '12~13자리 숫자로 된 전송 번호'를 입력하세요.",
   depositQrAlt: '{network} USDT 입금 QR 코드',
   selectSupportedNetworkQr: '지원되는 네트워크를 선택하면 입금 QR 코드를 확인할 수 있습니다.',
   cancel: '취소',
