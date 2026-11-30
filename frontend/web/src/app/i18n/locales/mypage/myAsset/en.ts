@@ -139,7 +139,7 @@ export const myAssetEn: MyAssetTranslations = {
   depositInfo3: 'Deposits will be credited after network confirmations',
   depositInfo4: 'Sending other assets may result in permanent loss',
   depositInfoBinance:
-    "Deposits from the Binance exchange are internal transfers, so enter the 12–13 digit transfer number shown after 'Off-chain Transfer'.",
+    "For the TxID, deposits from the Binance exchange are internal transfers, so enter the 12–13 digit transfer number shown after 'Off-chain Transfer'.",
   depositQrAlt: '{network} USDT deposit QR code',
   selectSupportedNetworkQr: 'Select a supported network to view the deposit QR code.',
   cancel: 'Cancel',
