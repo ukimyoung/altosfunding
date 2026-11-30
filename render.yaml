@@ -151,11 +151,14 @@ services:
         sync: false
       - key: MT4_LIVE_API_KEY
         sync: false
-      # 제휴사(10Power·xnsoft) 회원 조회 API. 제휴사가 테스트 주소·전용 키를 발급하기 전까지는 'mock'(가짜 회원 25명)으로 둔다.
-      # 실제 값을 받으면 URL은 https://<10Power 도메인>/api/partner/v1/members 로 바꾸고 키는 대시보드에 입력한다.
+      # 제휴사(10Power·xnsoft) 회원 조회 API (테스트·운영 같은 주소, 키만 다름). 요청 서명(HMAC-SHA256) 방식.
+      # KEY = 키 ID(X-Api-Key), SECRET = 서명 비밀값. 둘 다 staging용 값을 대시보드에 입력한다 (Worker는 아래에서 복사).
+      # 개발용 가짜 회원 25명을 쓰려면 URL을 'mock'으로 바꾼다.
       - key: PARTNER_MEMBERS_API_URL
-        value: mock
+        value: https://partner-api.10poweron.com/api/partner/v1/members
       - key: PARTNER_MEMBERS_API_KEY
+        sync: false
+      - key: PARTNER_MEMBERS_API_SECRET
         sync: false
       # Google 로그인. 비어 있으면 /api/v1/auth/google/* 는 503을 돌려준다.
       - key: GOOGLE_CLIENT_ID
@@ -257,6 +260,11 @@ services:
           type: web
           name: altosfunding-core-sandbox
           envVarKey: PARTNER_MEMBERS_API_KEY
+      - key: PARTNER_MEMBERS_API_SECRET
+        fromService:
+          type: web
+          name: altosfunding-core-sandbox
+          envVarKey: PARTNER_MEMBERS_API_SECRET
       # 예약 메일 속 이미지·수신거부 링크의 주소. Worker에는 공개 주소가 없어서 Core 주소를 직접 적는다.
       - key: CORE_PUBLIC_URL
         value: https://altosfunding-core-sandbox.onrender.com

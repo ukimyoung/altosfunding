@@ -154,11 +154,14 @@ services:
         sync: false
       - key: MT4_LIVE_API_KEY
         sync: false
-      # 제휴사(10Power) 회원 조회 API. 운영 주소·키를 받기 전까지 비워 둔다(비어 있으면 가져오기를 하지 않는다).
-      # 받으면 Core와 Worker 두 곳 모두에 넣는다. URL 예: https://<10Power 도메인>/api/partner/v1/members
+      # 제휴사(10Power) 회원 조회 API. 요청 서명(HMAC-SHA256) 방식. 운영용 키 ID(KEY)·서명 비밀값(SECRET)을
+      # Core와 Worker 두 곳 모두에 넣는다 (비어 있으면 가져오기를 하지 않는다).
+      # URL = https://partner-api.10poweron.com/api/partner/v1/members
       - key: PARTNER_MEMBERS_API_URL
         sync: false
       - key: PARTNER_MEMBERS_API_KEY
+        sync: false
+      - key: PARTNER_MEMBERS_API_SECRET
         sync: false
       # Google 로그인. GOOGLE_REDIRECT_URI = <WEB_BASE_URL>/api/v1/auth/google/callback (Google 콘솔에도 등록)
       - key: GOOGLE_CLIENT_ID
@@ -247,6 +250,8 @@ services:
       - key: PARTNER_MEMBERS_API_URL
         sync: false
       - key: PARTNER_MEMBERS_API_KEY
+        sync: false
+      - key: PARTNER_MEMBERS_API_SECRET
         sync: false
       # 예약 메일 속 이미지·수신거부 링크의 주소. Worker에는 공개 주소가 없어서 Core 주소를 직접 적는다.
       - key: CORE_PUBLIC_URL
