@@ -2272,6 +2272,7 @@ export function MyAssetPage() {
                           <li>• {text.depositInfo2}</li>
                           <li>• {text.depositInfo3}</li>
                           <li>• {text.depositInfo4}</li>
+                          <li className="text-red-400 font-medium">• {text.depositInfoBinance}</li>
                         </ul>
                       </div>
                     </div>
