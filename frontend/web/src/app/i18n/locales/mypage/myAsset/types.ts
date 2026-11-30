@@ -128,6 +128,7 @@ export interface MyAssetTranslations {
   depositInfo2: string;
   depositInfo3: string;
   depositInfo4: string;
+  depositInfoBinance: string;
   depositQrAlt: string;           // "{network} USDT deposit QR code"
   selectSupportedNetworkQr: string;
   cancel: string;
