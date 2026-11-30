@@ -312,7 +312,7 @@ export function PartnerMembersPage() {
           </div>
           {state && !state.configured && (
             <div style={{ fontSize: 11, color: t.textHint }}>
-              제휴사가 API 주소·전용 키를 발급하면 Render Core 환경변수 PARTNER_MEMBERS_API_URL·PARTNER_MEMBERS_API_KEY에 넣습니다.
+              Render Core 환경변수 PARTNER_MEMBERS_API_URL·PARTNER_MEMBERS_API_KEY(키 ID)·PARTNER_MEMBERS_API_SECRET(서명 비밀값)을 넣으면 가져올 수 있습니다.
             </div>
           )}
         </div>

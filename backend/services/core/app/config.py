@@ -96,7 +96,9 @@ class Settings(BaseSettings):
     # 제휴사(10Power·xnsoft) 회원 조회 API. 비어 있으면 가져오기를 하지 않는다.
     # 'mock'이면 실제 호출 대신 개발용 가짜 회원(app.services.partner_mock)을 돌려준다 (live에서는 쓸 수 없음).
     partner_members_api_url: str = ""
+    # 키 ID(X-Api-Key)와 서명 비밀값(HMAC-SHA256). staging·live 키가 따로 발급된다.
     partner_members_api_key: str = ""
+    partner_members_api_secret: str = ""
     partner_members_http_timeout_seconds: float = 30
     # 변경분 자동 가져오기 주기(분). 0이면 자동 실행 끔 (백오피스 버튼은 동작). 명세 권장 10분~1시간.
     partner_sync_interval_minutes: int = 30

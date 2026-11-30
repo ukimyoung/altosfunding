@@ -12,15 +12,23 @@
 - 활성화된 뒤에는 제휴사 이메일·이름·전화가 바뀌어도 Altos 계정 값은 바꾸지 않는다 (partner_members에만 저장).
 - account_status=deleted: 연결된 Altos 계정을 INACTIVE로 (사유 PARTNER_DELETED, 로그인 세션 폐기).
   다시 deleted가 아니게 되면 PARTNER_DELETED로 막힌 계정만 ACTIVE로 되돌린다 (관리자가 막은 계정은 그대로).
+- 인증: 요청 서명(HMAC-SHA256, 2026-11-29 명세). X-Api-Key(키 ID)·X-Timestamp·X-Nonce·X-Signature를 요청마다 만든다.
+  서명 대상 = 메서드·경로·정렬된 요청 변수(RFC 3986)·시각·Nonce·본문 SHA-256을 줄바꿈으로 이은 문자열.
 - 오류: 400·401·403은 설정 문제라 바로 FAILED. 429는 잠시 기다려 다시. 500·네트워크 오류는 FAILED로 두고
   다음 주기에 같은 since로 다시 받는다 (기준은 항상 마지막 성공 회차의 as_of).
 """
 
 import asyncio
+import hashlib
+import hmac
+import json
 import logging
+import secrets
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
+from urllib.parse import quote, urlsplit
 
 import httpx
 from sqlalchemy import func, select
@@ -69,23 +77,61 @@ def is_mock() -> bool:
 def is_configured() -> bool:
     if is_mock():
         return True
-    return bool(settings.partner_members_api_url.strip().startswith("http") and settings.partner_members_api_key)
+    return bool(
+        settings.partner_members_api_url.strip().startswith("http")
+        and settings.partner_members_api_key
+        and settings.partner_members_api_secret
+    )
+
+
+EMPTY_BODY_SHA256 = hashlib.sha256(b"").hexdigest()
+
+
+def _encode(value: str) -> str:
+    """RFC 3986 인코딩 (영문·숫자와 - _ . ~ 만 그대로, 공백은 %20)."""
+    return quote(value, safe="-_.~")
+
+
+def canonical_query(params: dict[str, str]) -> str:
+    return "&".join(f"{_encode(k)}={_encode(params[k])}" for k in sorted(params))
+
+
+def signature(secret: str, method: str, path: str, query: str, timestamp: str, nonce: str, body: bytes = b"") -> str:
+    text = "\n".join([method.upper(), path, query, timestamp, nonce, hashlib.sha256(body).hexdigest()])
+    return hmac.new(secret.encode(), text.encode(), hashlib.sha256).hexdigest()
+
+
+def signed_headers(path: str, query: str) -> dict[str, str]:
+    """요청마다 새 시각·Nonce로 서명 머리글을 만든다 (같은 요청을 다시 보낼 때도 새로 만든다)."""
+    timestamp = str(int(time.time()))
+    nonce = secrets.token_hex(16)
+    return {
+        "X-Api-Key": settings.partner_members_api_key,
+        "X-Timestamp": timestamp,
+        "X-Nonce": nonce,
+        "X-Signature": signature(settings.partner_members_api_secret, "GET", path, query, timestamp, nonce),
+        "Accept": "application/json",
+    }
 
 
 async def fetch_page(since: datetime | None, cursor: str | None, limit: int) -> dict:
     """한 페이지를 받는다. 테스트는 이 함수를 바꿔 끼운다."""
     if is_mock():
         return partner_mock.list_members(since, cursor, limit)
-    params: dict[str, str | int] = {"limit": limit}
+    params: dict[str, str] = {"limit": str(limit)}
     if since is not None:
         params["since"] = since.astimezone(KST).isoformat(timespec="seconds")
     if cursor:
         params["cursor"] = cursor
-    headers = {"Authorization": f"Bearer {settings.partner_members_api_key}", "Accept": "application/json"}
+    base = settings.partner_members_api_url.strip().split("?", 1)[0]
+    path = urlsplit(base).path
+    query = canonical_query(params)
+    # 서명한 요청 변수 문자열을 그대로 보낸다 (인코딩 차이로 서명이 어긋나지 않게)
+    url = f"{base}?{query}"
     async with httpx.AsyncClient(timeout=settings.partner_members_http_timeout_seconds) as client:
         for attempt in range(RATE_LIMIT_RETRIES + 1):
             try:
-                res = await client.get(settings.partner_members_api_url, params=params, headers=headers)
+                res = await client.get(url, headers=signed_headers(path, query))
             except httpx.HTTPError as exc:
                 raise PartnerApiError(f"제휴사 API에 연결하지 못했습니다: {exc.__class__.__name__}") from exc
             if res.status_code == 429 and attempt < RATE_LIMIT_RETRIES:
@@ -101,10 +147,38 @@ async def fetch_page(since: datetime | None, cursor: str | None, limit: int) -> 
     raise PartnerApiError("제휴사 API 호출 횟수 제한(429)이 계속됩니다.", 429)
 
 
+AUTH_ERRORS = {
+    "signature_invalid": "서명 불일치(401). PARTNER_MEMBERS_API_SECRET을 확인하세요",
+    "timestamp_expired": "요청 시각이 제휴사 서버와 5분 넘게 차이납니다(401). 서버 시계를 확인하세요",
+    "nonce_reused": "같은 Nonce를 다시 썼습니다(401)",
+    "key_invalid": "모르는 키 ID이거나 폐기된 키입니다(401). PARTNER_MEMBERS_API_KEY를 확인하세요",
+}
+
+
+def _error_code(body: str) -> str | None:
+    """401 응답의 code (예: {"code": "signature_invalid"} 또는 {"error": {"code": ...}})."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    code = data.get("code")
+    if code is None and isinstance(data.get("error"), dict):
+        code = data["error"].get("code")
+    if code is None:
+        code = data.get("error")
+    return code if isinstance(code, str) else None
+
+
 def _http_error_message(status: int, body: str) -> str:
+    if status == 401:
+        code = _error_code(body)
+        if code in AUTH_ERRORS:
+            return f"{AUTH_ERRORS[code]}: {body[:300]}"
     known = {
         400: "요청 변수 형식 오류(400)",
-        401: "전용 키가 없거나 틀립니다(401). PARTNER_MEMBERS_API_KEY를 확인하세요",
+        401: "인증 실패(401). PARTNER_MEMBERS_API_KEY·PARTNER_MEMBERS_API_SECRET을 확인하세요",
         403: "허용되지 않은 IP입니다(403). Worker의 Outbound IP를 제휴사에 등록해야 합니다",
         429: "호출 횟수 제한(429)",
         500: "제휴사 서버 오류(500). 다음 주기에 다시 받습니다",
@@ -134,7 +208,7 @@ async def start(session: AsyncSession, mode: str, requested_by: uuid.UUID | None
     """회차를 만들고 작업 큐에 넣는다. 커밋은 호출한 쪽이 한다. 실행 중인 회차가 있으면 409."""
     if not is_configured():
         raise AppError(
-            409, "partner_api_not_configured", "제휴사 API 주소·키가 설정되지 않았습니다 (PARTNER_MEMBERS_API_URL)."
+            409, "partner_api_not_configured", "제휴사 API 주소·키가 설정되지 않았습니다 (PARTNER_MEMBERS_API_URL·_KEY·_SECRET)."
         )
     if mode not in (FULL, INCREMENTAL):
         raise AppError(400, "invalid_mode", "mode는 FULL 또는 INCREMENTAL입니다.")
