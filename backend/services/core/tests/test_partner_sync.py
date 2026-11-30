@@ -67,6 +67,7 @@ def fake_api(monkeypatch):
 
     monkeypatch.setattr(settings, "partner_members_api_url", "https://partner.test/api/partner/v1/members")
     monkeypatch.setattr(settings, "partner_members_api_key", "k")
+    monkeypatch.setattr(settings, "partner_members_api_secret", "s")
     monkeypatch.setattr(partner_sync, "fetch_page", fetch_page)
     return fake
 
@@ -219,3 +220,88 @@ def test_scheduled_run(client, admin_headers, mock_api):  # noqa: F811
     _work()
     run = run_sql("select status, requested_by, fetched from core.partner_member_sync_runs")[0]
     assert (run["status"], run["requested_by"], run["fetched"]) == ("SUCCEEDED", None, 25)
+
+
+# ── 요청 서명 (2026-11-29 명세) ──────────────────────────────
+
+
+def test_canonical_query_matches_spec_example() -> None:
+    query = partner_sync.canonical_query({"since": "2026-12-10T09:00:00+09:00", "limit": "500"})
+    assert query == "limit=500&since=2026-12-10T09%3A00%3A00%2B09%3A00"
+    assert partner_sync.canonical_query({"cursor": "a b/c"}) == "cursor=a%20b%2Fc"
+    assert partner_sync.EMPTY_BODY_SHA256 == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+def test_signature_is_hmac_of_six_lines() -> None:
+    import hashlib
+    import hmac
+
+    text = "\n".join(  # noqa: FLY002  명세의 6줄을 그대로 보이게
+        [
+            "GET",
+            "/api/partner/v1/members",
+            "limit=500&since=2026-12-10T09%3A00%3A00%2B09%3A00",
+            "1765328400",
+            "q7Xk2Pz9LmA4Rt8V",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ]
+    )
+    expected = hmac.new(b"secret", text.encode(), hashlib.sha256).hexdigest()
+    got = partner_sync.signature(
+        "secret",
+        "get",
+        "/api/partner/v1/members",
+        "limit=500&since=2026-12-10T09%3A00%3A00%2B09%3A00",
+        "1765328400",
+        "q7Xk2Pz9LmA4Rt8V",
+    )
+    assert got == expected and len(got) == 64 and got == got.lower()
+
+
+def test_fetch_page_sends_signed_request(monkeypatch) -> None:
+    import asyncio
+    import hashlib
+    import hmac
+    from datetime import UTC, datetime
+
+    import httpx
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(401, json={"code": "signature_invalid"})
+        return httpx.Response(200, json={"as_of": "x", "has_more": False, "next_cursor": None, "items": []})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(settings, "partner_members_api_url", "https://partner.test/api/partner/v1/members")
+    monkeypatch.setattr(settings, "partner_members_api_key", "key-id")
+    monkeypatch.setattr(settings, "partner_members_api_secret", "sec")
+
+    since = datetime(2026, 12, 10, 0, 0, tzinfo=UTC)
+    try:
+        asyncio.run(partner_sync.fetch_page(since, "c1", 500))
+        raise AssertionError("401이면 오류여야 한다")
+    except partner_sync.PartnerApiError as exc:
+        assert exc.status == 401 and "서명 불일치" in str(exc)
+    assert asyncio.run(partner_sync.fetch_page(since, None, 500))["items"] == []
+
+    req = seen[0]
+    assert req.url.path == "/api/partner/v1/members"
+    query = "cursor=c1&limit=500&since=2026-12-10T09%3A00%3A00%2B09%3A00"
+    assert req.url.query.decode() == query
+    h = req.headers
+    assert h["X-Api-Key"] == "key-id" and "authorization" not in h
+    assert 16 <= len(h["X-Nonce"]) <= 64 and h["X-Nonce"].isalnum()
+    text = "\n".join(["GET", "/api/partner/v1/members", query, h["X-Timestamp"], h["X-Nonce"], partner_sync.EMPTY_BODY_SHA256])
+    assert h["X-Signature"] == hmac.new(b"sec", text.encode(), hashlib.sha256).hexdigest()
+    assert seen[1].headers["X-Nonce"] != h["X-Nonce"]  # 요청마다 새 Nonce
+
+
+def test_not_configured_without_secret(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "partner_members_api_url", "https://partner.test/api/partner/v1/members")
+    monkeypatch.setattr(settings, "partner_members_api_key", "key-id")
+    monkeypatch.setattr(settings, "partner_members_api_secret", "")
+    assert partner_sync.is_configured() is False
