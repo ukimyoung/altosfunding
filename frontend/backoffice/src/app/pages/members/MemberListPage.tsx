@@ -155,6 +155,7 @@ export function MemberListPage() {
   const grade = searchParams.get('grade') ?? 'all';
   const kycStatus = searchParams.get('kycStatus') ?? 'all';
   const status = searchParams.get('status') ?? 'all';
+  const userType = searchParams.get('userType') ?? 'all';
   const currentPage = Number(searchParams.get('page') ?? '1') || 1;
   const [searchDraft, setSearchDraft] = useState(search);
 
@@ -178,10 +179,12 @@ export function MemberListPage() {
       status: status === 'all' ? undefined : (status as UserStatus),
       grade: grade === 'all' ? undefined : (grade as UserGrade),
       kyc_status: mapKycFilterToParam(kycStatus),
+      user_type:
+        userType === 'GENERAL' || userType === 'PARTNER' ? (userType as 'GENERAL' | 'PARTNER') : undefined,
       page: currentPage,
       size: PAGE_SIZE,
     }),
-    [currentPage, grade, kycStatus, search, status],
+    [currentPage, grade, kycStatus, search, status, userType],
   );
 
   const { data, isError, isFetching, isLoading, isPlaceholderData } =
@@ -370,6 +373,20 @@ export function MemberListPage() {
           borderColor={t.border2}
           textColor={t.text}
           iconColor={t.text}
+        />
+        <SelectFilter
+          value={userType}
+          onChange={(value) => updateParams({ userType: value, page: 1 })}
+          width={140}
+          background={t.surface2}
+          borderColor={t.border2}
+          textColor={t.textSec}
+          iconColor={t.text}
+          options={[
+            { value: 'all', label: '유저 종류: 전체' },
+            { value: 'GENERAL', label: '일반 회원' },
+            { value: 'PARTNER', label: '제휴 회원' },
+          ]}
         />
         <SelectFilter
           value={grade}
