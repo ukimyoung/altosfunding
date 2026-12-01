@@ -54,6 +54,8 @@ export interface SendVerificationEmailRequest {
   email: string;
   purpose: 'SIGNUP' | 'WITHDRAW_REQUEST';
   recaptcha_token?: string;
+  // SIGNUP일 때 필수: 가입 화면에서 확인한 추천 코드
+  referral_code?: string;
 }
 
 // 이메일 인증코드 확인 요청 body
@@ -94,6 +96,15 @@ export const sendVerificationEmail = async (payload: SendVerificationEmailReques
 
 export const verifyVerificationEmail = async (payload: VerifyVerificationEmailRequest) => {
   const response = await api.post('/v1/auth/email/verify', payload);
+  return response.data;
+};
+
+// 가입 화면의 추천 코드 확인. 유효하면 { valid: true }, 아니면 404(invalid_referrer_code).
+// 추천인 정보는 돌려주지 않는다.
+export const checkReferralCode = async (code: string) => {
+  const response = await api.get<{ valid: boolean }>(
+    `/v1/auth/referral-codes/${encodeURIComponent(code)}`,
+  );
   return response.data;
 };
 

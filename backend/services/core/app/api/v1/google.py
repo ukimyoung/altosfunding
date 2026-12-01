@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth/google", tags=["auth"])
 
 NONCE_COOKIE = "google_oauth_nonce"
+REFERRAL_ERRORS = ("referral_code_required", "invalid_referrer_code")
 
 
 def _start(state: str | None, prompt: str | None, ref: str | None = None) -> tuple[str, str]:
@@ -74,6 +75,8 @@ async def google_callback(
 
     - 로그인 성공: `{웹}/my-page?login_success=true` (신규 가입이면 `&welcome=true`), refresh 쿠키 설정
     - 2FA 회원: `{웹}/login/2fa`, 2FA 임시 토큰 쿠키 설정
+    - 추천 코드 없이(또는 틀린 코드로) 온 새 이메일: 가입하지 않고 `{웹}/signup?error=referral_code_required`
+      (또는 `invalid_referrer_code`)
     - 실패: `{웹}/login?error=google_auth_failed&detail=...`
     """
     payload = google_auth.read_state(state)
@@ -102,6 +105,11 @@ async def google_callback(
         auth.ensure_can_sign_in(user)
     except AppError as exc:
         await session.rollback()
+        if exc.error_code in REFERRAL_ERRORS:
+            # 추천 코드 없이(또는 틀린 코드로) 온 새 이메일은 가입시키지 않고 가입 화면으로 돌려보낸다.
+            response = RedirectResponse(f"{origin}/signup?error={exc.error_code}", status_code=302)
+            _delete_cookie(response, NONCE_COOKIE)
+            return response
         return fail(exc.error_code)
 
     if is_new:

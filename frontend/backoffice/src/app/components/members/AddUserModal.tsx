@@ -53,6 +53,7 @@ export function AddUserModal({
   const [address, setAddress] = useState("");
   const [addressDetail, setAddressDetail] = useState("");
   const [adminNote, setAdminNote] = useState("");
+  const [referrerCode, setReferrerCode] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showPw, setShowPw] = useState(false);
   const [pwValue, setPwValue] = useState("");
@@ -119,6 +120,7 @@ export function AddUserModal({
       zip_code: zipCode.trim() || undefined,
       phone: phone.trim() || undefined,
       admin_note: adminNote.trim() || undefined,
+      referrer_code: referrerCode.trim() || undefined,
     };
 
     onConfirm(payload);
@@ -257,6 +259,17 @@ export function AddUserModal({
             <div style={{ marginTop: 16 }}>
               <FormLabel label="Role" t={t} />
               <FormSelect placeholder="Role 선택" options={USER_ROLE_OPTIONS} value={role} onChange={(v) => setRole(v as UserRole)} t={t} />
+            </div>
+            <div style={{ marginTop: 16 }}>
+              <FormLabel label="추천코드" t={t} />
+              {/* 선택. 입력하면 그 코드의 회원이 추천인이 된다 (없는 코드면 저장되지 않음). */}
+              <input
+                value={referrerCode}
+                onChange={(e) => setReferrerCode(e.target.value.replace(/\s/g, "").toUpperCase())}
+                maxLength={32}
+                placeholder="추천인의 추천 코드 (선택사항)"
+                style={{ height: 38, background: t.surface2, border: `1px solid ${t.border2}`, borderRadius: 8, fontSize: 13, padding: "0 12px", color: t.text, outline: "none", width: "100%", boxSizing: "border-box", fontFamily: "'DM Mono',monospace" }}
+              />
             </div>
           </div>
 

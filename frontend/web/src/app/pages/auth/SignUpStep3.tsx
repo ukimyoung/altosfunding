@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getApiErrorCode } from '@altosfunding/shared/api/errors';
 import { motion } from 'motion/react';
 import { Link, useNavigate } from 'react-router';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
@@ -172,6 +173,10 @@ export function SignUpStep3() {
     inputRefs.current[nextIndex]?.focus();
   };
 
+  // 추천 코드 오류(그 사이 추천인이 정지·탈퇴한 경우 등)는 1단계에서 코드를 다시 확인하도록 안내한다.
+  const referralErrorMessage = (code: string) =>
+    code === 'referral_code_required' || code === 'invalid_referrer_code' ? text.googleReferralInvalid : '';
+
   const handleSendVerificationCode = async () => {
     try {
       setErrorMessage('');
@@ -185,9 +190,13 @@ export function SignUpStep3() {
         email: step1Data.email,
         purpose: 'SIGNUP',
         recaptcha_token: recaptchaToken,
+        referral_code: referralCode.trim(),
       });
     } catch (error) {
-      if (error instanceof Error) {
+      const referralError = referralErrorMessage(getApiErrorCode(error));
+      if (referralError) {
+        setErrorMessage(referralError);
+      } else if (error instanceof Error) {
         setErrorMessage(
           error.message.includes('reCAPTCHA')
             ? error.message
@@ -250,7 +259,10 @@ export function SignUpStep3() {
     } catch (error) {
       hasCompletedSignupRef.current = false;
 
-      if (error instanceof Error) {
+      const referralError = referralErrorMessage(getApiErrorCode(error));
+      if (referralError) {
+        setErrorMessage(referralError);
+      } else if (error instanceof Error) {
         setErrorMessage(error.message);
       } else {
         setErrorMessage(text.errSignUpFailed);

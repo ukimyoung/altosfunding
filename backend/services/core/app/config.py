@@ -151,6 +151,8 @@ class Settings(BaseSettings):
     email_code_max_attempts: int = 5
     # 인증을 마친 뒤 이 시간 안에 가입을 끝내야 한다.
     signup_verification_valid_minutes: int = 30
+    # 가입(이메일·Google) 때 추천 코드를 반드시 받는다. 테스트에서만 끈다.
+    signup_referral_required: bool = True
 
     @field_validator("database_url")
     @classmethod

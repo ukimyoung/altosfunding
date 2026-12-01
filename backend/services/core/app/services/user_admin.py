@@ -16,6 +16,7 @@ from app.services import member_relations, tokens
 from app.services.signup import (
     _clean,
     _generate_unique,
+    find_referrer,
     generate_uid,
     normalize_email,
     to_user_out,
@@ -259,6 +260,13 @@ async def create_user(session: AsyncSession, data: dict, admin: User) -> User:
     exists = await session.scalar(select(User.id).where(User.email == email, User.status != "WITHDRAWN").limit(1))
     if exists:
         raise AppError(409, "email_already_exists", "이미 가입된 이메일입니다.")
+    # 추천 코드는 선택이다 (최상위 회원·테스트 계정처럼 추천인 없는 계정도 만들 수 있어야 한다). 넣으면 유효해야 한다.
+    referrer = None
+    referrer_code = _clean(data.get("referrer_code"))
+    if referrer_code:
+        referrer = await find_referrer(session, referrer_code)
+        if referrer is None:
+            raise AppError(400, "invalid_referrer_code", "존재하지 않는 추천 코드입니다.")
     user = User(
         uid=await generate_uid(session),
         email=email,
@@ -278,6 +286,15 @@ async def create_user(session: AsyncSession, data: dict, admin: User) -> User:
     except IntegrityError as exc:
         await session.rollback()
         raise AppError(409, "email_already_exists", "이미 가입된 이메일입니다.") from exc
+    if referrer is not None:
+        await member_relations.set_sponsor(
+            session,
+            user.id,
+            referrer.id,
+            change_type=member_relations.SIGNUP,
+            actor_id=admin.id,
+            reason="관리자 회원 추가",
+        )
     _apply_kyc_status(user, data["kyc_status"])
     if data["status"] != "ACTIVE":
         _record(session, user, data["status"], "관리자 생성 시 지정", admin.id)
@@ -318,9 +335,7 @@ async def update_user(session: AsyncSession, user: User, data: dict, admin: User
         await change_status(session, user, data["status"], "관리자 정보 수정", admin.id)
     referrer_code = _clean(data.get("referrer_code"))
     if referrer_code:
-        referrer = await session.scalar(
-            select(User).where(User.referral_code == referrer_code.upper(), User.status != "WITHDRAWN")
-        )
+        referrer = await find_referrer(session, referrer_code)
         if referrer is None:
             raise AppError(400, "invalid_referrer_code", "존재하지 않는 초대 코드입니다.")
         if referrer.id == user.id:

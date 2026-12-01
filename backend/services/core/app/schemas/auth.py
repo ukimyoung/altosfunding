@@ -21,6 +21,14 @@ class EmailVerificationSendRequest(BaseModel):
     email: EmailStr
     purpose: VerificationPurpose = VerificationPurpose.SIGNUP
     recaptcha_token: str | None = None
+    # SIGNUP일 때 가입 화면에서 받은 추천 코드. 틀린 코드로는 인증 메일을 보내지 않는다.
+    referral_code: str | None = None
+
+
+class ReferralCodeCheckOut(BaseModel):
+    """추천 코드 확인 결과. 추천인 정보(이름·이메일 등)는 돌려주지 않는다."""
+
+    valid: bool = True
 
 
 class EmailVerifyRequest(BaseModel):
@@ -240,6 +248,8 @@ class AdminUserCreateRequest(BaseModel):
     grade: UserGradeLiteral = "NORMAL"
     status: UserStatusLiteral = "ACTIVE"
     kyc_status: KycStatusLiteral = "NONE"
+    # 선택. 넣으면 그 코드의 회원이 추천인(sponsor)이 된다.
+    referrer_code: str | None = None
 
 
 class AdminProfileUpdateRequest(BaseModel):

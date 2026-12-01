@@ -26,6 +26,40 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+REFERRAL_CODE_MAX_LENGTH = 32
+
+
+def clean_referral_code(value: str | None) -> str | None:
+    """추천 코드 형식만 정리한다 (대문자, 앞뒤 공백 제거). 비었거나 형식이 아니면 None."""
+    code = (value or "").strip().upper()
+    if not code or len(code) > REFERRAL_CODE_MAX_LENGTH or not code.isalnum():
+        return None
+    return code
+
+
+async def find_referrer(session: AsyncSession, value: str | None) -> User | None:
+    """추천 코드의 주인을 찾는다. 활성(ACTIVE) 회원의 코드만 유효하다 (정지·비활성·탈퇴 회원 코드는 무효)."""
+    code = clean_referral_code(value)
+    if not code:
+        return None
+    return await session.scalar(select(User).where(User.referral_code == code, User.status == "ACTIVE"))
+
+
+async def require_referrer(session: AsyncSession, value: str | None) -> User | None:
+    """가입용 추천 코드 검사. 비었으면 referral_code_required, 틀리면 invalid_referrer_code.
+
+    설정(signup_referral_required)이 꺼져 있으면 비어 있어도 통과한다 (코드가 있으면 그래도 검사).
+    """
+    if not (value or "").strip():
+        if settings.signup_referral_required:
+            raise AppError(400, "referral_code_required", "추천 코드를 입력해 주세요.")
+        return None
+    referrer = await find_referrer(session, value)
+    if referrer is None:
+        raise AppError(400, "invalid_referrer_code", "존재하지 않는 추천 코드입니다.")
+    return referrer
+
+
 def normalize_email(email: str) -> str:
     return email.strip().lower()
 
@@ -239,16 +273,7 @@ async def register(session: AsyncSession, body: RegisterRequest, locale: str = "
     ):
         raise AppError(400, "email_not_verified", "이메일 인증을 먼저 완료해 주세요.")
 
-    referrer: User | None = None
-    referral_code = _clean(body.referral_code)
-    if referral_code:
-        referrer = await session.scalar(
-            select(User).where(
-                User.referral_code == referral_code.upper(), User.status != "WITHDRAWN"
-            )
-        )
-        if referrer is None:
-            raise AppError(400, "invalid_referrer_code", "존재하지 않는 초대 코드입니다.")
+    referrer = await require_referrer(session, body.referral_code)
 
     now = _now()
     user = User(
