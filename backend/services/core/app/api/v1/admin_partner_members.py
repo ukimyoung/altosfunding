@@ -6,8 +6,8 @@
 - POST /admin/partner-members/sync       가져오기 실행 {mode: INCREMENTAL(지금 가져오기) | FULL(전체 다시 가져오기)}
 - GET  /admin/partner-members/sync-runs  가져오기 이력
 - GET  /admin/partner-members/sync-runs/{id}  회차 상세 (실패 항목 포함)
-- POST /admin/partner-members/pre-register  회원사전가입 (고른 회원의 계정을 활성화 전 상태로 미리 만들고 IB 등록·추천인 연결)
-- POST /admin/partner-members/network-resync  IB 등록·추천인 연결 다시 맞추기 (계정이 있는 모든 제휴 회원)
+- POST /admin/partner-members/pre-register  회원사전가입 (고른 회원의 계정을 활성화 전 상태로 미리 만들고 제휴사 추천인 연결)
+- POST /admin/partner-members/network-resync  추천인 연결 다시 맞추기 (계정이 있는 모든 제휴 회원)
 """
 
 import math
@@ -133,7 +133,6 @@ class PreRegisterSkip(BaseModel):
 
 
 class PreRegisterNetwork(BaseModel):
-    ib_created: int
     sponsors_linked: int
     sponsor_skipped: dict[str, int]
 
@@ -142,7 +141,7 @@ class PreRegisterResponse(BaseModel):
     created: list[str]
     created_inactive: list[str]
     skipped: list[PreRegisterSkip]
-    # IB 등록·추천인 연결 결과
+    # 추천인 연결 결과 (IB 등록은 하지 않는다)
     network: PreRegisterNetwork
 
 
@@ -390,17 +389,16 @@ async def pre_register(body: PreRegisterRequest, admin: AdminUser, session: Sess
 
 
 class NetworkResultOut(BaseModel):
-    ib_created: int
     sponsors_linked: int
     # 연결하지 못한 사유별 건수: sponsor_not_found·sponsor_no_account·relation_cycle·already_set
     sponsor_skipped: dict[str, int]
 
 
-@router.post("/network-resync", response_model=NetworkResultOut, summary="IB 등록·추천인 연결 다시 맞추기")
+@router.post("/network-resync", response_model=NetworkResultOut, summary="추천인 연결 다시 맞추기")
 async def network_resync(admin: AdminUser, session: Session) -> NetworkResultOut:
-    """계정이 있는 모든 제휴 회원을 IB(레벨 1)로 등록하고 제휴사 추천인을 연결한다.
+    """계정이 있는 모든 제휴 회원의 제휴사 추천인을 연결한다. IB 등록은 하지 않는다.
 
-    이미 IB이거나 이미 추천인이 있는 회원은 바꾸지 않는다 (제휴사 추천인과 다르면 목록에 sponsor_mismatch로 보인다).
+    이미 추천인이 있는 회원은 바꾸지 않는다 (제휴사 추천인과 다르면 목록에 sponsor_mismatch로 보인다).
     """
     result = await partner_network.resync_all(session, admin.id)
     return NetworkResultOut(**result.as_dict())
