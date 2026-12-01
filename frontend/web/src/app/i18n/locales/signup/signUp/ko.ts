@@ -9,7 +9,7 @@ export const signUpKo: SignUpTranslations = {
     pageSubtitle: '트레이딩 여정을 함께 시작해 보세요.',
     referralCodeLabel: '추천 코드',
     referralCodePlaceholder: '추천 코드를 입력하세요',
-    referralCodeRequiredHint: '회원가입에는 추천 코드가 필요합니다.',
+    referralCodeRequiredHint: '구글계정이나 이메일로 회원가입시 모두 추천코드가 필요합니다.',
     referralCodeFromLink: '추천 링크로 입력된 코드입니다.',
     referralCodeChecking: '추천 코드를 확인하고 있습니다...',
     referralCodeValid: '확인된 추천 코드입니다.',

@@ -9,7 +9,7 @@ export const signUpEn: SignUpTranslations = {
     pageSubtitle: 'Get started with your trading journey',
     referralCodeLabel: 'Referral Code',
     referralCodePlaceholder: 'Enter referral code',
-    referralCodeRequiredHint: 'A referral code is required to sign up.',
+    referralCodeRequiredHint: 'A referral code is required for both Google and email sign-up.',
     referralCodeFromLink: 'Entered from your referral link.',
     referralCodeChecking: 'Checking referral code...',
     referralCodeValid: 'Referral code confirmed.',
