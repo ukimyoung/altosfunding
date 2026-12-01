@@ -7,6 +7,17 @@ export interface SignUpTranslations {
 
   pageTitle: string;
   pageSubtitle: string;
+  referralCodeLabel: string;
+  referralCodePlaceholder: string;
+  referralCodeRequiredHint: string;
+  referralCodeFromLink: string;
+  referralCodeChecking: string;
+  referralCodeValid: string;
+  referralCodeInvalid: string;
+  referralCodeLinkInvalid: string;
+  referralCodeCheckFailed: string;
+  googleReferralRequired: string;
+  googleReferralInvalid: string;
   signInWithGoogle: string;
   orDivider: string;
 

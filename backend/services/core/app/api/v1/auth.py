@@ -1,3 +1,5 @@
+import time
+from collections import defaultdict, deque
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
@@ -16,6 +18,7 @@ from app.schemas.auth import (
     PartnerActivationCompleteRequest,
     PartnerActivationSendRequest,
     PartnerActivationSendResponse,
+    ReferralCodeCheckOut,
     RefreshTokenRequest,
     RegisterRequest,
     TokenResponse,
@@ -116,8 +119,45 @@ async def send_verification(
         await signup.send_withdraw_code(session, sender, user, body.email, user.locale or "en")  # 회원 메일 언어
         return OkResponse(message_key="auth.email.verification_sent")
     await verify_recaptcha(body.recaptcha_token, request.client.host if request.client else None)
+    if body.purpose is VerificationPurpose.SIGNUP:
+        await signup.require_referrer(session, body.referral_code)
     await signup.send_verification_code(session, sender, body.email, body.purpose, _locale(request))
     return OkResponse(message_key="auth.email.verification_sent")
+
+
+# 추천 코드 확인 API를 대입해 코드를 찾아내지 못하게 IP별로 1분에 이 횟수까지만 받는다 (서버 프로세스마다 따로 센다).
+REFERRAL_CHECK_LIMIT_PER_MINUTE = 20
+_referral_checks: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _check_referral_rate(ip: str) -> None:
+    now = time.monotonic()
+    hits = _referral_checks[ip]
+    while hits and hits[0] <= now - 60:
+        hits.popleft()
+    if len(hits) >= REFERRAL_CHECK_LIMIT_PER_MINUTE:
+        raise AppError(429, "rate_limit_exceeded", "잠시 후 다시 요청해 주세요.")
+    hits.append(now)
+    if len(_referral_checks) > 10_000:  # 오래된 IP 기록이 쌓이지 않게 비운 항목을 정리한다.
+        for key in [k for k, v in _referral_checks.items() if not v or v[-1] <= now - 60]:
+            _referral_checks.pop(key, None)
+
+
+@router.get(
+    "/referral-codes/{code}",
+    response_model=ReferralCodeCheckOut,
+    summary="가입용 추천 코드 확인 (로그인 불필요)",
+)
+async def check_referral_code(code: str, request: Request, session: Session) -> ReferralCodeCheckOut:
+    """가입 화면에서 추천 코드가 유효한지 확인한다. 활성 회원의 코드만 유효하다.
+
+    - 유효: 200 `{"valid": true}` (추천인 정보는 주지 않는다)
+    - 무효: 404 `invalid_referrer_code`
+    """
+    _check_referral_rate(_client_ip(request) or "unknown")
+    if await signup.find_referrer(session, code) is None:
+        raise AppError(404, "invalid_referrer_code", "존재하지 않는 추천 코드입니다.")
+    return ReferralCodeCheckOut()
 
 
 @router.post("/email/verify", response_model=OkResponse, summary="이메일 인증 코드 확인")

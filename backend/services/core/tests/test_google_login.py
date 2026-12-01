@@ -176,12 +176,37 @@ def test_google_signup_links_referrer_from_ref(client, monkeypatch, member):  # 
     assert _sponsor_of("new.trader@gmail.com") == EMAIL.lower()
 
 
-def test_google_signup_with_unknown_ref_still_signs_up(client, monkeypatch, db):
+def test_google_signup_with_unknown_ref_is_sent_back_to_signup(client, monkeypatch, db):
     _fake_google(monkeypatch)
     res = _callback(client, _start_with_ref(client, "NOSUCH99"))
     assert res.status_code == 302
+    assert res.headers["location"] == "https://local.altosfunding.com:5173/signup?error=invalid_referrer_code"
+    assert run_sql("select count(*) n from core.users")[0]["n"] == 0
+
+
+def test_google_signup_requires_referral_code(client, monkeypatch, member):  # noqa: F811
+    monkeypatch.setattr(settings, "signup_referral_required", True)
+    _fake_google(monkeypatch)
+    # 로그인 화면의 Google 버튼(추천 코드 없음)으로 온 새 이메일은 가입시키지 않는다.
+    res = _callback(client, _start(client, "https://local.altosfunding.com:5173/login"))
+    assert res.headers["location"] == "https://local.altosfunding.com:5173/signup?error=referral_code_required"
+    assert "refreshToken=" not in res.headers.get("set-cookie", "")
+    assert run_sql("select count(*) n from core.users where email = 'new.trader@gmail.com'")[0]["n"] == 0
+
+    # 탈퇴·정지 회원의 코드도 받지 않는다.
+    code = run_sql(f"select referral_code from core.users where email = '{EMAIL.lower()}'")[0]["referral_code"]
+    run_sql("update core.users set status = 'BANNED'")
+    res = _callback(client, _start_with_ref(client, code))
+    assert res.headers["location"].endswith("/signup?error=invalid_referrer_code")
+
+    run_sql("update core.users set status = 'ACTIVE'")
+    res = _callback(client, _start_with_ref(client, code))
     assert "welcome=true" in res.headers["location"]
-    assert _sponsor_of("new.trader@gmail.com") is None
+    assert _sponsor_of("new.trader@gmail.com") == EMAIL.lower()
+
+    # 이미 가입한 회원은 추천 코드 없이 Google 로그인할 수 있다.
+    res = _callback(client, _start(client))
+    assert res.headers["location"].endswith("/my-page?login_success=true")
 
 
 def test_google_login_of_existing_member_ignores_ref(client, monkeypatch, member):  # noqa: F811
