@@ -162,6 +162,8 @@ export interface ListUsersParams {
   grade?: UserGrade | null;
   kyc_status?: UserKycStatus | null;
   is_active?: boolean | null;
+  /** GENERAL=일반 회원, PARTNER=제휴 회원(제휴사 Member ID 계정) */
+  user_type?: 'GENERAL' | 'PARTNER' | null;
   page?: number;
   size?: number;
 }

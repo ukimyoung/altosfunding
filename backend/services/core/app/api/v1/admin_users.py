@@ -2,7 +2,7 @@
 
 import math
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, status
 
@@ -54,13 +54,17 @@ async def list_users(
     grade: str | None = None,
     kyc_status: str | None = None,
     is_active: bool | None = None,
+    user_type: Literal["GENERAL", "PARTNER"] | None = None,
     page: Page = 1,
     size: Size = 20,
 ) -> UserPage:
-    """keyword는 이메일, 회원 번호, 이름, 전화번호, 초대 코드에서 찾는다. 탈퇴 회원은 status=WITHDRAWN일 때만 보인다."""
+    """keyword는 이메일, 회원 번호, 이름, 전화번호, 초대 코드에서 찾는다. 탈퇴 회원은 status=WITHDRAWN일 때만 보인다.
+
+    user_type: GENERAL=일반 회원(이메일·Google 가입), PARTNER=제휴 회원(제휴사 Member ID 계정, 활성화 전 포함).
+    """
     items, total = await user_admin.list_users(
         session, keyword=keyword, status=status, grade=grade, kyc_status=kyc_status,
-        is_active=is_active, page=page, size=size,
+        is_active=is_active, user_type=user_type, page=page, size=size,
     )
     return UserPage(items=items, total=total, page=page, size=size, pages=_pages(total, size))
 

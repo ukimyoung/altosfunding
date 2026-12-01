@@ -146,6 +146,7 @@ async def list_users(
     grade: str | None,
     kyc_status: str | None,
     is_active: bool | None,
+    user_type: str | None = None,
     page: int,
     size: int,
 ) -> tuple[list[UserOut], int]:
@@ -171,6 +172,10 @@ async def list_users(
         conditions.append(User.kyc_status == kyc_status)
     if is_active is not None:
         conditions.append((User.status == "ACTIVE") if is_active else (User.status != "ACTIVE"))
+    if user_type == "PARTNER":
+        conditions.append(User.auth_provider == "PARTNER")
+    elif user_type == "GENERAL":
+        conditions.append(User.auth_provider != "PARTNER")
 
     total = await session.scalar(select(func.count()).select_from(User).where(*conditions)) or 0
     referrer = User.__table__.alias("referrer")
