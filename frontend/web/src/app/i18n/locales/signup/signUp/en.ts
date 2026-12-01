@@ -7,6 +7,18 @@ export const signUpEn: SignUpTranslations = {
     // Step 1
     pageTitle: 'Create Account',
     pageSubtitle: 'Get started with your trading journey',
+    referralCodeLabel: 'Referral Code',
+    referralCodePlaceholder: 'Enter referral code',
+    referralCodeRequiredHint: 'A referral code is required for both Google and email sign-up.',
+    referralCodeFromLink: 'Entered from your referral link.',
+    referralCodeChecking: 'Checking referral code...',
+    referralCodeValid: 'Referral code confirmed.',
+    referralCodeInvalid: 'This referral code does not exist.',
+    referralCodeLinkInvalid: 'The code in this referral link is not valid. Please ask your referrer for a new link.',
+    referralCodeCheckFailed: 'Could not check the referral code. Please try again.',
+    googleReferralRequired: 'No account is registered with this Google email. Enter a referral code, then sign up with Google.',
+    googleReferralInvalid: 'The referral code is not valid. Please check it and try again.',
+
     signInWithGoogle: 'Sign in with Google',
     orDivider: 'OR',
 

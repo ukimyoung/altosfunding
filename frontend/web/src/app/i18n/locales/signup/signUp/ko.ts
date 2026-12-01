@@ -7,6 +7,18 @@ export const signUpKo: SignUpTranslations = {
     // Step 1
     pageTitle: '회원가입',
     pageSubtitle: '트레이딩 여정을 함께 시작해 보세요.',
+    referralCodeLabel: '추천 코드',
+    referralCodePlaceholder: '추천 코드를 입력하세요',
+    referralCodeRequiredHint: '구글계정이나 이메일로 회원가입시 모두 추천코드가 필요합니다.',
+    referralCodeFromLink: '추천 링크로 입력된 코드입니다.',
+    referralCodeChecking: '추천 코드를 확인하고 있습니다...',
+    referralCodeValid: '확인된 추천 코드입니다.',
+    referralCodeInvalid: '존재하지 않는 추천 코드입니다.',
+    referralCodeLinkInvalid: '추천 링크의 코드가 올바르지 않습니다. 추천인에게 링크를 다시 받아 주세요.',
+    referralCodeCheckFailed: '추천 코드를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    googleReferralRequired: '가입된 계정이 없습니다. 추천 코드를 입력한 뒤 Google로 가입해 주세요.',
+    googleReferralInvalid: '추천 코드가 올바르지 않습니다. 확인 후 다시 시도해 주세요.',
+
     signInWithGoogle: '구글 계정으로 로그인',
     orDivider: '또는',
 

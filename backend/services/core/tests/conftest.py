@@ -22,6 +22,8 @@ os.environ["RECAPTCHA_SECRET_KEY"] = ""
 os.environ["EMAIL_BACKEND"] = "console"
 # 테스트 클라이언트는 http라서 Secure 쿠키를 돌려보내지 않는다.
 os.environ["COOKIE_SECURE"] = "false"
+# 대부분의 테스트는 추천 코드 없이 회원을 만든다. 추천 코드 필수 검사는 test_signup_referral.py에서 켜고 확인한다.
+os.environ["SIGNUP_REFERRAL_REQUIRED"] = "false"
 
 
 def _asyncpg_dsn(url: str) -> str:

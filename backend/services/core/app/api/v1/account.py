@@ -85,9 +85,7 @@ async def update_profile(body: ProfileUpdateRequest, user: CurrentUser, session:
 
     referrer_code = signup._clean(referrer_code)
     if referrer_code:
-        referrer = await session.scalar(
-            select(User).where(User.referral_code == referrer_code.upper(), User.status != "WITHDRAWN")
-        )
+        referrer = await signup.find_referrer(session, referrer_code)
         if referrer is None:
             raise AppError(400, "invalid_referrer_code", "존재하지 않는 초대 코드입니다.")
         if referrer.id == user.id:

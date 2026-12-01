@@ -58,6 +58,8 @@ export interface CreateUserRequest {
   grade: UserGrade;
   status: UserStatus;
   kyc_status: UserKycStatus;
+  // 선택. 추천인의 추천 코드
+  referrer_code?: string;
 }
 
 export interface UpdateUserRequest {
