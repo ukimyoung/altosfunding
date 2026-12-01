@@ -118,3 +118,21 @@ def test_partner_can_change_password(client, sent_emails):
     )
     assert res.status_code == 200, res.text
     assert _login(client, email="ukim", password="NewPassw0rd!").status_code == 200
+
+
+def test_user_list_filters_by_user_type(client, admin_headers, sent_emails):  # noqa: F811
+    _partner("ukim", email="ukim@example.com")
+    _pre(client, admin_headers, "ukim")
+    client.post("/api/v1/admin/users", headers=admin_headers,
+                json={"email": "normal@example.com", "password": "Target123!", "first_name": "Nor"})
+
+    def emails(**params):
+        res = client.get("/api/v1/admin/users", params=params, headers=admin_headers)
+        assert res.status_code == 200, res.text
+        return {x["email"] for x in res.json()["items"]}
+
+    assert emails(user_type="PARTNER") == {"ukim@example.com"}
+    assert "ukim@example.com" not in emails(user_type="GENERAL")
+    assert "normal@example.com" in emails(user_type="GENERAL")
+    assert {"ukim@example.com", "normal@example.com"} <= emails()
+    assert client.get("/api/v1/admin/users", params={"user_type": "X"}, headers=admin_headers).status_code == 422
