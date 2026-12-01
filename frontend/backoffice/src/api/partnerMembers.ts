@@ -135,14 +135,13 @@ export interface PreRegisterResult {
   /** 만들었지만 제휴사에서 삭제(deleted)된 회원이라 비활성으로 둔 계정 */
   created_inactive: string[];
   skipped: { member_id: string; reason: PreRegisterSkipReason }[];
-  /** IB 등록·추천인 연결 결과 */
+  /** 추천인 연결 결과 (IB 등록은 하지 않음) */
   network: NetworkResult;
 }
 
 export type SponsorSkipReason = 'sponsor_not_found' | 'sponsor_no_account' | 'relation_cycle' | 'already_set';
 
 export interface NetworkResult {
-  ib_created: number;
   sponsors_linked: number;
   /** 추천인을 연결하지 못한 사유별 건수 */
   sponsor_skipped: Partial<Record<SponsorSkipReason, number>>;
@@ -152,5 +151,5 @@ export interface NetworkResult {
 export const preRegisterPartnerMembers = async (memberIds: string[]) =>
   (await api.post<PreRegisterResult>(`${BASE}/pre-register`, { member_ids: memberIds })).data;
 
-/** IB 등록·추천인 연결 다시 맞추기: 계정이 있는 모든 제휴 회원 (이미 IB·이미 추천인이 있으면 그대로) */
+/** 추천인 연결 다시 맞추기: 계정이 있는 모든 제휴 회원 (이미 추천인이 있으면 그대로, IB 등록 없음) */
 export const resyncPartnerNetwork = async () => (await api.post<NetworkResult>(`${BASE}/network-resync`)).data;
