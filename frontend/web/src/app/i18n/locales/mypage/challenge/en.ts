@@ -120,7 +120,7 @@ export const challengeEn: ChallengeTranslations = {
     ruleMaxDrawdown: 'Max Drawdown',
     ruleMaxDrawdownOk: 'No violation (DD {dd})',
     ruleMaxDrawdownOkWithFloor: 'No violation (DD {dd}, last floor {floor})',
-    ruleMaxDrawdownViolated: 'Violated at {at} (equity {equity} / floor {floor})',
+    ruleMaxDrawdownViolated: 'Violated at {at} (end-of-day equity {equity} / floor {floor})',
     ruleConsistency: 'Consistency',
     ruleConsistencyDetail: 'Best day profit {best}{bestDay} / Total net profit {total} = {ratio}% (limit {limit}%)',
     ruleConsistencySkipped: 'Total net profit {total}, ratio not calculated',

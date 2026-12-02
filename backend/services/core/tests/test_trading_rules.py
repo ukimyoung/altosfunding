@@ -111,15 +111,26 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     warn = run_sql("select * from core.rule_violations where account_id = $1", uuid.UUID(acc))
     assert [(v["rule_key"], v["severity"], v["mode"]) for v in warn] == [("CONSISTENCY", "WARN", "SHADOW")]
 
-    # 다음 날 장중 평가금액이 기준선 98,000 이하 → Max Drawdown 위반 (한 번만 기록)
+    # 다음 날 장중 평가금액이 기준선 98,000 이하여도 장중에는 위반이 아니다 (마감 판정)
     t1 = day_end + timedelta(minutes=7)
     _equity(acc, 97900, t1, balance=100000)
     _equity(active[B], 99000, t1)
-    hit = _run(t1)
-    assert hit["violations"] == 1
-    assert _run(t1 + timedelta(minutes=1))["violations"] == 0
+    assert _run(t1)["violations"] == 0 and _status(acc) == "ACTIVE"
+
+    # 그날 마감 순간(마감 직후 첫 5초 감시) 마감 평가금액 97,900 ≤ 98,000 → Max Drawdown 위반 (한 번만 기록)
+    from tests.test_mt4_ingest import _bal
+
+    day2 = day + timedelta(days=1)
+    close2 = trading_rules.day_bounds(day2)[1]  # 마감 직후 첫 조회 (분 단위 시각: 옛 판정 문구 복원 확인용)
+    broker.balances[A] = _bal(A, 100000, 97900)
+    broker.balances[B] = _bal(B, 100000, 99000)
+    hit = _watch(close2)
+    assert hit["violations"] == 1 and hit["closes"] == 2
+    assert _watch(close2 + timedelta(seconds=5))["violations"] == 0
+    assert _run(close2 + timedelta(minutes=1))["violations"] == 0
     mdd = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
     assert len(mdd) == 1 and str(mdd[0]["account_id"]) == acc
+    assert mdd[0]["trading_date"] == day2 and mdd[0]["detected_at"] == close2
     assert float(mdd[0]["observed_value"]) == 97900 and float(mdd[0]["limit_value"]) == 98000
     assert mdd[0]["ruleset_snapshot"]  # 당시 룰셋 값 보관
     # 챌린지 계좌에는 Daily Loss를 적용하지 않는다
@@ -139,7 +150,7 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     assert [j["status"] for j in _jobs("mt4.close_all_and_lock")] == ["SUCCEEDED"]
     assert [j["status"] for j in _jobs("notify.account_violated")] == ["SUCCEEDED"]
     # FAILED 계좌는 더 감시하지 않는다
-    assert _run(t1 + timedelta(minutes=2))["checked"] == 1
+    assert _run(close2 + timedelta(minutes=2))["checked"] == 1
 
     # 관리자 조회
     rules = client.get(f"/api/v1/admin/accounts/{acc}/rules", headers=admin_headers).json()
@@ -157,7 +168,7 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     assert client.get(admin_eval, headers=admin_headers).json() is None  # 백오피스 계좌 상세도 같은 기준
 
     # 대회 종료 → 10분 뒤 자동 최종 판정 (한 번만)
-    ended = t1 + timedelta(minutes=2)
+    ended = close2 + timedelta(minutes=2)
     run_sql("update core.challenges set status = 'CLOSED', closed_at = $2 where id = $1", round_["challenge_id"], ended)
     run_sql("update core.trading_accounts set status = 'CLOSED' where challenge_id = $1 and status = 'ACTIVE'",
             round_["challenge_id"])
@@ -301,8 +312,8 @@ def _watch(now):
     return asyncio.run(trading_rules.watch_equity(db._sessionmaker, now))
 
 
-def test_equity_watch_catches_drawdown_between_minutes(round_, active, broker):  # noqa: F811
-    """1분 감시 사이(5초 감시)에 평가금액이 기준선을 찍으면 바로 위반·조치한다."""
+def test_drawdown_judged_at_close_not_intraday(round_, active, broker):  # noqa: F811
+    """Max Drawdown은 장중이 아니라 마감 순간 평가금액으로 판정하고, 위반이면 바로 조치한다."""
     from tests.test_mt4_ingest import _bal
 
     _ruleset(round_["product_id"])
@@ -314,22 +325,61 @@ def test_equity_watch_catches_drawdown_between_minutes(round_, active, broker): 
     assert _watch(now)["accounts"] == 0
     _run(now)
 
-    # A는 기준선 아래, B는 위 → A만 DB에 쓰고 판정한다
-    broker.balances[A] = _bal(A, 100000, 94900)
+    # 장중: A가 기준선 아래여도 위반이 아니고 DB에도 쓰지 않는다
     broker.balances[B] = _bal(B, 100000, 99000)
-    t1 = now + timedelta(seconds=5)
-    result = _watch(t1)
-    assert result == {"accounts": 2, "fetched": 2, "checked": 1, "violations": 1, "failed": 0}
+    assert _watch(now + timedelta(seconds=5)) == {
+        "accounts": 2, "fetched": 2, "checked": 0, "violations": 0, "closes": 0, "failed": 0
+    }
+    assert _status(active[A]) == "ACTIVE"
+    assert not run_sql("select 1 from core.rule_violations")
+
+    # 마감 직후 첫 조회: 두 계좌 마감 값을 남기고 판정 (A 94,900 ≤ 95,000 위반 → 바로 FAILED·청산 요청, B 통과)
+    day = trading_rules.trading_date(now)
+    day_end = trading_rules.day_bounds(day)[1]
+    broker.balances[A] = _bal(A, 100000, 94900)
+    close = day_end + timedelta(seconds=3)
+    assert _watch(close) == {"accounts": 2, "fetched": 2, "checked": 1, "violations": 1, "closes": 2, "failed": 0}
     v = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
     assert len(v) == 1 and v[0]["account_id"] == uuid.UUID(active[A]) and float(v[0]["observed_value"]) == 94900
-    assert v[0]["detected_at"] == t1
-    assert _status(active[A]) == "FAILED"
-    rows = {str(r["id"]): r for r in run_sql("select id, equity from core.trading_accounts")}
-    assert float(rows[active[A]]["equity"]) == 94900
-    assert float(rows[active[B]]["equity"]) == 100000  # 기준선 위 계좌는 DB에 쓰지 않는다
+    assert v[0]["trading_date"] == day and v[0]["detected_at"] == close
+    assert v[0]["detail"].startswith("마감 평가금액 $94,900.00")
+    assert _status(active[A]) == "FAILED" and _status(active[B]) == "ACTIVE"
+    assert [j["payload"]["message_ko"] for j in _jobs("notify.account_violated")] == [
+        "최대 손실 한도 위반: 마감 평가금액 $94,900.00이 기준선 $95,000.00 이하"
+    ]
+    assert len(_jobs("mt4.close_all_and_lock")) == 1
+    state = run_sql("select * from core.account_risk_state where account_id = $1", uuid.UUID(active[B]))[0]
+    assert state["close_checked_date"] == day and float(state["close_equity"]) == 99000
 
-    # FAILED 계좌는 더 보지 않는다
-    assert _watch(t1 + timedelta(seconds=5))["accounts"] == 1
+    # 같은 마감은 한 번만 기록한다. FAILED 계좌는 더 보지 않는다
+    assert _watch(close + timedelta(seconds=5))["closes"] == 0
+    assert _watch(close + timedelta(seconds=5))["accounts"] == 1
+
+    # 일일 결산(마감 + 5분)은 마감 순간 기록한 값을 쓴다 (스냅샷이 달라도)
+    _snapshot(active[B], 99500, day_end - timedelta(seconds=1))
+    _run(day_end + timedelta(minutes=6))
+    stat = run_sql("select * from core.account_daily_stats where account_id = $1", uuid.UUID(active[B]))[0]
+    assert float(stat["close_equity"]) == 99000 and float(stat["dd_floor_after"]) == 95000
+
+
+def test_drawdown_close_fallback_without_watch(round_, active):  # noqa: F811
+    """5초 감시가 마감 값을 못 남겼으면 일일 결산이 스냅샷 마감 값으로 판정한다. 장중 1분 감시는 판정하지 않는다."""
+    _ruleset(round_["product_id"])
+    now = datetime.now(UTC)
+    _equity(active[A], 100000, now)
+    _run(now)
+    day = trading_rules.trading_date(now)
+    day_end = trading_rules.day_bounds(day)[1]
+    _snapshot(active[A], 94000, day_end - timedelta(minutes=1))
+    _equity(active[A], 94000, day_end - timedelta(minutes=1))
+    assert _run(day_end - timedelta(seconds=30))["violations"] == 0  # 장중
+    assert _status(active[A]) == "ACTIVE"
+    result = _run(day_end + timedelta(minutes=6))
+    assert result["violations"] == 1 and _status(active[A]) == "FAILED"
+    v = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
+    assert len(v) == 1 and v[0]["trading_date"] == day and v[0]["action"] == "CLOSE_ALL+READ_ONLY+FAILED"
+    stat = run_sql("select * from core.account_daily_stats where account_id = $1", uuid.UUID(active[A]))[0]
+    assert float(stat["dd_floor_before"]) == 95000
 
 
 def test_equity_watch_funded_daily_loss(round_, active, broker):  # noqa: F811

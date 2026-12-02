@@ -7,16 +7,23 @@
   마감 = 그 날짜 다음 날 0시 (KST 06:00 여름 / 07:00 겨울, 뉴욕 17:00과 같음).
 - 마감 후 RISK_CLOSE_GRACE_SECONDS(기본 5분) 기다렸다가 결산한다 (마감 직전 청산 내역 수집 대기).
 
+Max Drawdown = 거래일 마감 때만 판정 (2026-12-02 사용자 결정, 챌린지·펀디드 공통)
+- 장중에는 기준선 아래로 내려가도 위반이 아니다. 마감 평가금액(미실현 포함, 잔고 아님) ≤ 기준선(floor)이면 위반(HARD).
+- 마감 순간: 마감 직후 첫 5초 감시가 평가금액을 받아 마감 값으로 남기고(account_risk_state.close_*) 바로 판정·조치한다.
+  5초 감시를 끄거나 그 사이 조회가 안 되면 일일 결산(마감 + 5분)이 스냅샷의 마감 값으로 판정한다.
+- floor 시작 = 자본금 − DD금액. 판정은 그날 올리기 전 기준선으로 하고, 판정 뒤 dd_calc_method가 EOD면
+  floor = max(floor, 마감 평가금액 − DD금액), STATIC이면 고정 (INTRADAY는 장중 고점마다도 올림). 상한 없음.
+- 대회 종료일은 종료 시각의 평가금액으로 같은 판정을 한다 (최종 판정 전 결산).
+
 5초 평가금액 감시 (RISK_EQUITY_WATCH_SECONDS, 기본 5초. 0이면 끔)
 - 1분 수집과 따로, 잔고 일괄 조회(POST /accounts/balances, 서버 캐시) 한 번으로 ACTIVE 계좌 평가금액을 받아
-  메모리에서 기준선·Daily Loss 한도와 비교한다. 넘은 계좌만 DB에 평가금액을 쓰고 아래 1분 감시와 같은 판정(check_account)을
-  돌린다 → 60초 사이에 잠깐 기준선을 찍는 경우도 5초 안에 잡는다. 감시 상태가 아직 없는 계좌는 1분 감시가 먼저 만든다.
+  메모리에서 Daily Loss 한도와 비교한다. 넘은 계좌만 DB에 평가금액을 쓰고 아래 1분 감시와 같은 판정(check_account)을
+  돌린다. 마감 직후 첫 조회는 모든 계좌의 마감 값을 기록하고 Max Drawdown을 판정한다.
+  감시 상태가 아직 없는 계좌는 1분 감시가 먼저 만든다.
 
 1분 감시 (거래 가능한 ACTIVE 챌린지·펀디드 계좌, 최근 평가금액이 3분 이내인 계좌만)
-- Max Drawdown: 평가금액(미실현 포함) ≤ 기준선(floor)이면 위반(HARD).
-  floor 시작 = 자본금 − DD금액. 룰셋 dd_calc_method가 EOD면 마감마다 floor = max(floor, 마감 평가금액 − DD금액),
-  INTRADAY면 감시 때마다 올리고, STATIC이면 고정. 상한 없음 (자본금에서 멈추지 않음).
-- 펀디드 Daily Loss: 오늘 시작 잔고(전 거래일 마감 잔고) − 평가금액 ≥ 한도면 위반(HARD). 챌린지에는 적용 안 함.
+- 펀디드 Daily Loss: 오늘 시작 잔고(전 거래일 마감 잔고) − 평가금액 ≥ 한도면 위반(HARD). 챌린지에는 적용 안 함. 장중 판정.
+  마감 직후 결산 전(유예 5분)에는 마감 순간 잔고를 오늘 시작 잔고로 쓴다.
 
 일일 마감 결산 (core.account_daily_stats)
 - 마감 평가금액·잔고, 하루 손익(마감 평가금액 − 시작 평가금액), 최저·최고 평가금액,
@@ -292,14 +299,16 @@ def _enforce() -> bool:
 async def _fail_on_drawdown(session: AsyncSession, t: Target, equity: Decimal, floor: Decimal) -> None:
     """Max Drawdown 위반 조치: FAILED + 전량 청산·읽기 전용 + 안내 메일."""
     a = t.account
-    await change_status(session, a, "FAILED", "RULE_VIOLATION", f"Max Drawdown 위반: 평가금액 ${equity:,.2f} ≤ 기준선 ${floor:,.2f}")
+    await change_status(
+        session, a, "FAILED", "RULE_VIOLATION", f"Max Drawdown 위반: 마감 평가금액 ${equity:,.2f} ≤ 기준선 ${floor:,.2f}"
+    )
     await orders.enqueue_close_all(session, a, "max drawdown")
     await jobs.enqueue(
         session, orders.VIOLATION_MAIL_JOB,
         {
             "account_id": str(a.id), "rule_key": MAX_DRAWDOWN,
-            "message_en": f"Max Drawdown breached: equity ${equity:,.2f} reached the limit ${floor:,.2f}",
-            "message_ko": f"최대 손실 한도 위반: 평가금액 ${equity:,.2f}이 기준선 ${floor:,.2f}에 도달",
+            "message_en": f"Max Drawdown breached: end-of-day equity ${equity:,.2f} was at or below the limit ${floor:,.2f}",
+            "message_ko": f"최대 손실 한도 위반: 마감 평가금액 ${equity:,.2f}이 기준선 ${floor:,.2f} 이하",
         },
         dedupe_key=f"mail:violated:{a.id}:{MAX_DRAWDOWN}", ref_type="trading_account", ref_id=str(a.id),
     )
@@ -332,6 +341,57 @@ async def _has_violation(session: AsyncSession, account_id: uuid.UUID, rule_key:
         select(v.id).where(v.account_id == account_id, v.rule_key == rule_key, v.status != "DISMISSED").limit(1)
     )
     return found is not None
+
+
+# ── 마감 판정 (Max Drawdown) ─────────────────────────────────────────
+
+
+async def check_drawdown_at_close(
+    session: AsyncSession, t: Target, state: AccountRiskState, day: date, close_equity: Decimal, now: datetime
+) -> bool:
+    """Max Drawdown 마감 판정: 마감 평가금액 ≤ (그날 올리기 전) 기준선이면 위반. True = 새로 위반.
+
+    거래 중(ACTIVE) 계좌는 FAILED + 전량 청산·읽기 전용 + 메일. 대회가 이미 끝난 계좌(최종 판정 전 결산)는
+    위반만 남기고 상태는 최종 판정이 정한다.
+    """
+    if state.dd_amount is None or state.dd_floor is None:
+        return False
+    floor = Decimal(state.dd_floor)
+    if close_equity > floor or await _has_violation(session, t.account.id, MAX_DRAWDOWN):
+        return False
+    trading = t.account.status == "ACTIVE"
+    action = None
+    if _enforce():
+        action = "CLOSE_ALL+READ_ONLY+FAILED" if trading else "FINAL_EVALUATION"
+    if not await record_violation(
+        session, t, MAX_DRAWDOWN, HARD, day, close_equity, floor,
+        f"마감 평가금액 ${close_equity:,.2f} ≤ 기준선 ${floor:,.2f} (DD ${Decimal(state.dd_amount):,.2f})", now,
+        action=action,
+    ):
+        return False
+    if _enforce() and trading:
+        await _fail_on_drawdown(session, t, close_equity, floor)
+    return True
+
+
+def close_due_day(state: AccountRiskState, now: datetime) -> date | None:
+    """마감 순간 값을 기록할 거래일. 마감 ~ 마감 + 유예(결산 전) 사이에 아직 기록하지 않았으면 그 날."""
+    day = state.current_trading_date
+    if state.close_checked_date is not None and state.close_checked_date >= day:
+        return None
+    day_end = day_bounds(day)[1]
+    if day_end <= now < day_end + timedelta(seconds=settings.risk_close_grace_seconds):
+        return day
+    return None
+
+
+def _day_start_balance(state: AccountRiskState, today: date) -> Decimal | None:
+    """Daily Loss 기준(오늘 시작 잔고). 마감 뒤 결산 전이면 마감 순간 잔고, 그것도 없으면 None(판정 안 함)."""
+    if state.current_trading_date >= today:
+        return Decimal(state.day_start_balance)
+    if state.close_checked_date == state.current_trading_date and state.close_balance is not None:
+        return Decimal(state.close_balance)
+    return None
 
 
 # ── 일일 마감 결산 ───────────────────────────────────────────────────
@@ -394,12 +454,17 @@ async def close_day(
     end = min(day_end, end_limit) if end_limit else day_end
     end = max(end, start)
     balance, equity, lo, hi = await _close_values(session, t, start, end)
+    if state.close_checked_date == day and state.close_equity is not None and end == day_end:
+        # 마감 순간 기록한 값 (판정에 쓴 값과 같게)
+        balance, equity = state.close_balance, state.close_equity
     close_balance = Decimal(balance) if balance is not None else Decimal(state.day_start_balance)
     close_equity = Decimal(equity) if equity is not None else Decimal(state.day_start_equity)
     lo = min(Decimal(lo), close_equity) if lo is not None else close_equity
     hi = max(Decimal(hi), close_equity) if hi is not None else close_equity
     fills = await _fills(session, t.account.id, start, end)
 
+    # Max Drawdown 마감 판정 (마감 순간 이미 판정했으면 중복 기록 안 함). 기준선을 올리기 전에 비교한다.
+    await check_drawdown_at_close(session, t, state, day, close_equity, now)
     floor_before = state.dd_floor
     if state.dd_amount is not None and dd_method(t.ruleset) in ("EOD", "INTRADAY"):
         candidate = close_equity - Decimal(state.dd_amount)
@@ -487,6 +552,10 @@ async def check_account(session: AsyncSession, t: Target, now: datetime) -> dict
     state = await ensure_state(session, t, now)
     counts["days_closed"] = await close_due_days(session, t, state, now)
     a = t.account
+    if a.status != "ACTIVE":  # 결산 중 Max Drawdown 마감 판정으로 탈락
+        counts["violations"] += 1
+        await session.flush()
+        return counts
     max_age = timedelta(seconds=settings.risk_equity_max_age_seconds)
     if a.equity is None or a.equity_updated_at is None or a.equity_updated_at < now - max_age:
         return counts  # 수집이 늦은 계좌는 오래된 값으로 판정하지 않는다
@@ -496,34 +565,19 @@ async def check_account(session: AsyncSession, t: Target, now: datetime) -> dict
     counts["checked"] = 1
     today = trading_date(now)
 
-    if state.dd_amount is not None:
-        if dd_method(t.ruleset) == "INTRADAY" and state.dd_floor is not None:
-            state.dd_floor = max(Decimal(state.dd_floor), equity - Decimal(state.dd_amount))
-        floor = state.dd_floor
-        if (
-            floor is not None
-            and equity <= Decimal(floor)
-            and not await _has_violation(session, a.id, MAX_DRAWDOWN)
-            and await record_violation(
-                session, t, MAX_DRAWDOWN, HARD, today, equity, Decimal(floor),
-                f"평가금액 ${equity:,.2f} ≤ 기준선 ${Decimal(floor):,.2f} (DD ${Decimal(state.dd_amount):,.2f})", now,
-                action="CLOSE_ALL+READ_ONLY+FAILED" if _enforce() else None,
-            )
-        ):
-            counts["violations"] += 1
-            if _enforce():
-                await _fail_on_drawdown(session, t, equity, Decimal(floor))
-                await session.flush()
-                return counts
+    # Max Drawdown은 장중에 판정하지 않는다 (마감 판정). INTRADAY 방식만 장중 고점에 맞춰 기준선을 올린다.
+    if state.dd_amount is not None and state.dd_floor is not None and dd_method(t.ruleset) == "INTRADAY":
+        state.dd_floor = max(Decimal(state.dd_floor), equity - Decimal(state.dd_amount))
 
     halted = a.trading_halted_until is not None and a.trading_halted_until > now
-    if a.tier == FUNDED and not halted:
+    start_balance = _day_start_balance(state, today)
+    if a.tier == FUNDED and not halted and start_balance is not None:
         limit = daily_loss_amount(t.ruleset, t.capital)
         if limit is not None:
-            loss = Decimal(state.day_start_balance) - equity
+            loss = start_balance - equity
             if loss >= limit and await record_violation(
                 session, t, DAILY_LOSS, HARD, today, loss, limit,
-                f"오늘 손실 ${loss:,.2f} ≥ 한도 ${limit:,.2f} (시작 잔고 ${Decimal(state.day_start_balance):,.2f})", now,
+                f"오늘 손실 ${loss:,.2f} ≥ 한도 ${limit:,.2f} (시작 잔고 ${start_balance:,.2f})", now,
                 action="CLOSE_ALL+READ_ONLY_DAY" if _enforce() else None,
             ):
                 counts["violations"] += 1
@@ -555,17 +609,15 @@ async def monitor(session: AsyncSession, now: datetime) -> dict[str, int]:
 def needs_check(t: Target, state: AccountRiskState, equity: Decimal, now: datetime) -> bool:
     """메모리 비교: 이 평가금액으로 판정(DB 쓰기)이 필요한가."""
     if state.dd_amount is not None and state.dd_floor is not None:
-        floor = Decimal(state.dd_floor)
-        if equity <= floor:
-            return True
-        # INTRADAY는 장중 고점마다 기준선을 올린다
-        if dd_method(t.ruleset) == "INTRADAY" and equity - Decimal(state.dd_amount) > floor:
+        # Max Drawdown은 마감 때 판정한다. INTRADAY만 장중 고점마다 기준선을 올린다.
+        if dd_method(t.ruleset) == "INTRADAY" and equity - Decimal(state.dd_amount) > Decimal(state.dd_floor):
             return True
     a = t.account
     halted = a.trading_halted_until is not None and a.trading_halted_until > now
-    if a.tier == FUNDED and not halted:
+    start_balance = _day_start_balance(state, trading_date(now))
+    if a.tier == FUNDED and not halted and start_balance is not None:
         limit = daily_loss_amount(t.ruleset, t.capital)
-        if limit is not None and Decimal(state.day_start_balance) - equity >= limit:
+        if limit is not None and start_balance - equity >= limit:
             return True
     return False
 
@@ -575,7 +627,7 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
     from app.services import mt4, mt4_ingest
 
     now = now or datetime.now(UTC)
-    counts = {"accounts": 0, "fetched": 0, "checked": 0, "violations": 0, "failed": 0}
+    counts = {"accounts": 0, "fetched": 0, "checked": 0, "violations": 0, "closes": 0, "failed": 0}
     async with sessionmaker() as session:
         targets = await _targets(session, TradingAccount.status == "ACTIVE")
         ids = [t.account.id for t in targets]
@@ -592,7 +644,7 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
     by_server: dict[str, list[Target]] = {}
     for t in targets:
         by_server.setdefault(t.account.mt4_server, []).append(t)
-    due: list[tuple[Target, dict]] = []
+    due: list[tuple[Target, dict, date | None]] = []
     for server, group in by_server.items():
         client = mt4.client_for(server)
         if not client.base_url or not client.api_key:
@@ -605,13 +657,15 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
             if equity is None:
                 continue
             counts["fetched"] += 1
-            if needs_check(t, states[t.account.id], equity, now):
-                due.append((t, data))
+            # 마감 직후 첫 조회는 모든 계좌의 마감 값을 남기고 Max Drawdown을 판정한다
+            close_day_ = close_due_day(states[t.account.id], now)
+            if close_day_ is not None or needs_check(t, states[t.account.id], equity, now):
+                due.append((t, data, close_day_))
     if not due:
         return counts
 
     async with sessionmaker() as session:
-        for t, data in due:
+        for t, data, close_day_ in due:
             try:
                 async with session.begin_nested():
                     await session.execute(
@@ -628,6 +682,20 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
                     if not fresh:
                         continue
                     await session.refresh(fresh[0].account)
+                    if close_day_ is not None:
+                        state = await ensure_state(session, fresh[0], now)
+                        await session.refresh(state)
+                        if close_due_day(state, now) == close_day_:
+                            equity = mt4_ingest._dec(data.get("equity"))
+                            state.close_checked_date = close_day_
+                            state.close_balance = mt4_ingest._dec(data.get("balance"), equity)
+                            state.close_equity = equity
+                            counts["closes"] += 1
+                            if await check_drawdown_at_close(session, fresh[0], state, close_day_, equity, now):
+                                counts["violations"] += 1
+                            await session.flush()
+                            if fresh[0].account.status != "ACTIVE":
+                                continue
                     result = await check_account(session, fresh[0], now)
                 counts["checked"] += result["checked"]
                 counts["violations"] += result["violations"]

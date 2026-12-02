@@ -242,6 +242,10 @@ class AccountRiskState(Base):
     day_start_equity: Mapped[Decimal] = mapped_column(Money)
     last_equity: Mapped[Decimal | None] = mapped_column(Money)
     last_checked_at: Mapped[datetime | None]
+    # 마감 순간 값 (20261202010000): 마감 직후 첫 평가금액 조회 값. Max Drawdown은 이 값으로 판정한다.
+    close_checked_date: Mapped[date | None]
+    close_balance: Mapped[Decimal | None] = mapped_column(Money)
+    close_equity: Mapped[Decimal | None] = mapped_column(Money)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

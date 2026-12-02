@@ -120,7 +120,7 @@ export const challengeKo: ChallengeTranslations = {
     ruleMaxDrawdown: '최대 손실 한도 (Max Drawdown)',
     ruleMaxDrawdownOk: '위반 없음 (DD {dd})',
     ruleMaxDrawdownOkWithFloor: '위반 없음 (DD {dd}, 마지막 기준선 {floor})',
-    ruleMaxDrawdownViolated: '{at} 위반 (평가금액 {equity} / 기준선 {floor})',
+    ruleMaxDrawdownViolated: '{at} 위반 (마감 평가금액 {equity} / 기준선 {floor})',
     ruleConsistency: '일관성 (Consistency)',
     ruleConsistencyDetail: '하루 최대 수익 {best}{bestDay} / 전체 순수익 {total} = {ratio}% (기준 {limit}%)',
     ruleConsistencySkipped: '전체 순수익 {total} — 비율 계산 안 함',
