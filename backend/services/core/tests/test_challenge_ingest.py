@@ -178,3 +178,21 @@ def test_admin_refresh(client, admin_headers, active, broker):  # noqa: F811
     assert client.post(url, headers=admin_headers).json()["refreshed"] is False
     assert len(_orders_calls(broker)) == 1
     assert client.post("/api/v1/admin/accounts/999999/trades/refresh", headers=admin_headers).status_code == 404
+
+
+def test_leaderboard_evaluate_refreshes_first(client, admin_headers, active, broker):  # noqa: F811
+    """Leaderboard '확인하기'는 판정 전에 그 계좌만 MT4에서 새로 받는다 (대회 중 오늘 거래까지 넣어 판정)."""
+    broker.orders[A] = [_order(9002, close="2026-11-19T09:30:00Z")]
+    broker.balances[A] = _bal(A, 100120, 100120)
+    url = f"/api/v1/admin/challenges/leaderboard/accounts/{active[A]}/evaluate"
+    res = client.post(url, headers=admin_headers)
+    assert res.status_code == 200, res.text
+    assert _orders_calls(broker) == [f"/api/mt4/accounts/{A}/orders/all"]
+    assert run_sql("select count(*) n from core.trading_account_trades where mt4_login = $1", A)[0]["n"] == 1
+    assert run_sql("select equity from core.trading_accounts where mt4_login = $1", A)[0]["equity"] == 100120
+    # 10초 안에 다시 누르면 저장된 값으로 판정한다. MT4가 실패해도 판정은 된다
+    assert client.post(url, headers=admin_headers).status_code == 200
+    assert len(_orders_calls(broker)) == 1
+    run_sql("update core.trading_account_sync set last_synced_at = now() - interval '1 minute'")
+    broker.orders_errors[A] = 500
+    assert client.post(url, headers=admin_headers).status_code == 200

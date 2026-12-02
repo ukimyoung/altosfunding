@@ -734,7 +734,7 @@ async def refresh_account(session: AsyncSession, account: TradingAccount, now: d
     try:
         async with client:
             await sync_account(session, client, target, None, now, final=KEEP)
-    except mt4.Mt4Error as exc:
+    except Exception as exc:  # MT4 오류·이상한 응답이어도 화면·판정은 저장된 값으로 계속한다
         await session.rollback()
         logger.warning("MT4 새로 받기 실패 login=%s: %s", target.mt4_login, exc)
         return False
