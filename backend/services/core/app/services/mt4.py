@@ -164,7 +164,7 @@ class Mt4Client:
         login: int,
         name: str,
         group: str,
-        leverage: int,
+        leverage: int | None,
         password: str,
         investor_password: str,
         email: str | None,
@@ -185,6 +185,9 @@ class Mt4Client:
             "accountsPool": {"loginsPoolStart": pool_start, "loginsPoolEnd": pool_end},
             "stateIsReadOnly": read_only,
         }
+        if leverage is None:
+            # 상품 레버리지를 비워 두면 MT4에 값을 보내지 않는다 (입력값 그대로).
+            del payload["leverage"]
         data = await self._call("create_account", "POST", "/api/mt4/accounts/create", json=payload)
         created = int((data or {}).get("login") or 0)
         return CreatedAccount(login=created or login)
