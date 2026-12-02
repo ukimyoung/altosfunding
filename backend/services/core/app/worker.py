@@ -8,7 +8,7 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
 - 작업 큐(core.jobs): 몇 초마다 실행할 작업을 꺼내 처리한다 (app.services.jobs).
 - 평가금액 감시: 5초마다 ACTIVE 계좌 평가금액을 일괄 조회해 Max Drawdown·Daily Loss를 바로 판정한다
   (app.services.trading_rules.watch_equity, RISK_EQUITY_WATCH_SECONDS).
-- MT4 거래·잔고 수집: 1분마다 거래 가능한 펀디드 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
+- 펀디드 거래 수집(로그 이름 펀디드거래수집): 1분마다 거래 가능한 펀디드 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
 - 챌린지 거래 수집: 1분마다 DB만 보고, 거래일 마감·대회 종료·전량 청산이 끝난 뒤 아직 받지 않은 챌린지 계좌만
   브로커 API에서 받는다 (mt4_ingest.run_challenge, MT4_CHALLENGE_INGEST_SECONDS). 잔고는 평가금액 감시가 1분마다 저장한다.
 - MT4 연결 확인: 시작할 때와 10분마다 실제 브로커 API(서버 시각)를 불러 주소·API 키가 맞는지 로그로 남긴다.
@@ -198,7 +198,7 @@ class Worker:
 
         next_start = state["next_start"]
         logger.info(
-            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
+            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
             "진행 중 대회 %d, 대기 작업 %d",
             result("challenges"),
             result("manual_emails"),
