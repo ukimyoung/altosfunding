@@ -420,3 +420,13 @@ def test_mt4_base_url_and_connection_check(monkeypatch):
         mt4.set_transport(None)
     assert result == {"demo": "OK", "live": "실패 HTTP 403"}
     assert seen == [("demo.example.com", "/api/mt4/server/time", "good"), ("live.example.com", "/api/mt4/server/time", "bad")]
+
+
+def test_zero_leverage_product_issues_default(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811
+    # 상품 레버리지가 0(또는 비움)이면 계좌는 기본 레버리지 100으로 발급한다.
+    res = client.put(f"/api/v1/catalog/products/{round_['product_id']}", headers=admin_headers, json={"leverage": 0})
+    assert res.status_code == 200 and res.json()["leverage"] == 0
+    assert _join(client, buyer, round_["challenge_id"]).status_code == 201
+    _work()
+    assert [a["leverage"] for a in fake_mt4.accounts.values()] == [100]
+    assert run_sql("select leverage from core.trading_accounts")[0]["leverage"] == 100
