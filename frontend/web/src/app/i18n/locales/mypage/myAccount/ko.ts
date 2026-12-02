@@ -72,6 +72,7 @@ export const myAccountKo: MyAccountTranslations = {
     colPassword: '비밀번호',
     colLeverage: '레버리지',
     colBalance: '잔고',
+    colCapital: '자본금',
     colServer: '서버',
     colActions: '관리',
     copyAccount: '계좌 복사',
