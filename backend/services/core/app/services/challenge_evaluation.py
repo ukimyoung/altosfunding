@@ -368,7 +368,7 @@ _DETAIL_PATTERNS: dict[str, list[tuple[re.Pattern, Callable[[re.Match], dict]]]]
     ],
     "max_drawdown": [
         (
-            re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}}) UTC 위반: 평가금액 {_M} ≤ 기준선 {_M} \(DD {_M}\)"),
+            re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}}) UTC 위반: (?:마감 )?평가금액 {_M} ≤ 기준선 {_M} \(DD {_M}\)"),
             lambda m: {
                 "violated_at": f"{m[1].replace(' ', 'T')}:00+00:00", "equity": _f(m[2]), "floor": _f(m[3]), "dd": _f(m[4]),
             },

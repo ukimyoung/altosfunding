@@ -61,7 +61,7 @@ const describeRuleCheck = (check: AccountEvaluationCheck): [string, string | nul
         const at = formatKstDateTimeParts(v.violated_at);
         return [
           name,
-          `${at.date} ${at.time} (GMT+9) 위반 (평가금액 ${formatRuleUsd(v.equity)} / 기준선 ${formatRuleUsd(v.floor)})`,
+          `${at.date} ${at.time} (GMT+9) 위반 (마감 평가금액 ${formatRuleUsd(v.equity)} / 기준선 ${formatRuleUsd(v.floor)})`,
         ];
       }
       return [

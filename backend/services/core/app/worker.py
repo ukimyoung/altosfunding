@@ -125,8 +125,10 @@ class Worker:
                 if name == "job_queue":
                     for status, n in result.items():
                         self.jobs_since_report[status] = self.jobs_since_report.get(status, 0) + n
-                # 거래 수집은 매분 같은 건수가 나와서 실패가 있을 때만 따로 남긴다 (평소 결과는 상태 줄에 나온다).
-                if name in ("mt4_ingest", "trading_rules", "equity_watch") and not result.get("failed") and not result.get("violations"):
+                # 거래 수집은 매분 같은 건수가 나와서 실패·위반·마감 판정이 있을 때만 따로 남긴다 (평소 결과는 상태 줄에 나온다).
+                if name in ("mt4_ingest", "trading_rules", "equity_watch") and not any(
+                    result.get(k) for k in ("failed", "violations", "closes")
+                ):
                     pass
                 elif any(result.values()):
                     logger.info("%s: %s", name, result)
