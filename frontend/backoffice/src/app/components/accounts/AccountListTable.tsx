@@ -184,22 +184,24 @@ const getColumns = (tier: AccountTier, context: AccountListTableProps['context']
   if (tier === 'DEMO') {
     if (isMemberDetail) {
       return [
-        { key: 'accountNumber', label: '계좌번호', width: '18%' },
-        { key: 'currentBalance', label: '현재잔고', width: '18%' },
-        { key: 'initialBalance', label: '초기잔고', width: '18%' },
-        { key: 'leverage', label: '레버리지', width: '14%' },
-        { key: 'createdDate', label: '생성일', width: '18%' },
-        { key: 'status', label: '상태', width: '14%' },
+        { key: 'accountNumber', label: '계좌번호', width: '22%' },
+        // 데모 계좌 잔고는 수집하지 않음(2026-12-02) → 현재잔고 열 숨김
+        // { key: 'currentBalance', label: '현재잔고', width: '18%' },
+        { key: 'initialBalance', label: '초기잔고', width: '22%' },
+        { key: 'leverage', label: '레버리지', width: '18%' },
+        { key: 'createdDate', label: '생성일', width: '22%' },
+        { key: 'status', label: '상태', width: '16%' },
       ];
     }
 
     return [
-      { key: 'accountNumber', label: '계좌번호', width: '18%' },
-      { key: 'currentBalance', label: '현재잔고', width: '18%' },
-      { key: 'initialBalance', label: '초기잔고', width: '18%' },
-      { key: 'leverage', label: '레버리지', width: '14%' },
-      { key: 'createdDate', label: '생성일', width: '18%' },
-      { key: 'status', label: '상태', width: '14%' },
+      { key: 'accountNumber', label: '계좌번호', width: '22%' },
+      // 데모 계좌 잔고는 수집하지 않음(2026-12-02) → 현재잔고 열 숨김
+      // { key: 'currentBalance', label: '현재잔고', width: '18%' },
+      { key: 'initialBalance', label: '초기잔고', width: '22%' },
+      { key: 'leverage', label: '레버리지', width: '18%' },
+      { key: 'createdDate', label: '생성일', width: '22%' },
+      { key: 'status', label: '상태', width: '16%' },
     ];
   }
 
@@ -427,9 +429,11 @@ function DemoRow({
       <td style={{ padding: '0 16px', color: text }}>
         <AccountCell row={row} />
       </td>
+      {/* 현재잔고 열 숨김 (데모 계좌 잔고 미수집, 2026-12-02)
       <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace" }}>
         {row.currentBalance}
       </td>
+      */}
       <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace" }}>
         {row.initialBalance}
       </td>
