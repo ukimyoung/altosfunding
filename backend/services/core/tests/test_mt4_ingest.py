@@ -252,6 +252,11 @@ def test_pending_and_unconfigured(client, buyer, round_, broker, monkeypatch):  
     # 대회 시작 전(PENDING) 계좌는 수집하지 않는다
     assert _ingest()["accounts"] == 0
     run_sql("update core.trading_accounts set status = 'ACTIVE'")
+    # 데모 계좌는 ACTIVE여도 수집하지 않는다
+    tier = run_sql("select tier from core.trading_accounts")[0]["tier"]
+    run_sql("update core.trading_accounts set tier = 'DEMO'")
+    assert _ingest()["accounts"] == 0
+    run_sql("update core.trading_accounts set tier = $1", tier)
     monkeypatch.setattr(settings, "mt4_demo_api_key", "")
     assert _ingest() == {"accounts": 1, "ok": 0, "failed": 0, "trades": 0, "unconfigured": 1}
 

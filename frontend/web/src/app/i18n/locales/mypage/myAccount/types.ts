@@ -78,6 +78,7 @@ export interface MyAccountTranslations {
   colPassword: string;
   colLeverage: string;
   colBalance: string;
+  colCapital: string;
   colServer: string;
   colActions: string;
   copyAccount: string;

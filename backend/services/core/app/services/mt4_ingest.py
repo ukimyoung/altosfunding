@@ -8,6 +8,7 @@
 - ACTIVE를 벗어난 계좌(대회 종료·비활성·정지 등)는 처음 본 뒤 MT4_INGEST_AFTER_CLOSE_SECONDS(기본 30분) 동안
   더 수집해 종료 청산 내역까지 받고 멈춘다 (trading_account_sync.final_synced_at). 다시 ACTIVE가 되면 이어서 수집한다.
 - 대회 시작 전(PENDING) 계좌는 거래가 잠겨 있어 수집하지 않는다.
+- 데모(DEMO) 계좌는 수집하지 않는다. 거래 내역·잔고는 사용자가 MT4 터미널에서 직접 확인한다 (사용자 결정 2026-12-02).
 
 계좌 하나 처리
 1. 조회 기간: 마지막으로 받은 청산 시각 − 겹침 구간(기본 1시간) ~ 지금 + 1일. 처음이면 MT4 계좌 생성 시각부터.
@@ -47,6 +48,8 @@ BUY, SELL, BALANCE, CREDIT, OTHER = "BUY", "SELL", "BALANCE", "CREDIT", "OTHER"
 TRADE_ACTIONS = (BUY, SELL)
 # 대회 시작 전 계좌 상태 (거래 잠금 상태라 수집하지 않는다)
 ACCOUNT_PENDING = "PENDING"
+# 수집하지 않는 계좌 등급 (데모 계좌는 MT4 터미널에서 직접 확인)
+SKIP_TIERS = ("DEMO",)
 # 잔고 일괄 조회 한 번에 넣는 계좌 수
 BALANCES_CHUNK = 100
 # 이보다 이른 시각은 '없음'으로 본다 (열린 포지션의 청산 시각이 1970-01-01로 오는 경우)
@@ -173,6 +176,7 @@ async def load_targets(session: AsyncSession, now: datetime) -> list[Target]:
         .where(
             a.provision_status == orders.DONE,
             a.mt4_login.is_not(None),
+            a.tier.not_in(SKIP_TIERS),
             or_(
                 a.status.in_(orders.TRADABLE_STATUSES),
                 and_(
