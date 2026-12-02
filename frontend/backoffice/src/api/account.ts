@@ -153,6 +153,23 @@ export const listAccountTrades = async (
   return response.data;
 };
 
+export interface RefreshAccountTradesResponse {
+  /** MT4에서 새로 받았으면 true. 10초 안에 받았거나 MT4가 응답하지 않으면 false (저장된 값 그대로) */
+  refreshed: boolean;
+  synced_at: string | null;
+}
+
+/**
+ * 계좌 상세 '새로 받기': 거래 내역·잔고를 MT4에서 바로 받아 저장한다.
+ * 챌린지 계좌는 Worker가 거래일 마감·대회 종료 뒤에만 받으므로 장중 내역은 이 버튼으로 본다.
+ */
+export const refreshAccountTrades = async (accountId: string): Promise<RefreshAccountTradesResponse> => {
+  const response = await api.post<RefreshAccountTradesResponse>(
+    `/v1/admin/accounts/${accountId}/trades/refresh`,
+  );
+  return response.data;
+};
+
 export interface AccountEvaluationCheck {
   key: 'profit_target' | 'min_trading_days' | 'max_drawdown' | 'consistency' | string;
   label: string;

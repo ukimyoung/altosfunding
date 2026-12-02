@@ -8,6 +8,7 @@ import {
   issueFundedAccount,
   listAccountTrades,
   listAccounts,
+  refreshAccountTrades,
   unfreezeAccount,
 } from '@/api/account';
 import type {
@@ -165,6 +166,18 @@ export function useBanAccountMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accountsQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: violationQueryKeys.all });
+    },
+  });
+}
+
+// 계좌 상세 '새로 받기': MT4에서 거래 내역·잔고를 받은 뒤 상세·거래 내역·목록을 다시 불러온다
+export function useRefreshAccountTradesMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (accountId: string) => refreshAccountTrades(accountId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: accountsQueryKeys.all });
     },
   });
 }

@@ -91,6 +91,17 @@ class Settings(BaseSettings):
     mt4_equity_snapshot_seconds: int = 300
     # 계좌가 ACTIVE를 벗어난 뒤(대회 종료 등) 이 시간 동안 더 수집해 마지막 청산 내역을 받는다.
     mt4_ingest_after_close_seconds: int = 1800
+    # 챌린지 계좌 거래 내역 수집 (Worker, 2026-12-02 사용자 결정). 1분 수집(mt4_ingest_seconds)은 펀디드만 하고,
+    # 챌린지는 거래일 마감·대회 종료·전량 청산이 끝난 뒤에만 MT4에서 받는다. 이 주기로 '받을 때가 됐는지'를 DB에서 확인한다 (0이면 끔).
+    mt4_challenge_ingest_seconds: float = 60
+    # 마감·종료·청산 뒤 이만큼 기다렸다가 받는다 (MT4에 청산 내역이 기록될 시간)
+    mt4_challenge_ingest_delay_seconds: int = 60
+    # 챌린지 잔고·평가금액은 5초 평가금액 감시가 이미 받는 일괄 조회 값을 이 간격으로 DB에 저장한다 (목록·Leaderboard용)
+    mt4_challenge_equity_save_seconds: int = 60
+    # 웹 Details를 열 때 MT4에서 새로 받는 간격. 이보다 최근에 받았으면 DB 값을 그대로 보여 준다 (연타 방지)
+    mt4_refresh_min_seconds: int = 60
+    # 백오피스 '새로 받기' 최소 간격
+    mt4_admin_refresh_min_seconds: int = 10
     # MT4 서버 시각의 시간대. 조회 기간(dateFrom/dateTo)을 이 시간대로 보내고, 시간대 없는 응답 시각도 이 시간대로 읽는다.
     mt4_server_timezone: str = "Europe/Athens"
     # 제휴사(10Power·xnsoft) 회원 조회 API. 비어 있으면 가져오기를 하지 않는다.

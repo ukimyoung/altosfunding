@@ -19,12 +19,15 @@
 """
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Query
 from pydantic import BaseModel, Field
 
+from app.config import settings
 from app.deps import AdminUser, CurrentUser, Sender, Session
+from app.models import TradingAccount
 from app.schemas.challenge import AccountFinalEvaluationOut
 from app.schemas.trading import (
     AccountDetail,
@@ -50,6 +53,7 @@ from app.services import (
     notify,
 )
 from app.services import trading_query as q
+from app.services.challenge_order import TRADABLE_STATUSES
 from app.services.wallet import as_float, get_wallet
 
 router = APIRouter(tags=["challenge-orders"])
@@ -151,10 +155,21 @@ async def my_account(account_id: uuid.UUID, user: CurrentUser, session: Session)
 
 @router.get("/accounts/{account_id:uuid}/trades", response_model=AccountTradePage, summary="내 계좌 거래내역")
 async def my_account_trades(
-    account_id: uuid.UUID, user: CurrentUser, session: Session, page: Page = 1, size: Annotated[int, Query(ge=1, le=1000)] = 100
+    account_id: uuid.UUID, user: CurrentUser, session: Session, page: Page = 1,
+    size: Annotated[int, Query(ge=1, le=1000)] = 100,
+    refresh: Annotated[bool, Query(description="거래 중인 챌린지 계좌면 MT4에서 새로 받은 뒤 돌려준다 (Details)")] = False,
 ) -> AccountTradePage:
-    """청산된 매수·매도 거래, 청산 시각 최신순. Worker가 1분마다 MT4에서 받아 온다 (잔고 입출금·열린 포지션 제외)."""
+    """청산된 매수·매도 거래, 청산 시각 최신순 (잔고 입출금·열린 포지션 제외).
+
+    펀디드는 Worker가 1분마다 MT4에서 받아 온다. 챌린지는 거래일 마감·대회 종료 뒤에만 받으므로,
+    refresh=true(웹 Details)면 거래 중인 챌린지 계좌의 거래 내역·잔고를 그 자리에서 받아 저장한다
+    (MT4_REFRESH_MIN_SECONDS 안에 받았으면 저장된 값을 그대로 쓴다).
+    """
     await q.my_account(session, user, account_id)  # 본인 계좌가 아니면 404
+    if refresh:
+        account = await session.get(TradingAccount, account_id)
+        if account is not None and account.tier == "CHALLENGE" and account.status in TRADABLE_STATUSES:
+            await mt4_ingest.refresh_account(session, account, datetime.now(UTC), settings.mt4_refresh_min_seconds)
     items, total = await mt4_ingest.closed_trades(session, account_id, page=page, size=size)
     return AccountTradePage(items=items, total=total, page=page, size=size, pages=q.pages(total, size))
 

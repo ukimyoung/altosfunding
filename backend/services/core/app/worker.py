@@ -8,7 +8,9 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
 - 작업 큐(core.jobs): 몇 초마다 실행할 작업을 꺼내 처리한다 (app.services.jobs).
 - 평가금액 감시: 5초마다 ACTIVE 계좌 평가금액을 일괄 조회해 Max Drawdown·Daily Loss를 바로 판정한다
   (app.services.trading_rules.watch_equity, RISK_EQUITY_WATCH_SECONDS).
-- MT4 거래·잔고 수집: 1분마다 거래 가능 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
+- MT4 거래·잔고 수집: 1분마다 거래 가능한 펀디드 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
+- 챌린지 거래 수집: 1분마다 DB만 보고, 거래일 마감·대회 종료·전량 청산이 끝난 뒤 아직 받지 않은 챌린지 계좌만
+  브로커 API에서 받는다 (mt4_ingest.run_challenge, MT4_CHALLENGE_INGEST_SECONDS). 잔고는 평가금액 감시가 1분마다 저장한다.
 - MT4 연결 확인: 시작할 때와 10분마다 실제 브로커 API(서버 시각)를 불러 주소·API 키가 맞는지 로그로 남긴다.
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
@@ -126,7 +128,7 @@ class Worker:
                     for status, n in result.items():
                         self.jobs_since_report[status] = self.jobs_since_report.get(status, 0) + n
                 # 거래 수집은 매분 같은 건수가 나와서 실패·위반·마감 판정이 있을 때만 따로 남긴다 (평소 결과는 상태 줄에 나온다).
-                if name in ("mt4_ingest", "trading_rules", "equity_watch") and not any(
+                if name in ("mt4_ingest", "challenge_ingest", "trading_rules", "equity_watch") and not any(
                     result.get(k) for k in ("failed", "violations", "closes")
                 ):
                     pass
@@ -196,13 +198,14 @@ class Worker:
 
         next_start = state["next_start"]
         logger.info(
-            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 거래수집[%s] 룰감시[%s] 평가금액감시[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
+            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
             "진행 중 대회 %d, 대기 작업 %d",
             result("challenges"),
             result("manual_emails"),
             ",".join(f"{k}={v}" for k, v in self.jobs_since_report.items()) or "0",
             result("mt4"),
             result("mt4_ingest"),
+            result("challenge_ingest"),
             result("trading_rules"),
             result("equity_watch"),
             state["schedules"],
@@ -224,6 +227,13 @@ class Worker:
             self._every("mt4", MT4_CHECK_SECONDS, check_mt4),
             self._every("mt4_ingest", settings.mt4_ingest_seconds, lambda: mt4_ingest.run(self.sessionmaker)),
         ]
+        if settings.mt4_challenge_ingest_seconds > 0:
+            loops.append(
+                self._every(
+                    "challenge_ingest", settings.mt4_challenge_ingest_seconds,
+                    lambda: mt4_ingest.run_challenge(self.sessionmaker),
+                )
+            )
         if settings.partner_sync_interval_minutes > 0:
             loops.append(
                 self._every(

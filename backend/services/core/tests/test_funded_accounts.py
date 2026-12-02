@@ -20,7 +20,7 @@ from tests.test_challenge_orders import (  # noqa: F401
 )
 from tests.test_login import member  # noqa: F401
 from tests.test_mt4_ingest import active, broker  # noqa: F401
-from tests.test_trading_rules import _equity, _jobs, _ruleset, _run, _snapshot, _status
+from tests.test_trading_rules import _equity, _jobs, _ruleset, _run, _snapshot, _status, _synced
 
 A, B = POOL_START, POOL_START + 1
 FUNDED_POOL = 20000001
@@ -54,6 +54,7 @@ def _finish(round_, active):  # noqa: F811
     run_sql("update core.challenges set status = 'CLOSED', closed_at = $2 where id = $1", round_["challenge_id"], ended)
     run_sql("update core.trading_accounts set status = 'CLOSED' where challenge_id = $1 and status = 'ACTIVE'",
             round_["challenge_id"])
+    _synced(list(active.values()), ended + timedelta(minutes=2), final=True)
     assert _run(ended + timedelta(minutes=11))["evaluated"] == 2
     assert _status(active[A]) == "PASSED" and _status(active[B]) == "FAILED"
     return ended

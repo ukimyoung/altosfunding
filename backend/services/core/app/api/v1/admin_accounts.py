@@ -16,13 +16,16 @@ GET /admin/rule-violations                  룰 위반 목록 (전체 계좌)
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
+from app.config import settings
 from app.deps import AdminUser, Session
+from app.models import TradingAccount, TradingAccountSync
 from app.schemas.challenge import AccountFinalEvaluationOut
 from app.schemas.trading import (
     AdminAccount,
@@ -77,6 +80,29 @@ async def account_trades(account_id: str, admin: AdminUser, session: Session, pa
     account = await svc.get_account(session, account_id)
     items, total = await mt4_ingest.closed_trades(session, uuid.UUID(account["account_id"]), page=page, size=size)
     return AdminTradePage(items=items, total=total, page=page, size=size, pages=pages(total, size))
+
+
+class TradesRefreshResult(BaseModel):
+    refreshed: bool
+    synced_at: datetime | None
+
+
+@router.post(
+    "/admin/accounts/{account_id}/trades/refresh", response_model=TradesRefreshResult, summary="거래 내역·잔고 새로 받기"
+)
+async def refresh_account_trades(account_id: str, admin: AdminUser, session: Session) -> TradesRefreshResult:
+    """그 계좌의 거래 내역·잔고를 MT4에서 바로 받아 저장한다 (백오피스 계좌 상세 '새로 받기').
+
+    챌린지 계좌는 Worker가 거래일 마감·대회 종료 뒤에만 받으므로 장중 내역을 보려면 이 버튼을 쓴다.
+    MT4_ADMIN_REFRESH_MIN_SECONDS(기본 10초) 안에 받았거나 MT4가 응답하지 않으면 refreshed=false (저장된 값 그대로).
+    """
+    account = await svc.get_account(session, account_id)
+    row = await session.get(TradingAccount, uuid.UUID(account["account_id"]))
+    refreshed = await mt4_ingest.refresh_account(session, row, datetime.now(UTC), settings.mt4_admin_refresh_min_seconds)
+    synced_at = await session.scalar(
+        select(TradingAccountSync.last_synced_at).where(TradingAccountSync.account_id == uuid.UUID(account["account_id"]))
+    )
+    return TradesRefreshResult(refreshed=refreshed, synced_at=synced_at)
 
 
 @router.get(
