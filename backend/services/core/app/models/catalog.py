@@ -39,6 +39,15 @@ class Ruleset(Base):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
+# 상품 레버리지가 비었거나 0일 때 계좌에 쓰는 기본 레버리지
+DEFAULT_LEVERAGE = 100
+
+
+def account_leverage(product: "Product") -> int:
+    """이 상품으로 만드는 계좌의 레버리지. 상품 값이 비었거나 0이면 기본값."""
+    return product.leverage or DEFAULT_LEVERAGE
+
+
 class Product(Base):
     __tablename__ = "products"
 
@@ -57,7 +66,9 @@ class Product(Base):
     is_most_popular: Mapped[bool] = mapped_column(server_default="false")
     ruleset_id: Mapped[str | None] = mapped_column(ForeignKey("core.rulesets.id"))
     mt4_group: Mapped[str] = mapped_column(server_default="default")
-    leverage: Mapped[int] = mapped_column(server_default="100")
+    # null·0이면 계좌 발급 때 DEFAULT_LEVERAGE를 쓴다 (account_leverage)
+    # server_default를 두지 않아야 null을 보낼 때 DB 기본값(100) 대신 null이 저장된다.
+    leverage: Mapped[int | None]
     mt4_login_pool_start: Mapped[int] = mapped_column(BigInteger, server_default="100000")
     mt4_login_pool_end: Mapped[int] = mapped_column(BigInteger, server_default="199999")
     last_mt4_login: Mapped[int | None] = mapped_column(BigInteger)

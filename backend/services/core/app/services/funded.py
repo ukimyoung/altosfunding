@@ -28,6 +28,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError
+from app.models.catalog import account_leverage
 from app.models import Challenge, Job, Product, TradingAccount
 from app.services import challenge as challenge_svc
 from app.services import challenge_order as orders
@@ -112,7 +113,7 @@ async def create_for(
         tier=FUNDED,
         mt4_server=mt4.SERVER_OF_TIER[FUNDED],
         mt4_group=product.mt4_group,
-        leverage=product.leverage,
+        leverage=account_leverage(product),
         capital=product.capital,
         type_code=product.type_code,
         unit_price=0,

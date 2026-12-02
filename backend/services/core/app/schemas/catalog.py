@@ -111,7 +111,7 @@ class ProductCreate(BaseModel):
     is_most_popular: bool = False
     ruleset_id: str | None = None
     mt4_group: str = "default"
-    leverage: int = Field(default=100, gt=0)
+    leverage: int | None = Field(default=100, ge=0)
     mt4_login_pool_start: int = Field(default=100000, gt=0)
     mt4_login_pool_end: int = Field(default=199999, gt=0)
     next_product_id: str | None = None
@@ -139,7 +139,7 @@ class ProductUpdateRequest(BaseModel):
     is_most_popular: bool | None = None
     ruleset_id: str | None = None
     mt4_group: str | None = None
-    leverage: int | None = Field(default=None, gt=0)
+    leverage: int | None = Field(default=None, ge=0)
     mt4_login_pool_start: int | None = Field(default=None, gt=0)
     mt4_login_pool_end: int | None = Field(default=None, gt=0)
     next_product_id: str | None = None
@@ -174,7 +174,7 @@ class ProductOut(BaseModel):
     ruleset_id: str | None
     ruleset_name: str | None = None
     mt4_group: str
-    leverage: int
+    leverage: int | None
     mt4_login_pool_start: int
     mt4_login_pool_end: int
     last_mt4_login: int | None

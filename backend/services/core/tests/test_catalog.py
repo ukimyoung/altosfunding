@@ -278,3 +278,21 @@ def test_funded_related_challenge(client, admin):
     assert res.status_code == 200 and res.json()["related_id"] == other["product_id"]
     res = client.put(url, headers=admin, json={"related_id": None})
     assert res.status_code == 200 and res.json()["related_id"] is None
+
+
+def test_product_leverage_empty_or_zero(client, admin):
+    # 레버리지는 비우거나(null) 0으로 저장할 수 있다. 음수는 거절.
+    res = _product(client, admin, leverage=0)
+    assert res.status_code == 200, res.text
+    assert res.json()["leverage"] == 0
+    res = _product(client, admin, name="B", leverage=None, mt4_login_pool_start=1100000, mt4_login_pool_end=1199999)
+    assert res.status_code == 200, res.text
+    assert res.json()["leverage"] is None
+    assert _product(client, admin, name="C", leverage=-1).status_code == 422
+
+    res = client.put("/api/v1/catalog/products/1001", headers=admin, json={"leverage": None})
+    assert res.status_code == 200 and res.json()["leverage"] is None
+    res = client.put("/api/v1/catalog/products/1001", headers=admin, json={"leverage": 0})
+    assert res.status_code == 200 and res.json()["leverage"] == 0
+    res = client.put("/api/v1/catalog/products/1001", headers=admin, json={"leverage": 200})
+    assert res.status_code == 200 and res.json()["leverage"] == 200

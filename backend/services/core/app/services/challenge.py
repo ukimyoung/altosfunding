@@ -23,6 +23,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import AppError
+from app.models.catalog import account_leverage
 from app.models import Challenge, ChallengeSchedule, Holiday, Product, Ruleset
 from app.security import generate_human_code
 from app.services import challenge_order
@@ -420,7 +421,7 @@ async def offers(session: AsyncSession) -> list[dict]:
                 "discount_price_usdt": None if p.discount_price_usdt is None else float(p.discount_price_usdt),
                 "final_price_usdt": float(price),
                 "is_most_popular": p.is_most_popular,
-                "leverage": p.leverage,
+                "leverage": account_leverage(p),
                 "duration_days": p.duration_days,
                 "rules": _offer_rules(rulesets.get(p.ruleset_id), p.capital),
                 "funded": None
@@ -429,7 +430,7 @@ async def offers(session: AsyncSession) -> list[dict]:
                     "product_id": funded.product_id,
                     "name": funded.name,
                     "capital": float(funded.capital),
-                    "leverage": funded.leverage,
+                    "leverage": account_leverage(funded),
                     "payout_ratio": float(funded.payout_ratio),
                     "rules": _offer_rules(rulesets.get(funded.ruleset_id), funded.capital),
                 },
