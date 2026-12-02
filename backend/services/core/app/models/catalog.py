@@ -57,7 +57,9 @@ class Product(Base):
     is_most_popular: Mapped[bool] = mapped_column(server_default="false")
     ruleset_id: Mapped[str | None] = mapped_column(ForeignKey("core.rulesets.id"))
     mt4_group: Mapped[str] = mapped_column(server_default="default")
-    leverage: Mapped[int] = mapped_column(server_default="100")
+    # 관리자가 입력한 값 그대로 계좌·MT4 발급에 쓴다. 비우면 null (MT4 요청에 leverage를 보내지 않음).
+    # server_default를 두지 않아야 null을 보낼 때 DB 기본값(100) 대신 null이 저장된다.
+    leverage: Mapped[int | None]
     mt4_login_pool_start: Mapped[int] = mapped_column(BigInteger, server_default="100000")
     mt4_login_pool_end: Mapped[int] = mapped_column(BigInteger, server_default="199999")
     last_mt4_login: Mapped[int | None] = mapped_column(BigInteger)

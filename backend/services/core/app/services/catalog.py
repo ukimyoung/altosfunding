@@ -210,7 +210,7 @@ async def create_product(session: AsyncSession, data: dict) -> Product:
 
 _NULLABLE_PRODUCT_FIELDS = {
     "type_code", "description", "ruleset_id", "next_product_id", "margin_call_pct", "stop_out_pct", "discount_price_usdt",
-    "related_id",
+    "related_id", "leverage",
 }
 
 

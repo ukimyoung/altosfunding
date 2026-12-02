@@ -38,7 +38,7 @@ type AccountType = {
   /** 할인 중일 때만 원가격 (취소선 표시용) */
   originalPrice: number | null;
   capital: number;
-  leverage: number;
+  leverage: number | null;
   durationDays: number;
   rules: ChallengeOfferRules | null;
   funded: ChallengeOfferFunded | null;
@@ -129,7 +129,7 @@ export function StartNewChallengePage() {
   // 금액이 0이거나 없으면 '없음'
   const formatLimit = (amount: number | null | undefined) =>
     amount ? formatMoney(amount) : text.none;
-  const formatLeverage = (leverage: number) => `1:${leverage}`;
+  const formatLeverage = (leverage: number | null) => (leverage == null ? '-' : `1:${leverage}`);
   // 일관성(%). 0이거나 없으면 '없음'
   const formatPct = (pct: number | null | undefined) =>
     pct ? `${pct.toLocaleString('en-US', { maximumFractionDigits: 2 })}%` : text.none;

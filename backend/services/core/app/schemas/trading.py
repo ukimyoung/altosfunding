@@ -105,7 +105,7 @@ class AccountPage(BaseModel):
 
 
 class AccountDetail(AccountListItem):
-    leverage: int
+    leverage: int | None
     available_balance: float = 0
     total_completed_payout: float = 0
     session_id: str | None

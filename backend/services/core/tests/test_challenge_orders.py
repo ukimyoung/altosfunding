@@ -48,7 +48,7 @@ class FakeMt4:
                 return httpx.Response(400, json={"code": "ValidationError", "errors": [{"message": "Account already exists"}]})
             self.accounts[login] = {
                 "login": login, "name": body["name"], "email": body["email"], "comment": body["comment"],
-                "group": body["group"], "leverage": body["leverage"], "balance": 0.0,
+                "group": body["group"], "leverage": body.get("leverage"), "balance": 0.0,
                 "isReadOnly": body["stateIsReadOnly"], "pool": body["accountsPool"],
             }
             if self.create_then_timeout:
@@ -420,3 +420,18 @@ def test_mt4_base_url_and_connection_check(monkeypatch):
         mt4.set_transport(None)
     assert result == {"demo": "OK", "live": "실패 HTTP 403"}
     assert seen == [("demo.example.com", "/api/mt4/server/time", "good"), ("live.example.com", "/api/mt4/server/time", "bad")]
+
+
+def test_product_leverage_used_as_entered(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811
+    # 상품 레버리지는 입력값 그대로 계좌에 쓴다: 0은 0으로, 비우면 MT4 요청에 leverage를 보내지 않는다.
+    pid, cid = round_["product_id"], round_["challenge_id"]
+    assert client.put(f"/api/v1/catalog/products/{pid}", headers=admin_headers, json={"leverage": 0}).status_code == 200
+    assert _join(client, buyer, cid).status_code == 201
+    _work()
+    assert client.put(f"/api/v1/catalog/products/{pid}", headers=admin_headers, json={"leverage": None}).status_code == 200
+    assert _join(client, buyer, cid).status_code == 201
+    _work()
+    rows = run_sql("select leverage from core.trading_accounts order by created_at")
+    assert [r["leverage"] for r in rows] == [0, None]
+    sent = [b for m, p, b in fake_mt4.calls if p == "/api/mt4/accounts/create"]
+    assert sent[0]["leverage"] == 0 and "leverage" not in sent[1]
