@@ -105,7 +105,7 @@ export const landingEn: LandingTranslations = {
       topPerformanceSub: 'Eligibility is limited to the top 10% of traders.',
       tooltips: {
         profitTarget: 'The target profit required to pass the challenge stage.',
-        maxDrawdownEod: 'Maximum allowable drawdown calculated based on the End-of-Day balance.',
+        maxDrawdownEod: 'Maximum allowable drawdown, checked against your equity at the end of each trading day (EOD). Intraday dips are not a breach.',
         dailyLossLimit: 'The maximum amount of loss permitted within a single trading day.',
         minTradingDays: 'The minimum number of days you must trade to pass the challenge stage.',
         consistency: 'The rule ensuring profits are distributed across multiple trading days.',
