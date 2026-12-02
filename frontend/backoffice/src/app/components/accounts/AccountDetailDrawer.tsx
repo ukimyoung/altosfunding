@@ -8,6 +8,7 @@ import {
   useGetAccountDetailQuery,
   useGetAccountEvaluationQuery,
   useListAccountTradesQuery,
+  useRefreshAccountTradesMutation,
   useUnfreezeAccountMutation,
 } from '../../queries/accounts';
 import type { AccountEvaluationCheck, AccountStatus, AccountTrade } from '@/api/account';
@@ -445,6 +446,7 @@ export function AccountDetailDrawer({
   const unfreezeAccountMutation = useUnfreezeAccountMutation();
   const freezeAccountMutation = useFreezeAccountMutation();
   const banAccountMutation = useBanAccountMutation();
+  const refreshTradesMutation = useRefreshAccountTradesMutation();
   const { data: detail, refetch: refetchDetail } = useGetAccountDetailQuery(
     useApi ? requestAccountId : null,
   );
@@ -512,6 +514,21 @@ export function AccountDetailDrawer({
     }
 
     await refreshStatusData(status);
+  };
+
+  // 거래 내역 '새로 받기': 챌린지 계좌는 마감 뒤에만 자동으로 받으므로 장중 내역은 MT4에서 바로 받는다
+  const handleRefreshTrades = async () => {
+    if (!requestAccountId || refreshTradesMutation.isPending) return;
+    try {
+      const result = await refreshTradesMutation.mutateAsync(requestAccountId);
+      showDrawerToast(
+        result.refreshed
+          ? 'MT4에서 거래 내역을 새로 받았습니다'
+          : '방금 받았거나 MT4 응답이 없어 저장된 내역을 보여 줍니다',
+      );
+    } catch {
+      showDrawerToast('거래 내역을 새로 받지 못했습니다');
+    }
   };
 
   const handleCopyCredential = async (value: string) => {
@@ -879,7 +896,47 @@ export function AccountDetailDrawer({
                   marginBottom: 8,
                 }}
               >
-                <span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>거래 내역</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>거래 내역</span>
+                  {useApi && requestAccountId && (
+                    <button
+                      onClick={() => void handleRefreshTrades()}
+                      disabled={refreshTradesMutation.isPending}
+                      title="MT4에서 거래 내역·잔고를 지금 받아 옵니다"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        height: 22,
+                        padding: '0 8px',
+                        borderRadius: 6,
+                        border: `1px solid ${t.border}`,
+                        background: t.surface,
+                        color: t.textSec,
+                        fontSize: 11,
+                        fontWeight: 500,
+                        fontFamily: "'Noto Sans KR',sans-serif",
+                        cursor: refreshTradesMutation.isPending ? 'default' : 'pointer',
+                        opacity: refreshTradesMutation.isPending ? 0.6 : 1,
+                      }}
+                    >
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <polyline points="21 3 21 9 15 9" />
+                      </svg>
+                      {refreshTradesMutation.isPending ? '받는 중' : '새로 받기'}
+                    </button>
+                  )}
+                </div>
                 <span style={{ fontSize: 10, color: t.textHint }}>
                   {buildPaginationSummary({
                     totalItems: totalTradeRows,

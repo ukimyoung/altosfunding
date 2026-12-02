@@ -12,6 +12,7 @@ from app.api.v1.auth import Session
 from app.config import settings
 from app.deps import AdminUser
 from app.errors import AppError
+from app.models import TradingAccount
 from app.models.catalog import Ruleset
 from app.schemas.challenge import (
     ChallengeCloseRequest,
@@ -39,7 +40,7 @@ from app.schemas.challenge import (
 )
 from app.services import challenge as svc
 from app.services import challenge_order
-from app.services import challenge_evaluation, leaderboard
+from app.services import challenge_evaluation, leaderboard, mt4_ingest
 
 router = APIRouter(tags=["challenges"])
 
@@ -163,7 +164,16 @@ def _account_uuid(account_id: str) -> uuid.UUID:
     summary="Leaderboard '확인하기': 거래 내역을 룰셋으로 확인해 통과 여부 판정 (결과만 기록)",
 )
 async def evaluate_account(account_id: str, admin: AdminUser, session: Session) -> ChallengeEvaluationOut:
-    evaluation = await challenge_evaluation.evaluate(session, _account_uuid(account_id), admin.id, _now())
+    """판정 전에 그 계좌의 거래 내역·잔고를 MT4에서 먼저 새로 받는다 (계좌 상세 '새로 받기'와 같음).
+
+    챌린지는 Worker가 거래일 마감·대회 종료 뒤에만 받으므로, 대회 중에도 오늘 거래까지 넣어 판정하려는 것.
+    10초(MT4_ADMIN_REFRESH_MIN_SECONDS) 안에 받았거나 MT4가 응답하지 않으면 저장된 값으로 판정한다.
+    """
+    account_uuid, admin_id = _account_uuid(account_id), admin.id  # 새로 받기가 커밋하면 객체 값이 만료된다
+    account = await session.get(TradingAccount, account_uuid)
+    if account is not None and account.tier == "CHALLENGE":
+        await mt4_ingest.refresh_account(session, account, _now(), settings.mt4_admin_refresh_min_seconds)
+    evaluation = await challenge_evaluation.evaluate(session, account_uuid, admin_id, _now())
     await session.commit()
     await session.refresh(evaluation)
     return await _evaluation_out(session, evaluation)

@@ -144,6 +144,13 @@ def test_evaluate_account(client, admin_headers, buyer, round_, fake_mt4, monkey
     from app.services import challenge_evaluation as ce
 
     _setup(client, admin_headers, buyer, round_)
+    # DB에 넣은 거래로 판정을 확인한다 ('확인하기'의 MT4 새로 받기는 tests/test_challenge_ingest.py)
+    from app.services import mt4_ingest
+
+    async def no_refresh(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(mt4_ingest, "refresh_account", no_refresh)
     a, b = POOL_START, POOL_START + 1
     now = datetime.now(UTC)
     end = now - timedelta(hours=1)
