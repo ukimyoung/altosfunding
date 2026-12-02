@@ -1,4 +1,7 @@
-"""MT4 거래 내역·잔고 수집 (Worker 주기 작업): 모의 MT4 서버로 저장·중복 방지·커서·실패·종료 후 마지막 수집을 확인한다."""
+"""MT4 거래 내역·잔고 수집 (Worker 주기 작업): 모의 MT4 서버로 저장·중복 방지·커서·실패·종료 후 마지막 수집을 확인한다.
+
+1분 수집은 펀디드 계좌만 하지만(챌린지는 run_challenge), 공통 저장 동작은 챌린지 계좌 fixture로 확인한다 (_ingest가 챌린지도 넣는다).
+"""
 
 import asyncio
 import json
@@ -95,7 +98,7 @@ def _ingest(now=None):
     from app import db
 
     db.get_engine()
-    return asyncio.run(mt4_ingest.run(db._sessionmaker, now))
+    return asyncio.run(mt4_ingest.run(db._sessionmaker, now, skip_tiers=mt4_ingest.SKIP_TIERS))
 
 
 def _sync(account_id):

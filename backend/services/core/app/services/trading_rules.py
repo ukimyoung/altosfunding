@@ -68,6 +68,7 @@ from app.models import (
     TradingAccount,
     TradingAccountEquitySnapshot,
     TradingAccountStatusHistory,
+    TradingAccountSync,
     TradingAccountTrade,
     User,
 )
@@ -524,6 +525,17 @@ async def _consistency_warning(session: AsyncSession, t: Target, day: date, clos
         )
 
 
+def _ingest_delay() -> timedelta:
+    return timedelta(seconds=max(0, settings.mt4_challenge_ingest_delay_seconds))
+
+
+async def _challenge_synced_at(session: AsyncSession, t: Target) -> datetime | None:
+    """챌린지 계좌 거래 내역을 마지막으로 MT4에서 받은 시각."""
+    return await session.scalar(
+        select(TradingAccountSync.last_synced_at).where(TradingAccountSync.account_id == t.account.id)
+    )
+
+
 async def close_due_days(
     session: AsyncSession, t: Target, state: AccountRiskState, now: datetime, until: datetime | None = None
 ) -> int:
@@ -533,12 +545,16 @@ async def close_due_days(
     날을 모두 결산하고 마지막 날은 until에서 자른다.
     """
     grace = timedelta(seconds=settings.risk_close_grace_seconds)
+    # 챌린지 거래 내역은 마감 뒤에만 받으므로(mt4_ingest.run_challenge) 그날 마감 뒤에 받은 계좌만 결산한다.
+    synced_at = await _challenge_synced_at(session, t) if t.account.tier == CHALLENGE and until is None else None
     closed = 0
     while True:
         day = state.current_trading_date
         day_start, day_end = day_bounds(day)
         if until is None:
             if day_end + grace > now:
+                break
+            if t.account.tier == CHALLENGE and (synced_at is None or synced_at < day_end + _ingest_delay()):
                 break
             await close_day(session, t, state, day, None, now)
         else:
@@ -654,7 +670,7 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
     from app.services import mt4, mt4_ingest
 
     now = now or datetime.now(UTC)
-    counts = {"accounts": 0, "fetched": 0, "checked": 0, "violations": 0, "closes": 0, "failed": 0}
+    counts = {"accounts": 0, "fetched": 0, "checked": 0, "violations": 0, "closes": 0, "saved": 0, "failed": 0}
     async with sessionmaker() as session:
         targets = await _targets(session, TradingAccount.status == "ACTIVE")
         ids = [t.account.id for t in targets]
@@ -672,6 +688,8 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
     for t in targets:
         by_server.setdefault(t.account.mt4_server, []).append(t)
     due: list[tuple[Target, dict, date | None]] = []
+    # 챌린지 잔고·평가금액은 1분 수집 대신 이 일괄 조회 값을 1분마다 저장한다 (목록·Leaderboard·마감 값)
+    to_save: list[tuple[uuid.UUID, dict]] = []
     for server, group in by_server.items():
         client = mt4.client_for(server)
         if not client.base_url or not client.api_key:
@@ -688,6 +706,12 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
             close_day_ = close_due_day(states[t.account.id], now)
             if close_day_ is not None or needs_check(t, states[t.account.id], equity, now):
                 due.append((t, data, close_day_))
+            elif t.account.tier == CHALLENGE and mt4_ingest.equity_save_due(t.account.equity_updated_at, now):
+                to_save.append((t.account.id, data))
+    if to_save:
+        async with sessionmaker() as session:
+            counts["saved"] = await mt4_ingest.save_equity_batch(session, to_save, now)
+            await session.commit()
     if not due:
         return counts
 
@@ -747,6 +771,12 @@ async def finalize(session: AsyncSession, now: datetime) -> dict[str, int]:
         .where(ChallengeEvaluation.account_id == TradingAccount.id, ChallengeEvaluation.source == "AUTO")
         .exists()
     )
+    # 종료·청산 뒤 거래 내역을 다 받은 계좌만 (mt4_ingest.run_challenge가 final_synced_at을 남긴다)
+    synced = (
+        select(TradingAccountSync.account_id)
+        .where(TradingAccountSync.account_id == TradingAccount.id, TradingAccountSync.final_synced_at.is_not(None))
+        .exists()
+    )
     targets = await _targets(
         session,
         TradingAccount.tier == CHALLENGE,
@@ -754,6 +784,7 @@ async def finalize(session: AsyncSession, now: datetime) -> dict[str, int]:
         end <= now - delay,
         end >= now - FINAL_LOOKBACK,
         ~has_auto,
+        synced,
     )
     for t in targets:
         try:

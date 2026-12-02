@@ -224,8 +224,14 @@ export const getAccountEvaluation = async (accountId: string) => {
   return response.data;
 };
 
+/**
+ * 계좌 거래 내역 (Details 팝업). refresh=true면 거래 중인 챌린지 계좌는 Core가 MT4에서 새로 받아 저장한 뒤 돌려준다
+ * (챌린지는 Worker가 거래일 마감 뒤에만 받기 때문. 1분 안에 다시 열면 저장된 값을 그대로 쓴다).
+ */
 export const getAccountTradeHistory = async (accountId: string) => {
-  const response = await api.get<AccountTradeHistoryResponse>(`/v1/accounts/${accountId}/trades`);
+  const response = await api.get<AccountTradeHistoryResponse>(`/v1/accounts/${accountId}/trades`, {
+    params: { refresh: true },
+  });
 
   return response.data;
 };

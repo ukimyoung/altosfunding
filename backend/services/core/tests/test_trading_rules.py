@@ -48,6 +48,17 @@ def _snapshot(account_id, equity, at, balance=None):
     )
 
 
+def _synced(account_ids, at, final=False):
+    """챌린지 계좌 거래 내역을 at에 MT4에서 받은 것으로 기록한다 (mt4_ingest.run_challenge 대신).
+    final이면 종료 후 수집까지 끝난 것으로 (자동 최종 판정 대상)."""
+    for account_id in [account_ids] if isinstance(account_ids, str) else account_ids:
+        run_sql(
+            "insert into core.trading_account_sync (account_id, last_synced_at, final_synced_at) values ($1, $2, $3) "
+            "on conflict (account_id) do update set last_synced_at = $2, final_synced_at = $3",
+            uuid.UUID(account_id), at, at if final else None,
+        )
+
+
 def _trade(account_id, order, open_time, close_time=None, profit=0):
     run_sql(
         "insert into core.trading_account_trades (account_id, mt4_order, mt4_login, type, action, is_open, symbol, "
@@ -99,6 +110,10 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
 
     # 마감 + 5분 전에는 결산하지 않는다
     assert _run(day_end + timedelta(minutes=4))["days_closed"] == 0
+    # 챌린지는 마감 뒤 거래 내역을 받기 전에는 결산하지 않는다 (마감 + 대기 1분 뒤에 받는다)
+    _synced(list(active.values()), day_end + timedelta(seconds=30))
+    assert _run(day_end + timedelta(minutes=6))["days_closed"] == 0
+    _synced(list(active.values()), day_end + timedelta(minutes=1))
     closed = _run(day_end + timedelta(minutes=6))
     assert closed["days_closed"] == 2  # 계좌 2개
     stat = run_sql("select * from core.account_daily_stats where account_id = $1", uuid.UUID(acc))[0]
@@ -173,6 +188,9 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     run_sql("update core.trading_accounts set status = 'CLOSED' where challenge_id = $1 and status = 'ACTIVE'",
             round_["challenge_id"])
     assert _run(ended + timedelta(minutes=5))["evaluated"] == 0
+    # 종료 후 거래 내역을 다 받기 전에는 판정하지 않는다
+    assert _run(ended + timedelta(minutes=11))["evaluated"] == 0
+    _synced(list(active.values()), ended + timedelta(minutes=2), final=True)
     assert _run(ended + timedelta(minutes=11))["evaluated"] == 2
     assert _run(ended + timedelta(minutes=12))["evaluated"] == 0
     ev = run_sql("select * from core.challenge_evaluations where account_id = $1 and source = 'AUTO'", uuid.UUID(acc))
@@ -328,17 +346,27 @@ def test_drawdown_judged_at_close_not_intraday(round_, active, broker):  # noqa:
     # 장중: A가 기준선 아래여도 위반이 아니고 DB에도 쓰지 않는다
     broker.balances[B] = _bal(B, 100000, 99000)
     assert _watch(now + timedelta(seconds=5)) == {
-        "accounts": 2, "fetched": 2, "checked": 0, "violations": 0, "closes": 0, "failed": 0
+        "accounts": 2, "fetched": 2, "checked": 0, "violations": 0, "closes": 0, "saved": 0, "failed": 0
     }
     assert _status(active[A]) == "ACTIVE"
     assert not run_sql("select 1 from core.rule_violations")
+    # 챌린지 잔고·평가금액은 1분마다 DB에 저장만 한다 (판정 없음, 목록·Leaderboard용)
+    saved = _watch(now + timedelta(minutes=1))
+    assert saved["saved"] == 2 and saved["violations"] == 0
+    row = run_sql("select equity, equity_updated_at from core.trading_accounts where id = $1", uuid.UUID(active[A]))[0]
+    assert float(row["equity"]) == 94000 and row["equity_updated_at"] == now + timedelta(minutes=1)
+    assert _watch(now + timedelta(minutes=1, seconds=5))["saved"] == 0
+    assert _status(active[A]) == "ACTIVE"
+    broker.balances[A] = _bal(A, 100000, 99000)
 
     # 마감 직후 첫 조회: 두 계좌 마감 값을 남기고 판정 (A 94,900 ≤ 95,000 위반 → 바로 FAILED·청산 요청, B 통과)
     day = trading_rules.trading_date(now)
     day_end = trading_rules.day_bounds(day)[1]
     broker.balances[A] = _bal(A, 100000, 94900)
     close = day_end + timedelta(seconds=3)
-    assert _watch(close) == {"accounts": 2, "fetched": 2, "checked": 1, "violations": 1, "closes": 2, "failed": 0}
+    assert _watch(close) == {
+        "accounts": 2, "fetched": 2, "checked": 1, "violations": 1, "closes": 2, "saved": 0, "failed": 0
+    }
     v = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
     assert len(v) == 1 and v[0]["account_id"] == uuid.UUID(active[A]) and float(v[0]["observed_value"]) == 94900
     assert v[0]["trading_date"] == day and v[0]["detected_at"] == close
@@ -357,6 +385,7 @@ def test_drawdown_judged_at_close_not_intraday(round_, active, broker):  # noqa:
 
     # 일일 결산(마감 + 5분)은 마감 순간 기록한 값을 쓴다 (스냅샷이 달라도)
     _snapshot(active[B], 99500, day_end - timedelta(seconds=1))
+    _synced(active[B], day_end + timedelta(minutes=1))
     _run(day_end + timedelta(minutes=6))
     stat = run_sql("select * from core.account_daily_stats where account_id = $1", uuid.UUID(active[B]))[0]
     assert float(stat["close_equity"]) == 99000 and float(stat["dd_floor_after"]) == 95000
@@ -374,6 +403,7 @@ def test_drawdown_close_fallback_without_watch(round_, active):  # noqa: F811
     _equity(active[A], 94000, day_end - timedelta(minutes=1))
     assert _run(day_end - timedelta(seconds=30))["violations"] == 0  # 장중
     assert _status(active[A]) == "ACTIVE"
+    _synced(active[A], day_end + timedelta(minutes=1))
     result = _run(day_end + timedelta(minutes=6))
     assert result["violations"] == 1 and _status(active[A]) == "FAILED"
     v = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
