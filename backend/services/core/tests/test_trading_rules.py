@@ -396,3 +396,39 @@ def test_equity_watch_funded_daily_loss(round_, active, broker):  # noqa: F811
     assert row["status"] == "ACTIVE" and row["trading_halted_until"] is not None
     # 그날 정지 중에는 다시 판정하지 않는다
     assert _watch(now + timedelta(seconds=10))["checked"] == 0
+
+
+def test_funded_drawdown_judged_intraday(round_, active, broker):  # noqa: F811
+    """펀디드 Max Drawdown은 장중 실시간 판정 (챌린지만 마감 판정)."""
+    from tests.test_mt4_ingest import _bal
+
+    _ruleset(round_["product_id"], daily_loss_limit_amt=None)
+    run_sql("update core.trading_accounts set tier = 'FUNDED' where mt4_login = $1", B)
+    now = datetime.now(UTC)
+    _equity(active[A], 100000, now)
+    _equity(active[B], 100000, now)
+    _run(now)
+    # 장중 같은 평가금액: 챌린지 A는 통과, 펀디드 B는 바로 위반·조치
+    broker.balances[A] = _bal(A, 100000, 94900)
+    broker.balances[B] = _bal(B, 100000, 94900)
+    t1 = now + timedelta(seconds=5)
+    result = _watch(t1)
+    assert result["violations"] == 1 and result["checked"] == 1
+    v = run_sql("select * from core.rule_violations where rule_key = 'MAX_DRAWDOWN'")
+    assert len(v) == 1 and v[0]["account_id"] == uuid.UUID(active[B]) and v[0]["detected_at"] == t1
+    assert v[0]["detail"].startswith("평가금액 $94,900.00") and v[0]["action"] == "CLOSE_ALL+READ_ONLY+FAILED"
+    assert _status(active[B]) == "FAILED" and _status(active[A]) == "ACTIVE"
+    assert [j["payload"]["message_ko"] for j in _jobs("notify.account_violated")] == [
+        "최대 손실 한도 위반: 평가금액 $94,900.00이 기준선 $95,000.00 이하"
+    ]
+
+
+def test_funded_drawdown_minute_monitor(round_, active):  # noqa: F811
+    _ruleset(round_["product_id"], daily_loss_limit_amt=None)
+    run_sql("update core.trading_accounts set tier = 'FUNDED' where mt4_login = $1", B)
+    now = datetime.now(UTC)
+    _equity(active[B], 100000, now)
+    _run(now)
+    _equity(active[B], 94000, now + timedelta(minutes=1))
+    assert _run(now + timedelta(minutes=1))["violations"] == 1
+    assert _status(active[B]) == "FAILED"

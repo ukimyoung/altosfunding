@@ -7,21 +7,23 @@
   마감 = 그 날짜 다음 날 0시 (KST 06:00 여름 / 07:00 겨울, 뉴욕 17:00과 같음).
 - 마감 후 RISK_CLOSE_GRACE_SECONDS(기본 5분) 기다렸다가 결산한다 (마감 직전 청산 내역 수집 대기).
 
-Max Drawdown = 거래일 마감 때만 판정 (2026-12-02 사용자 결정, 챌린지·펀디드 공통)
-- 장중에는 기준선 아래로 내려가도 위반이 아니다. 마감 평가금액(미실현 포함, 잔고 아님) ≤ 기준선(floor)이면 위반(HARD).
+Max Drawdown
+- 펀디드: 장중 실시간 판정 (2026-12-02 사용자 결정). 평가금액(미실현 포함) ≤ 기준선이면 1분·5초 감시가 바로 위반·조치.
+- 챌린지: 거래일 마감 때만 판정 (2026-12-02 사용자 결정). 장중에는 기준선 아래로 내려가도 위반이 아니다. 마감 평가금액(미실현 포함, 잔고 아님) ≤ 기준선(floor)이면 위반(HARD).
 - 마감 순간: 마감 직후 첫 5초 감시가 평가금액을 받아 마감 값으로 남기고(account_risk_state.close_*) 바로 판정·조치한다.
   5초 감시를 끄거나 그 사이 조회가 안 되면 일일 결산(마감 + 5분)이 스냅샷의 마감 값으로 판정한다.
-- floor 시작 = 자본금 − DD금액. 판정은 그날 올리기 전 기준선으로 하고, 판정 뒤 dd_calc_method가 EOD면
+- (챌린지·펀디드 공통) floor 시작 = 자본금 − DD금액. 마감 판정은 그날 올리기 전 기준선으로 하고, 판정 뒤 dd_calc_method가 EOD면
   floor = max(floor, 마감 평가금액 − DD금액), STATIC이면 고정 (INTRADAY는 장중 고점마다도 올림). 상한 없음.
 - 대회 종료일은 종료 시각의 평가금액으로 같은 판정을 한다 (최종 판정 전 결산).
 
 5초 평가금액 감시 (RISK_EQUITY_WATCH_SECONDS, 기본 5초. 0이면 끔)
 - 1분 수집과 따로, 잔고 일괄 조회(POST /accounts/balances, 서버 캐시) 한 번으로 ACTIVE 계좌 평가금액을 받아
-  메모리에서 Daily Loss 한도와 비교한다. 넘은 계좌만 DB에 평가금액을 쓰고 아래 1분 감시와 같은 판정(check_account)을
-  돌린다. 마감 직후 첫 조회는 모든 계좌의 마감 값을 기록하고 Max Drawdown을 판정한다.
+  메모리에서 펀디드 기준선·Daily Loss 한도와 비교한다. 넘은 계좌만 DB에 평가금액을 쓰고 아래 1분 감시와 같은 판정(check_account)을
+  돌린다. 마감 직후 첫 조회는 모든 계좌의 마감 값을 기록하고 챌린지 Max Drawdown을 판정한다.
   감시 상태가 아직 없는 계좌는 1분 감시가 먼저 만든다.
 
 1분 감시 (거래 가능한 ACTIVE 챌린지·펀디드 계좌, 최근 평가금액이 3분 이내인 계좌만)
+- 펀디드 Max Drawdown: 평가금액 ≤ 기준선이면 위반(HARD) → FAILED + 청산·읽기 전용 + 메일.
 - 펀디드 Daily Loss: 오늘 시작 잔고(전 거래일 마감 잔고) − 평가금액 ≥ 한도면 위반(HARD). 챌린지에는 적용 안 함. 장중 판정.
   마감 직후 결산 전(유예 5분)에는 마감 순간 잔고를 오늘 시작 잔고로 쓴다.
 
@@ -296,19 +298,21 @@ def _enforce() -> bool:
     return bool(settings.risk_enforce)
 
 
-async def _fail_on_drawdown(session: AsyncSession, t: Target, equity: Decimal, floor: Decimal) -> None:
-    """Max Drawdown 위반 조치: FAILED + 전량 청산·읽기 전용 + 안내 메일."""
+async def _fail_on_drawdown(
+    session: AsyncSession, t: Target, equity: Decimal, floor: Decimal, at_close: bool = True
+) -> None:
+    """Max Drawdown 위반 조치: FAILED + 전량 청산·읽기 전용 + 안내 메일. at_close = 마감 판정(챌린지), 아니면 장중(펀디드)."""
     a = t.account
-    await change_status(
-        session, a, "FAILED", "RULE_VIOLATION", f"Max Drawdown 위반: 마감 평가금액 ${equity:,.2f} ≤ 기준선 ${floor:,.2f}"
-    )
+    ko = "마감 평가금액" if at_close else "평가금액"
+    en = "end-of-day equity" if at_close else "equity"
+    await change_status(session, a, "FAILED", "RULE_VIOLATION", f"Max Drawdown 위반: {ko} ${equity:,.2f} ≤ 기준선 ${floor:,.2f}")
     await orders.enqueue_close_all(session, a, "max drawdown")
     await jobs.enqueue(
         session, orders.VIOLATION_MAIL_JOB,
         {
             "account_id": str(a.id), "rule_key": MAX_DRAWDOWN,
-            "message_en": f"Max Drawdown breached: end-of-day equity ${equity:,.2f} was at or below the limit ${floor:,.2f}",
-            "message_ko": f"최대 손실 한도 위반: 마감 평가금액 ${equity:,.2f}이 기준선 ${floor:,.2f} 이하",
+            "message_en": f"Max Drawdown breached: {en} ${equity:,.2f} was at or below the limit ${floor:,.2f}",
+            "message_ko": f"최대 손실 한도 위반: {ko} ${equity:,.2f}이 기준선 ${floor:,.2f} 이하",
         },
         dedupe_key=f"mail:violated:{a.id}:{MAX_DRAWDOWN}", ref_type="trading_account", ref_id=str(a.id),
     )
@@ -349,12 +353,13 @@ async def _has_violation(session: AsyncSession, account_id: uuid.UUID, rule_key:
 async def check_drawdown_at_close(
     session: AsyncSession, t: Target, state: AccountRiskState, day: date, close_equity: Decimal, now: datetime
 ) -> bool:
-    """Max Drawdown 마감 판정: 마감 평가금액 ≤ (그날 올리기 전) 기준선이면 위반. True = 새로 위반.
+    """챌린지 Max Drawdown 마감 판정: 마감 평가금액 ≤ (그날 올리기 전) 기준선이면 위반. True = 새로 위반.
+    펀디드는 장중 실시간 판정(check_account)이라 여기서 보지 않는다.
 
     거래 중(ACTIVE) 계좌는 FAILED + 전량 청산·읽기 전용 + 메일. 대회가 이미 끝난 계좌(최종 판정 전 결산)는
     위반만 남기고 상태는 최종 판정이 정한다.
     """
-    if state.dd_amount is None or state.dd_floor is None:
+    if t.account.tier != CHALLENGE or state.dd_amount is None or state.dd_floor is None:
         return False
     floor = Decimal(state.dd_floor)
     if close_equity > floor or await _has_violation(session, t.account.id, MAX_DRAWDOWN):
@@ -463,7 +468,7 @@ async def close_day(
     hi = max(Decimal(hi), close_equity) if hi is not None else close_equity
     fills = await _fills(session, t.account.id, start, end)
 
-    # Max Drawdown 마감 판정 (마감 순간 이미 판정했으면 중복 기록 안 함). 기준선을 올리기 전에 비교한다.
+    # 챌린지 Max Drawdown 마감 판정 (마감 순간 이미 판정했으면 중복 기록 안 함). 기준선을 올리기 전에 비교한다.
     await check_drawdown_at_close(session, t, state, day, close_equity, now)
     floor_before = state.dd_floor
     if state.dd_amount is not None and dd_method(t.ruleset) in ("EOD", "INTRADAY"):
@@ -565,9 +570,28 @@ async def check_account(session: AsyncSession, t: Target, now: datetime) -> dict
     counts["checked"] = 1
     today = trading_date(now)
 
-    # Max Drawdown은 장중에 판정하지 않는다 (마감 판정). INTRADAY 방식만 장중 고점에 맞춰 기준선을 올린다.
+    # INTRADAY 방식은 장중 고점에 맞춰 기준선을 올린다
     if state.dd_amount is not None and state.dd_floor is not None and dd_method(t.ruleset) == "INTRADAY":
         state.dd_floor = max(Decimal(state.dd_floor), equity - Decimal(state.dd_amount))
+    # Max Drawdown 장중 판정은 펀디드만 (챌린지는 마감 판정)
+    floor = state.dd_floor
+    if (
+        a.tier == FUNDED
+        and state.dd_amount is not None
+        and floor is not None
+        and equity <= Decimal(floor)
+        and not await _has_violation(session, a.id, MAX_DRAWDOWN)
+        and await record_violation(
+            session, t, MAX_DRAWDOWN, HARD, today, equity, Decimal(floor),
+            f"평가금액 ${equity:,.2f} ≤ 기준선 ${Decimal(floor):,.2f} (DD ${Decimal(state.dd_amount):,.2f})", now,
+            action="CLOSE_ALL+READ_ONLY+FAILED" if _enforce() else None,
+        )
+    ):
+        counts["violations"] += 1
+        if _enforce():
+            await _fail_on_drawdown(session, t, equity, Decimal(floor), at_close=False)
+            await session.flush()
+            return counts
 
     halted = a.trading_halted_until is not None and a.trading_halted_until > now
     start_balance = _day_start_balance(state, today)
@@ -608,11 +632,14 @@ async def monitor(session: AsyncSession, now: datetime) -> dict[str, int]:
 
 def needs_check(t: Target, state: AccountRiskState, equity: Decimal, now: datetime) -> bool:
     """메모리 비교: 이 평가금액으로 판정(DB 쓰기)이 필요한가."""
+    a = t.account
     if state.dd_amount is not None and state.dd_floor is not None:
-        # Max Drawdown은 마감 때 판정한다. INTRADAY만 장중 고점마다 기준선을 올린다.
+        # 펀디드는 장중 실시간 판정 (챌린지는 마감 때 판정)
+        if a.tier == FUNDED and equity <= Decimal(state.dd_floor):
+            return True
+        # INTRADAY는 장중 고점마다 기준선을 올린다
         if dd_method(t.ruleset) == "INTRADAY" and equity - Decimal(state.dd_amount) > Decimal(state.dd_floor):
             return True
-    a = t.account
     halted = a.trading_halted_until is not None and a.trading_halted_until > now
     start_balance = _day_start_balance(state, trading_date(now))
     if a.tier == FUNDED and not halted and start_balance is not None:
