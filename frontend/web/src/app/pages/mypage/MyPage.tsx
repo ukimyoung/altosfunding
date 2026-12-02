@@ -141,12 +141,6 @@ export function MyPage() {
       path: '/my-page/funded',
     },
     {
-      id: 'purchase-history',
-      label: text.nav.purchaseHistory,
-      icon: <ShoppingCart size={20} />,
-      path: '/my-page/purchase-history',
-    },
-    {
       id: 'reward-center',
       label: text.nav.reward,
       icon: <Gift size={20} />,
@@ -186,6 +180,12 @@ export function MyPage() {
         // KYC menu hidden: Identity Verification moved to Security (/my-page/security#kyc).
         // { id: 'kyc', label: text.nav.kyc, path: '/my-page/kyc' },
       ],
+    },
+    {
+      id: 'purchase-history',
+      label: text.nav.purchaseHistory,
+      icon: <ShoppingCart size={20} />,
+      path: '/my-page/purchase-history',
     },
     {
       id: 'announcements',
