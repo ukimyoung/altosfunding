@@ -485,6 +485,10 @@ class ChallengeTarget:
     close_pending: bool = False  # 아직 끝나지 않은 전량 청산 작업이 있다
 
 
+# 이 기간 안에 끝난(또는 진행 중인) 대회 계좌만 챌린지 수집 대상 (자동 최종 판정 FINAL_LOOKBACK과 같음)
+CHALLENGE_LOOKBACK = timedelta(days=7)
+
+
 def _delay() -> timedelta:
     return timedelta(seconds=max(0, settings.mt4_challenge_ingest_delay_seconds))
 
@@ -549,6 +553,8 @@ async def _challenge_candidates(session: AsyncSession, now: datetime) -> list[Ch
             a.mt4_login.is_not(None),
             sync.final_synced_at.is_(None),
             a.status != ACCOUNT_PENDING,
+            # 오래전에 끝난 대회 계좌는 다시 보지 않는다 (배포 전 데이터·발급 뒤 한 번도 못 받은 계좌)
+            or_(c.end_at.is_(None), func.least(c.end_at, func.coalesce(c.closed_at, c.end_at)) >= now - CHALLENGE_LOOKBACK),
             or_(
                 sync.last_synced_at.is_not(None),
                 a.status.in_(orders.TRADABLE_STATUSES),
