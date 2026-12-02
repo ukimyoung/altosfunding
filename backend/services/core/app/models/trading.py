@@ -59,7 +59,8 @@ class TradingAccount(Base):
     mt4_server: Mapped[str]
     mt4_group: Mapped[str]
     mt4_login: Mapped[int | None] = mapped_column(BigInteger)
-    leverage: Mapped[int]
+    # 상품 레버리지를 그대로 복사한다. 상품이 비어 있으면 null.
+    leverage: Mapped[int | None]
     capital: Mapped[Decimal] = mapped_column(Money)
     type_code: Mapped[str | None]
     unit_price: Mapped[Decimal] = mapped_column(Money, server_default="0")

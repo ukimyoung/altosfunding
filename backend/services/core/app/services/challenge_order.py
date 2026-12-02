@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.errors import AppError
-from app.models.catalog import account_leverage
 from app.models import Challenge, ChallengeOrder, Mt4AccountIssuedHistory, Product, TradingAccount, User
 from app.security import generate_human_code
 from app.services import ib_commission, jobs, mt4, reward_admin
@@ -156,7 +155,7 @@ async def purchase(
             tier=product.tier_type,
             mt4_server=server,
             mt4_group=product.mt4_group,
-            leverage=account_leverage(product),
+            leverage=product.leverage,
             capital=product.capital,
             type_code=product.type_code,
             unit_price=unit,

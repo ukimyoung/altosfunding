@@ -50,7 +50,7 @@ export interface ChallengeOfferFunded {
   product_id: string;
   name: string;
   capital: number;
-  leverage: number;
+  leverage: number | null;
   payout_ratio: number;
   rules: ChallengeOfferRules | null;
 }
@@ -78,7 +78,7 @@ export interface ChallengeOffer {
   final_price_usdt: number;
   /** MOST POPULAR 뱃지 표시 */
   is_most_popular: boolean;
-  leverage: number;
+  leverage: number | null;
   duration_days: number;
   rules: ChallengeOfferRules | null;
   funded: ChallengeOfferFunded | null;

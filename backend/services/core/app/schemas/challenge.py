@@ -244,7 +244,7 @@ class OfferFunded(BaseModel):
     product_id: str
     name: str
     capital: float
-    leverage: int
+    leverage: int | None
     payout_ratio: float
     rules: OfferRules | None
 
@@ -267,7 +267,7 @@ class ChallengeOffer(BaseModel):
     discount_price_usdt: float | None
     final_price_usdt: float
     is_most_popular: bool
-    leverage: int
+    leverage: int | None
     duration_days: int
     rules: OfferRules | None
     funded: OfferFunded | None
