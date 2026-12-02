@@ -72,6 +72,7 @@ export const myAccountEn: MyAccountTranslations = {
     colPassword: 'Password',
     colLeverage: 'Leverage',
     colBalance: 'Balance',
+    colCapital: 'Capital',
     colServer: 'Server',
     colActions: 'Actions',
     copyAccount: 'Copy account',

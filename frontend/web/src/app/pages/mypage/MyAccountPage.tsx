@@ -159,7 +159,9 @@ export function MyAccountPage() {
         account: String(item.mt4_login ?? '-'),
         password: item.mt4_password ?? '-',
         leverage: typeof item.leverage_override === 'number' ? `1:${item.leverage_override}` : '-',
-        balance: item.balance ?? item.capital ?? 0,
+        // 데모 계좌는 잔고를 수집하지 않아(사용자 결정 2026-12-02) Balance 대신 생성 시 자본금(Capital)을 보여준다.
+        // balance: item.balance ?? item.capital ?? 0,
+        capital: Number(item.capital ?? 0),
       })),
     [demoAccountsResponse],
   );
@@ -529,8 +531,13 @@ export function MyAccountPage() {
                   <th className="text-left py-4 px-6 text-gray-400 text-xs font-semibold uppercase tracking-wider">
                     {text.colLeverage}
                   </th>
+                  {/* 데모 계좌 잔고는 MT4 터미널에서 확인 (Balance 열 숨김, 2026-12-02)
                   <th className="text-right py-4 px-6 text-gray-400 text-xs font-semibold uppercase tracking-wider">
                     {text.colBalance}
+                  </th>
+                  */}
+                  <th className="text-right py-4 px-6 text-gray-400 text-xs font-semibold uppercase tracking-wider">
+                    {text.colCapital}
                   </th>
                   <th className="text-left py-4 px-6 text-gray-400 text-xs font-semibold uppercase tracking-wider">
                     {text.colServer}
@@ -607,10 +614,19 @@ export function MyAccountPage() {
                     <td className="py-5 px-6">
                       <span className="text-white text-sm">{account.leverage}</span>
                     </td>
-                    <td className="py-5 px-6 text-right">
+                    {/* <td className="py-5 px-6 text-right">
                       <span className="text-white text-sm font-semibold">
                         $
                         {account.balance.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </td> */}
+                    <td className="py-5 px-6 text-right">
+                      <span className="text-white text-sm font-semibold">
+                        $
+                        {account.capital.toLocaleString('en-US', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}
@@ -726,6 +742,7 @@ export function MyAccountPage() {
                     <p className="text-white text-sm">{account.leverage}</p>
                   </div>
 
+                  {/* 데모 계좌 잔고는 MT4 터미널에서 확인 (Balance 숨김, 2026-12-02)
                   <div className="rounded-lg bg-[#1a1a24]/70 p-3">
                     <p className="text-gray-400 text-[11px] uppercase tracking-wider mb-1">
                       {text.colBalance}
@@ -733,6 +750,19 @@ export function MyAccountPage() {
                     <p className="text-white text-sm font-semibold">
                       $
                       {account.balance.toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </p>
+                  </div>
+                  */}
+                  <div className="rounded-lg bg-[#1a1a24]/70 p-3">
+                    <p className="text-gray-400 text-[11px] uppercase tracking-wider mb-1">
+                      {text.colCapital}
+                    </p>
+                    <p className="text-white text-sm font-semibold">
+                      $
+                      {account.capital.toLocaleString('en-US', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
