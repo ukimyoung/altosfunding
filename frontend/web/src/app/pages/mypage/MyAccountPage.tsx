@@ -6,7 +6,7 @@ import { useMeQuery } from '@/app/queries/profile';
 import { useCreateDemoAccountMutation, useDemoOptionsQuery } from '@/app/queries/demo';
 import { DEMO_OPTIONS_FALLBACK } from '@/api/demo';
 import { accountsQueryKeys, useAccountsQuery } from '@/app/queries/accounts';
-import { getApiErrorMessage } from '@altosfunding/shared/api/errors';
+import { getApiErrorCode, getApiErrorMessage } from '@altosfunding/shared/api/errors';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   KeyRound,
@@ -111,6 +111,9 @@ const getAccountData = (me: MeResponse): AccountData => {
   };
 };
 
+// 회원 1명이 만들 수 있는 데모 계좌 수 (Core demo_account.DEMO_ACCOUNT_LIMIT와 같게 둔다)
+const DEMO_ACCOUNT_LIMIT = 5;
+
 const displayValue = (value: string) => value || '-';
 
 export function MyAccountPage() {
@@ -123,7 +126,7 @@ export function MyAccountPage() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isReferralModalOpen, setIsReferralModalOpen] = useState(false);
   const [showToast, setShowToast] = useState(false);
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [toastType, setToastType] = useState<'success' | 'error' | 'warning'>('success');
   const [toastTitle, setToastTitle] = useState(text.copiedSuccessTitle);
   const [toastMessage, setToastMessage] = useState(text.copiedSuccessMessage);
   const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
@@ -226,6 +229,22 @@ export function MyAccountPage() {
     setHasAvatarImageError(false);
   }, [accountData.avatar_url]);
 
+  // 데모 계좌 한도 안내 (버튼 클릭 때와 서버가 한도 초과로 거부할 때 같은 토스트)
+  const showDemoLimitToast = () => {
+    setToastType('warning');
+    setToastTitle(text.demoMaxReachedTitle);
+    setToastMessage(text.demoMaxReached);
+    setShowToast(true);
+  };
+
+  const handleOpenCreateDemoModal = () => {
+    if (demoAccounts.length >= DEMO_ACCOUNT_LIMIT) {
+      showDemoLimitToast();
+      return;
+    }
+    setIsCreateDemoModalOpen(true);
+  };
+
   const handleCreateDemoAccount = () => {
     if (createDemoAccountMutation.isPending) {
       return;
@@ -268,6 +287,11 @@ export function MyAccountPage() {
           setShowToast(true);
         },
         onError: (error) => {
+          if (getApiErrorCode(error) === 'demo_account_limit') {
+            setIsCreateDemoModalOpen(false);
+            showDemoLimitToast();
+            return;
+          }
           const message = getApiErrorMessage(error, text.demoAccountCreateFailed);
           setToastType('error');
           setToastTitle(text.errorTitle);
@@ -306,7 +330,7 @@ export function MyAccountPage() {
         message={toastMessage}
         isVisible={showToast}
         onClose={() => setShowToast(false)}
-        duration={2000}
+        duration={toastType === 'warning' ? 4000 : 2000}
         position="top"
       />
 
@@ -500,11 +524,10 @@ export function MyAccountPage() {
               <p className="text-gray-500 text-xs mt-2">{text.demoAccountsLimit}</p>
             </div>
             <button
-              onClick={() => demoAccounts.length < 10 && setIsCreateDemoModalOpen(true)}
-              disabled={demoAccounts.length >= 10}
-              title={demoAccounts.length >= 10 ? text.demoMaxReached : ''}
+              onClick={handleOpenCreateDemoModal}
+              aria-disabled={demoAccounts.length >= DEMO_ACCOUNT_LIMIT}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${
-                demoAccounts.length >= 10
+                demoAccounts.length >= DEMO_ACCOUNT_LIMIT
                   ? 'bg-gray-600 text-gray-400 cursor-not-allowed opacity-50'
                   : 'bg-[#00FF94] text-[#0a0a0f] hover:bg-[#00FF94]/90'
               }`}

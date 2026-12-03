@@ -64,9 +64,10 @@ export const myAccountKo: MyAccountTranslations = {
 
     demoAccounts: '데모 계좌',
     demoAccountsSub: '가상 자금으로 트레이딩을 연습해 보세요.',
-    demoAccountsLimit: '데모 계좌는 최대 10개까지 생성할 수 있습니다.',
+    demoAccountsLimit: '데모 계좌는 최대 5개까지 생성할 수 있습니다.',
     createDemoAccount: '데모 계좌 생성하기',
-    demoMaxReached: '최대 10개 계좌 한도에 도달했습니다.',
+    demoMaxReached: '데모 계좌는 5개까지만 만들 수 있습니다.',
+    demoMaxReachedTitle: '생성 한도 초과',
     colType: '유형',
     colAccount: '계좌',
     colPassword: '비밀번호',
