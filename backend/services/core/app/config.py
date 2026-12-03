@@ -104,6 +104,12 @@ class Settings(BaseSettings):
     mt4_admin_refresh_min_seconds: int = 10
     # MT4 서버 시각의 시간대. 조회 기간(dateFrom/dateTo)을 이 시간대로 보내고, 시간대 없는 응답 시각도 이 시간대로 읽는다.
     mt4_server_timezone: str = "Europe/Athens"
+    # MT4 연결 확인 (Worker, 2026-12-03 사용자 결정): 이 주기마다 demo·live 서버 시각 API를 한 번씩 부른다.
+    mt4_check_seconds: float = 60
+    # 연결 실패 알림 메일 받는 주소(쉼표로 구분). 비우면 보내지 않는다 (운영 Worker에만 설정, Sandbox는 같은 MT4 서버라 비움).
+    mt4_alert_emails: str = ""
+    # 장애가 이어지는 동안 '아직 장애' 메일을 다시 보내는 간격(분)
+    mt4_alert_repeat_minutes: int = 60
     # 제휴사(10Power·xnsoft) 회원 조회 API. 비어 있으면 가져오기를 하지 않는다.
     # 'mock'이면 실제 호출 대신 개발용 가짜 회원(app.services.partner_mock)을 돌려준다 (live에서는 쓸 수 없음).
     partner_members_api_url: str = ""

@@ -238,6 +238,78 @@ DEFAULT_TEMPLATES: dict[str, dict[str, Any]] = {
     },
 }
 
+# 관리자 알림: Worker MT4 연결 확인 (app.services.mt4_monitor, MT4_ALERT_EMAILS로 한국어 발송)
+_ROW = '<tr><td style="background:#f5f4fb;font-weight:600;width:32%;padding:8px 12px;border:1px solid #e8e6f0;">{label}</td><td style="padding:8px 12px;border:1px solid #e8e6f0;word-break:break-word;">{value}</td></tr>'
+_TABLE = '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:16px 0;font-size:13px;">'
+
+
+def _rows(*pairs: tuple[str, str]) -> str:
+    return _TABLE + "".join(_ROW.format(label=label, value=value) for label, value in pairs) + "</table>"
+
+
+_ALERT_H2 = '<h2 style="color:#d92d20;font-size:18px;margin:0 0 16px 0;">'
+_OK_H2 = '<h2 style="color:#039855;font-size:18px;margin:0 0 16px 0;">'
+
+DEFAULT_TEMPLATES.update(
+    {
+        "mt4_connection_failed": {
+            "name": "MT4 연결 실패 (관리자 알림)",
+            "description": "Worker의 MT4 연결 확인이 실패하면 바로 발송, 장애가 이어지면 정해진 간격마다 다시 발송 (MT4_ALERT_EMAILS)",
+            "variables": [
+                "server", "base_url", "environment", "status_text", "failed_at", "checked_at", "duration",
+                "error_message", "repeat_minutes",
+            ],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding][Alert] MT4 connection failed: {{ server }} ({{ status_text }})",
+                    "html": _ALERT_H2 + "MT4 Connection Failed</h2>\n<p>The worker could not reach the MT4 broker API. Account issuing, trade collection and rule checks on this server may be affected.</p>\n"
+                    + _rows(
+                        ("Server", "{{ server }}"), ("API URL", "{{ base_url }}"), ("Environment", "{{ environment }}"),
+                        ("Failed since", "{{ failed_at }}"), ("Last check", "{{ checked_at }}"), ("Duration", "{{ duration }}"),
+                        ("Error", "{{ error_message }}"),
+                    )
+                    + "\n<p>While the outage continues, this alert is sent again every {{ repeat_minutes }} minutes. A recovery email is sent when the connection is restored.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding][장애] MT4 연결 실패: {{ server }} ({{ status_text }})",
+                    "html": _ALERT_H2 + "MT4 연결 실패</h2>\n<p>Worker가 MT4 브로커 API에 연결하지 못했습니다. 이 서버의 계좌 발급·거래 수집·룰 감시가 멈출 수 있습니다.</p>\n"
+                    + _rows(
+                        ("서버", "{{ server }}"), ("API 주소", "{{ base_url }}"), ("환경", "{{ environment }}"),
+                        ("장애 시작", "{{ failed_at }}"), ("마지막 확인", "{{ checked_at }}"), ("지속 시간", "{{ duration }}"),
+                        ("오류 내용", "{{ error_message }}"),
+                    )
+                    + "\n<p>장애가 이어지는 동안 {{ repeat_minutes }}분마다 이 메일을 다시 보내고, 연결이 복구되면 복구 메일을 보냅니다.</p>",
+                },
+            },
+        },
+        "mt4_connection_recovered": {
+            "name": "MT4 연결 복구 (관리자 알림)",
+            "description": "MT4 연결 실패 뒤 Worker의 연결 확인이 다시 성공하면 한 번 발송 (MT4_ALERT_EMAILS)",
+            "variables": ["server", "base_url", "environment", "failed_at", "recovered_at", "duration", "last_error"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding][Recovered] MT4 connection restored: {{ server }} (down {{ duration }})",
+                    "html": _OK_H2 + "MT4 Connection Restored</h2>\n<p>The worker can reach the MT4 broker API again.</p>\n"
+                    + _rows(
+                        ("Server", "{{ server }}"), ("API URL", "{{ base_url }}"), ("Environment", "{{ environment }}"),
+                        ("Failed since", "{{ failed_at }}"), ("Recovered at", "{{ recovered_at }}"), ("Downtime", "{{ duration }}"),
+                        ("Last error", "{{ last_error }}"),
+                    ),
+                },
+                "ko": {
+                    "subject": "[Altos Funding][복구] MT4 연결 복구: {{ server }} (장애 {{ duration }})",
+                    "html": _OK_H2 + "MT4 연결 복구</h2>\n<p>Worker가 MT4 브로커 API에 다시 연결되었습니다.</p>\n"
+                    + _rows(
+                        ("서버", "{{ server }}"), ("API 주소", "{{ base_url }}"), ("환경", "{{ environment }}"),
+                        ("장애 시작", "{{ failed_at }}"), ("복구 시각", "{{ recovered_at }}"), ("장애 시간", "{{ duration }}"),
+                        ("마지막 오류", "{{ last_error }}"),
+                    ),
+                },
+            },
+        },
+    }
+)
+
 # 기존 서버에서 옮겨 온 템플릿(입출금·챌린지·KYC 등). 각 기능을 Core로 옮길 때 연결한다.
 DEFAULT_TEMPLATES.update(LEGACY_TEMPLATES)
 
