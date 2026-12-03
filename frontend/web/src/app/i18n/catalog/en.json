@@ -637,7 +637,7 @@
       "memberSince": "Member Since",
       "demoAccounts": "Demo Accounts",
       "demoDescription": "Practice trading with virtual funds",
-      "demoLimit": "You can create a maximum of 10 Demo Accounts.",
+      "demoLimit": "You can create a maximum of 5 Demo Accounts.",
       "createDemoAccount": "Create Demo Account",
       "type": "Type",
       "account": "Account",
