@@ -92,13 +92,13 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's11',
               type: 'warning',
-              text: 'Only send USDT via the selected network. Using the wrong network may result in permanent loss. Deposits are credited after network confirmations.',
+              text: 'Only send USDT via the selected network. Using the wrong network may result in permanent loss. Deposits are credited after network confirmations.\nFor the TxID, deposits from the Binance exchange are internal transfers, so enter the 12–13 digit transfer number shown after the words "Off-chain Transfer". If you do not enter the transfer number, your deposit cannot be confirmed.',
             },
             { id: 's12', type: 'h2', heading: '3. Purchase a Challenge' },
             {
               id: 's13',
               type: 'p',
-              text: 'Click Start New Challenge in the dashboard sidebar, then choose your account type: Starter ($100), Professional ($300), or Elite ($500). Pay with your USDT balance.',
+              text: 'Click Start New Challenge in the dashboard sidebar, then choose your account type: STARTER, PROFESSIONAL, ELITE, or PRIME. Pay with your USDT balance.',
             },
             {
               id: 's14',
@@ -234,7 +234,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's6',
               type: 'code',
-              text: 'Server: AltosFunding-Live\nLogin: [Your Account Number]\nPassword: [Your MT4 Password]',
+              text: 'Server: MexnLimited-Demo (Challenge, Demo) or MexnLimited-Live (Funded)\nLogin: [Your Account Number]\nPassword: [Your MT4 Password]',
             },
             {
               id: 's7',
@@ -301,7 +301,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: 'The Challenge Stage is an evaluation phase designed to assess your trading skills before you become eligible for a Funded Account.\n\nTo successfully pass the Challenge, your trading performance must rank within the top 10% of all participants during the Challenge period.',
+              text: 'The Challenge Stage is an evaluation phase designed to assess your trading skills before you become eligible for a Funded Account.\n\nWhen the Challenge period ends, the Challenge rules are verified automatically. To pass the Challenge, you must meet all of the Challenge rules.',
             },
             { id: 's3', type: 'h2', heading: 'Challenge Targets' },
             {
@@ -322,24 +322,22 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's8',
               type: 'p',
-              text: 'Altos Funding is style-agnostic. We allow all legitimate trading approaches.',
+              text: 'Altos Funding does not restrict specific trading styles, but the following applies.',
             },
             {
               id: 's9',
               type: 'ul',
               items: [
-                'Scalping',
-                'Day Trading',
-                'Swing Trading',
-                'Algorithmic Trading / EAs',
-                'News Trading',
-                'Overnight and Weekend Positions',
+                'Scalping: We do not judge a strategy by the name "scalping" alone, but using HFT or scalping programs that repeatedly open and close positions within very short periods is prohibited. Building 50% or more of your cumulative profit from patterns that are hard to replicate, such as trades held for less than 10 seconds, is also prohibited.',
+                'Day Trading: Positions must in principle be closed on the same day and cannot be carried over to the next day.',
+                'Algorithmic Trading / EAs: Ordinary system trading and automation within approved features may be allowed. However, unapproved external programs, webhooks and HFT bots may be restricted or prohibited.',
+                'News Trading: Trading or holding positions during news releases may itself be allowed. However, repeatedly targeting only the volatility right after news releases may be restricted.',
               ],
             },
             {
               id: 's10',
               type: 'warning',
-              text: 'Copy trading using external signal services that violate our one-account-per-strategy rule may result in account termination.',
+              text: 'At Altos Funding, positions must in principle be closed on the same day and cannot be carried over to the next day. If detected, your account may be terminated.',
             },
             { id: 's11', type: 'h2', heading: 'Prohibited Activities' },
             {
@@ -350,7 +348,14 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'Hedging across multiple Altos Funding accounts',
                 'Coordinated group trading to artificially pass evaluations',
                 'Use of delayed data feeds or arbitrage strategies',
+                'Swing Trading: holding positions for several days',
+                'Overnight Positions: positions cannot be carried over to the next day.',
               ],
+            },
+            {
+              id: 's13',
+              type: 'warning',
+              text: 'Altos Funding strictly prohibits hedging (opposite-direction) trades between your own accounts or with other users\' accounts. Accounts will be terminated immediately upon detection.',
             },
           ],
         },
@@ -531,15 +536,10 @@ export const helpCenterEn: HelpCenterTranslations = {
               id: 's4',
               type: 'ul',
               items: [
-                'Maximum of 10 demo accounts per user',
+                'Maximum of 5 demo accounts per user',
                 'Demo accounts do not count toward any evaluation or funded status',
                 'Demo performance is not considered in payout eligibility assessments',
               ],
-            },
-            {
-              id: 's5',
-              type: 'tip',
-              text: 'Use demo accounts to validate your automated EA strategies before deploying them on your live challenge or funded account.',
             },
           ],
         },
@@ -567,7 +567,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's6',
               type: 'p',
-              text: 'You can also find your login details in the "Your Challenge Account is Ready" email sent when your account was issued. If you can\'t find it, please check your spam folder.',
+              text: 'You can also find your login details in the "Your challenge account has been issued" email sent when your account was issued. If you can\'t find it, please check your spam folder.',
             },
             { id: 's7', type: 'h2', heading: 'MT4 Server Info' },
             {
@@ -578,7 +578,7 @@ export const helpCenterEn: HelpCenterTranslations = {
                   text: 'Server name:',
                   items: [
                     'Challenge Account & Demo Account: MexnLimited-Demo',
-                    'Funded Account & Live Account: MexnLimited-Live',
+                    'Funded Account: MexnLimited-Live',
                   ],
                 },
                 'Select this server, then enter your account number and password to log in.',
@@ -590,7 +590,7 @@ export const helpCenterEn: HelpCenterTranslations = {
     },
     {
       id: 'payouts',
-      label: 'Payouts & Assets',
+      label: 'Deposits & Withdrawals',
       articles: [
         {
           id: 'pay-withdraw',
@@ -624,7 +624,7 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'Click "Withdraw" and select "External Wallet"',
                 'Choose your preferred blockchain network',
                 'Enter the destination wallet address',
-                'Enter the withdrawal amount',
+                'Enter the withdrawal amount (minimum 10 USDT)',
                 'Confirm with your 2FA code (Email OTP or Google Authenticator)',
                 'Await processing — typically under 24 hours',
               ],
@@ -644,30 +644,30 @@ export const helpCenterEn: HelpCenterTranslations = {
         },
         {
           id: 'pay-internal',
-          title: 'Internal Transfers & Deposits',
+          title: 'How to Request a Deposit',
           content: [
             { id: 's1', type: 'h2', heading: 'Internal Balance' },
             {
               id: 's2',
               type: 'p',
-              text: 'Your Altos Funding account has an internal USDT balance that is used to pay for challenge fees and can hold funds between transactions. Internal transfers between your own accounts incur no fees.',
+              text: 'Your Altos Funding account has an internal USDT account that holds your funds. Deposits and withdrawals are made through this account.',
             },
-            { id: 's3', type: 'h2', heading: 'Depositing to Internal Balance' },
+            { id: 's3', type: 'h2', heading: 'Depositing to Your Internal Account' },
             {
               id: 's4',
               type: 'ol',
               items: [
-                'Go to Dashboard > My Asset > Deposit',
-                'Select "Deposit to Internal Balance"',
-                'Choose your blockchain network and generate a deposit address',
-                'Send USDT to the generated address from your external wallet',
-                'Funds typically arrive within 10–30 minutes after network confirmation',
+                'Go to Dashboard > My Asset',
+                'Select "Deposit"',
+                'Check the deposit address',
+                'Send USDT to the deposit address, then enter the generated TxID (transaction ID)',
+                'Funds typically arrive within a few minutes after network confirmation',
               ],
             },
             {
               id: 's5',
-              type: 'tip',
-              text: 'TRC20 deposits tend to have the lowest fees and fastest confirmation times for USDT transfers.',
+              type: 'warning',
+              text: 'Only send USDT via the selected network. Using the wrong network may result in permanent loss. Deposits are credited after network confirmations.\n\nFor the TxID (transaction ID), deposits from the Binance exchange are internal transfers, so enter the 12–13 digit transfer number shown after the words "Off-chain Transfer". If you do not enter the transfer number, your deposit cannot be confirmed.',
             },
           ],
         },
@@ -687,7 +687,7 @@ export const helpCenterEn: HelpCenterTranslations = {
               columns: ['Stage', 'Estimated Time'],
               rows: [
                 ['Withdrawal request received', 'Immediate'],
-                ['Internal review & approval', '1–2 business days (24–48 hours)'],
+                ['Internal review & approval', 'A few minutes to 1 hour'],
                 ['Blockchain network transfer', 'A few to several dozen minutes after approval'],
               ],
             },
@@ -703,7 +703,6 @@ export const helpCenterEn: HelpCenterTranslations = {
               items: [
                 'KYC verification must be completed before requesting a withdrawal.',
                 'Double-check your withdrawal address and network. Losses from incorrect details cannot be recovered.',
-                'For funded accounts, the first payout is available after a set period following account issuance.',
               ],
             },
           ],
@@ -756,13 +755,13 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: "Altos Funding's referral program lets you earn commissions someone signs up and purchases a challenge using your unique referral code. There is no limit to how much you can earn.",
+              text: "Altos Funding's referral program lets you earn rewards when someone signs up and purchases a challenge using your unique referral code. The reward is paid only once per referred user, for their first purchase.",
             },
             { id: 's3', type: 'h2', heading: 'Commission Structure' },
             {
               id: 's4',
               type: 'p',
-              text: 'Earn a $50 reward when a user you referred purchases a Challenge ticket for the first time.',
+              text: 'Earn a $10 reward when a user you referred purchases a Challenge ticket for the first time.',
             },
             { id: 's5', type: 'h2', heading: 'How to Share Your Link' },
             {
