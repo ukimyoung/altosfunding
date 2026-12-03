@@ -92,13 +92,13 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's11',
               type: 'warning',
-              text: '반드시 선택한 네트워크로만 USDT를 보내세요. 잘못된 네트워크로 보내면 자산을 영구적으로 잃을 수 있습니다. 입금은 네트워크 컨펌이 완료된 후 반영됩니다.',
+              text: '반드시 선택한 네트워크로만 USDT를 보내세요. 잘못된 네트워크로 보내면 자산을 영구적으로 잃을 수 있습니다. 입금은 네트워크 컨펌이 완료된 후 반영됩니다.\nTxID 경우, 바이낸스 거래소로부터의 입금은 내부 전송이므로 Off-chain Transfer 문구 뒤에 표시되는 12~13자리 숫자로 된 전송 번호를 입력하세요. 전송 번호를 입력하지 않을 경우 입금 확인이 되지 않습니다.',
             },
             { id: 's12', type: 'h2', heading: '3. 챌린지 구매하기' },
             {
               id: 's13',
               type: 'p',
-              text: '대시보드 사이드바에서 새 챌린지 시작을 클릭한 뒤 계좌 유형을 선택하세요: Starter($100), Professional($300), Elite($500). 결제는 USDT 잔액으로 합니다.',
+              text: '대시보드 사이드바에서 새 챌린지 시작을 클릭한 뒤 계좌 유형을 선택하세요: STARTER, PROFESSIONAL, ELITE, PRIME. 결제는 USDT 잔액으로 합니다.',
             },
             {
               id: 's14',
@@ -234,7 +234,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's6',
               type: 'code',
-              text: 'Server: AltosFunding-Live\nLogin: [계좌 번호]\nPassword: [MT4 비밀번호]',
+              text: 'Server: MexnLimited-Demo (Challenge, Demo) or MexnLimited-Live (Funded)\nLogin: [계좌 번호]\nPassword: [MT4 비밀번호]',
             },
             {
               id: 's7',
@@ -301,7 +301,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: '챌린지 단계는 펀디드 계좌를 받기 전에 트레이딩 실력을 평가하는 단계입니다.\n\n챌린지에 합격하려면 챌린지 기간 동안 전체 참가자 중 상위 10% 안에 들어야 합니다.',
+              text: '챌린지 단계는 펀디드 계좌를 받기 전에 트레이딩 실력을 평가하는 단계입니다.\n\n챌린지 기간이 종료되면 자동으로 챌린지 규칙을 검증합니다. 챌린지에 합격하려면 챌린지 규칙을 모두 통과해야 합니다.',
             },
             { id: 's3', type: 'h2', heading: '챌린지 목표' },
             {
@@ -318,24 +318,22 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's8',
               type: 'p',
-              text: 'Altos Funding은 거래 방식을 제한하지 않습니다. 정상적인 모든 거래 방식을 허용합니다.',
+              text: 'Altos Funding은 특정 거래 방식을 제한하지 않지만 아래 내용을 적용됩니다.',
             },
             {
               id: 's9',
               type: 'ul',
               items: [
-                '스캘핑',
-                '데이 트레이딩',
-                '스윙 트레이딩',
-                '알고리즘 트레이딩 / EA',
-                '뉴스 트레이딩',
-                '오버나이트 및 주말 포지션 보유',
+                '스캘핑 : 스캘핑이라는 명칭만으로 일괄 판단하지는 않지만, 매우 짧은 시간에 진입·청산을 반복하는 HFT 또는 스캘핑 프로그램 사용은 금지됩니다. 또한 10초 미만 보유 거래 등 반복 실행이 어려운 패턴으로 누적 수익의 50% 이상을 쌓는 행위도 금지됩니다.',
+                '데이 트레이딩 : 포지션은 당일 청산이 원칙이며, 다음 날로 이월할 수 업습니다. ',
+                '알고리즘 트레이딩 / EA : 일반적인 시스템트레이딩과 승인된 기능 내 자동화는 허용될 수 있습니다. 다만 승인되지 않은 외부 프로그램, 웹훅, HFT 봇은 제한되거나 금지될 수 있습니다.',
+                '뉴스 트레이딩 : 뉴스 발표 시간에 거래하거나 포지션을 보유하는 것 자체는 가능할 수 있습니다. 다만 뉴스 발표 직후의 변동성만 반복적으로 노리는 방식은 제한될 수 있습니다.',
               ],
             },
             {
               id: 's10',
               type: 'warning',
-              text: '외부 시그널 서비스를 이용한 카피 트레이딩이 "전략당 계좌 1개" 규칙을 위반하는 경우 계좌가 종료될 수 있습니다.',
+              text: 'Altos Funding은 포지션의 경우 당일 청산이 원칙이며 다음날로 이월할 수 없습니다. 적발시 계좌가 종료될 수 있습니다.',
             },
             { id: 's11', type: 'h2', heading: '금지 행위' },
             {
@@ -346,7 +344,14 @@ export const helpCenterKo: HelpCenterTranslations = {
                 '여러 Altos Funding 계좌 간 헤지(양방향) 거래',
                 '평가를 부당하게 통과하기 위한 단체 공동 거래',
                 '지연된 시세 데이터 이용 또는 차익거래(아비트라지) 전략',
+                '스윙 트레이딩 : 며칠간 포지션을 보유하는 방식',
+                '오버나이트 포지션 보유 : 다음날로 포지션을 이월할 수 없습니다.'
               ],
+            },
+            {
+              id: 's13',
+              type: 'warning',
+              text: 'Altos Funding은 본인이나 다른 사용자의 계좌간 헤지(양방향) 거래를 엄격히 제한하고 있습니다. 발견 즉시 계좌가 종료됩니다.',
             },
           ],
         },
@@ -527,15 +532,10 @@ export const helpCenterKo: HelpCenterTranslations = {
               id: 's4',
               type: 'ul',
               items: [
-                '회원당 데모 계좌는 최대 10개까지 만들 수 있습니다.',
+                '회원당 데모 계좌는 최대 5개까지 만들 수 있습니다.',
                 '데모 계좌는 평가나 펀디드 자격에 반영되지 않습니다.',
                 '데모 계좌의 성과는 수익 출금 자격 심사에 반영되지 않습니다.',
               ],
-            },
-            {
-              id: 's5',
-              type: 'tip',
-              text: '자동 매매(EA) 전략은 챌린지나 펀디드 계좌에 적용하기 전에 데모 계좌에서 먼저 검증해 보세요.',
             },
           ],
         },
@@ -563,7 +563,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's6',
               type: 'p',
-              text: '계좌 발급 시 받은 "Your Challenge Account is Ready" 메일에서도 로그인 정보를 확인할 수 있습니다. 메일이 보이지 않으면 스팸함을 확인하세요.',
+              text: '계좌 발급 시 받은 "Your challenge account has been issued" 메일에서도 로그인 정보를 확인할 수 있습니다. 메일이 보이지 않으면 스팸함을 확인하세요.',
             },
             { id: 's7', type: 'h2', heading: 'MT4 서버 정보' },
             {
@@ -574,7 +574,7 @@ export const helpCenterKo: HelpCenterTranslations = {
                   text: '서버 이름:',
                   items: [
                     '챌린지 계좌 및 데모 계좌: MexnLimited-Demo',
-                    '펀디드 계좌 및 라이브 계좌: MexnLimited-Live',
+                    '펀디드 계좌: MexnLimited-Live',
                   ],
                 },
                 '이 서버를 선택한 뒤 계좌 번호와 비밀번호를 입력해 로그인하세요.',
@@ -586,7 +586,7 @@ export const helpCenterKo: HelpCenterTranslations = {
     },
     {
       id: 'payouts',
-      label: '출금 및 자산',
+      label: '입출금 및 자산',
       articles: [
         {
           id: 'pay-withdraw',
@@ -620,7 +620,7 @@ export const helpCenterKo: HelpCenterTranslations = {
                 '"출금"을 클릭하고 "외부 지갑"을 선택합니다.',
                 '원하는 블록체인 네트워크를 선택합니다.',
                 '받을 지갑 주소를 입력합니다.',
-                '출금 금액을 입력합니다.',
+                '출금 금액을 입력합니다. 출금 금액은 최소 10 USDT 이상이어야 합니다.',
                 '2FA 코드(이메일 OTP 또는 구글 OTP)로 확인합니다.',
                 '처리를 기다립니다 — 보통 24시간 이내에 처리됩니다.',
               ],
@@ -640,30 +640,30 @@ export const helpCenterKo: HelpCenterTranslations = {
         },
         {
           id: 'pay-internal',
-          title: '내부 이체 및 입금',
+          title: '입금 신청 방법',
           content: [
             { id: 's1', type: 'h2', heading: '내부 잔액' },
             {
               id: 's2',
               type: 'p',
-              text: 'Altos Funding 계정에는 챌린지 결제에 사용하고 거래 사이에 자금을 보관할 수 있는 내부 USDT 잔액이 있습니다. 본인 계정 간 내부 이체에는 수수료가 없습니다.',
+              text: 'Altos Funding 계정에는 자금을 보관할 수 있는 내부 USDT 계좌가 있습니다. 이 계좌를 통해 입출금이 이루어 집니다.',
             },
-            { id: 's3', type: 'h2', heading: '내부 잔액으로 입금하기' },
+            { id: 's3', type: 'h2', heading: '내부 계좌로 입금하기' },
             {
               id: 's4',
               type: 'ol',
               items: [
-                '대시보드 > 내 자산 > 입금으로 이동합니다.',
-                '"내부 잔액으로 입금"을 선택합니다.',
-                '블록체인 네트워크를 선택하고 입금 주소를 생성합니다.',
-                '외부 지갑에서 생성된 주소로 USDT를 보냅니다.',
-                '자금은 보통 네트워크 컨펌 후 10~30분 안에 도착합니다.',
+                '대시보드 > 내 자산 으로 이동합니다.',
+                '"입금"을 선택합니다.',
+                '입금 주소를 확인합니다.',
+                '입금 주소로 USDT를 보낸 후 생성된 TxID (거래 ID) 를 입력합니다.',
+                '자금은 보통 네트워크 컨펌 후 수분 안에 도착합니다.',
               ],
             },
             {
               id: 's5',
-              type: 'tip',
-              text: 'USDT 송금 시 TRC20 네트워크가 대체로 수수료가 가장 낮고 컨펌이 가장 빠릅니다.',
+              type: 'warning',
+              text: '반드시 선택한 네트워크로만 USDT를 보내세요. 잘못된 네트워크로 보내면 자산을 영구적으로 잃을 수 있습니다. 입금은 네트워크 컨펌이 완료된 후 반영됩니다.\n\nTxID (거래 ID) 경우, 바이낸스 거래소로부터의 입금은 내부 전송이므로 Off-chain Transfer 문구 뒤에 표시되는 12~13자리 숫자로 된 전송 번호를 입력하세요. 전송 번호를 입력하지 않을 경우 입금 확인이 되지 않습니다.',
             },
           ],
         },
@@ -683,7 +683,7 @@ export const helpCenterKo: HelpCenterTranslations = {
               columns: ['단계', '예상 소요 시간'],
               rows: [
                 ['출금 신청 접수', '즉시'],
-                ['내부 검토 및 승인', '영업일 기준 1~2일(24~48시간)'],
+                ['내부 검토 및 승인', '수분 ~ 1시간'],
                 ['블록체인 네트워크 전송', '승인 후 몇 분~수십 분'],
               ],
             },
@@ -699,7 +699,6 @@ export const helpCenterKo: HelpCenterTranslations = {
               items: [
                 '출금을 신청하려면 먼저 KYC 인증을 완료해야 합니다.',
                 '출금 주소와 네트워크를 다시 한번 확인하세요. 잘못 입력해 생긴 손실은 복구할 수 없습니다.',
-                '펀디드 계좌의 첫 출금은 계좌 발급 후 일정 기간이 지나야 가능합니다.',
               ],
             },
           ],
@@ -752,13 +751,13 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: 'Altos Funding 레퍼럴 프로그램은 내 추천 코드로 가입한 회원이 챌린지를 구매하면 리워드를 지급합니다. 받을 수 있는 금액에는 제한이 없습니다.',
+              text: 'Altos Funding 레퍼럴 프로그램은 내 추천 코드로 가입한 회원이 챌린지를 구매하면 리워드를 지급합니다. 리워드는 추천받은 회원 1명당 최초 1회만 지급됩니다.',
             },
             { id: 's3', type: 'h2', heading: '리워드 구조' },
             {
               id: 's4',
               type: 'p',
-              text: '추천한 회원이 챌린지 티켓을 처음 구매하면 $50 리워드를 받습니다.',
+              text: '추천한 회원이 챌린지 티켓을 처음 구매하면 $10 리워드를 받습니다.',
             },
             { id: 's5', type: 'h2', heading: '추천 링크 공유 방법' },
             {
