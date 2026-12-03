@@ -11,7 +11,8 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
 - 펀디드 거래 수집(로그 이름 펀디드거래수집): 1분마다 거래 가능한 펀디드 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
 - 챌린지 거래 수집: 1분마다 DB만 보고, 거래일 마감·대회 종료·전량 청산이 끝난 뒤 아직 받지 않은 챌린지 계좌만
   브로커 API에서 받는다 (mt4_ingest.run_challenge, MT4_CHALLENGE_INGEST_SECONDS). 잔고는 평가금액 감시가 1분마다 저장한다.
-- MT4 연결 확인: 시작할 때와 10분마다 실제 브로커 API(서버 시각)를 불러 주소·API 키가 맞는지 로그로 남긴다.
+- MT4 연결 확인: 시작할 때와 1분마다(MT4_CHECK_SECONDS) 실제 브로커 API(서버 시각)를 부르고, 실패하면 바로
+  MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
 - 생존 기록: core.worker_heartbeats에 마지막 실행 시각과 결과를 남긴다 (GET /api/v1/admin/system/worker).
@@ -38,7 +39,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import jobs, mt4, mt4_ingest, partner_sync, trading_rules
+from app.services import jobs, mt4_ingest, mt4_monitor, partner_sync, trading_rules
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
 from app.services.files import public_base_url
@@ -48,8 +49,6 @@ logger = logging.getLogger("app.worker")
 WORKER_ID = f"{socket.gethostname()}-{os.getpid()}"
 # 이보다 오래 소식이 없는 Worker 기록은 지운다.
 HEARTBEAT_RETENTION = timedelta(days=1)
-# MT4 브로커 API 연결 확인 주기 (시작할 때 한 번, 이후 10분마다)
-MT4_CHECK_SECONDS = 600
 
 
 def import_job_handlers() -> None:
@@ -68,27 +67,6 @@ async def run_challenges(session: AsyncSession) -> dict:
 
 async def run_manual_emails(session: AsyncSession) -> dict:
     return await manual_email_svc.run_due_jobs(session, get_email_sender(), public_base_url(""))
-
-
-async def check_mt4() -> dict:
-    """실제 MT4 브로커 API에 닿는지 확인한다 (환경변수 주소·API 키). 결과는 로그와 생존 기록에 남는다.
-
-    계좌 발급은 이 확인과 상관없이 작업 큐에서 실제 API를 부른다. 설정이 안 된 서버는 건너뛴다.
-    """
-    result: dict[str, str] = {}
-    for server in (mt4.DEMO, mt4.LIVE):
-        client = mt4.client_for(server)
-        if not client.base_url or not client.api_key:
-            result[server] = "미설정"
-            continue
-        try:
-            reply = await client.server_time()
-            result[server] = "OK"
-            logger.info("MT4 %s 연결 OK: %s (서버 시각 %s)", server, client.base_url, reply)
-        except mt4.Mt4Error as exc:
-            result[server] = f"실패 HTTP {exc.status}" if exc.status else "실패 응답 없음"
-            logger.error("MT4 %s 연결 실패: %s → %s", server, client.base_url, exc)
-    return result
 
 
 async def run_job_queue(sessionmaker: async_sessionmaker[AsyncSession]) -> dict:
@@ -131,6 +109,9 @@ class Worker:
                 if name in ("mt4_ingest", "challenge_ingest", "trading_rules", "equity_watch") and not any(
                     result.get(k) for k in ("failed", "violations", "closes")
                 ):
+                    pass
+                # MT4 연결 확인은 1분마다라 정상이면 남기지 않는다 (실패는 mt4_monitor가 ERROR로 남기고 상태 줄에도 나온다).
+                elif name == "mt4" and all(v in ("OK", "미설정") for v in result.values()):
                     pass
                 elif any(result.values()):
                     logger.info("%s: %s", name, result)
@@ -224,7 +205,7 @@ class Worker:
             self._every("manual_emails", tick, lambda: self._session_task(run_manual_emails)),
             self._every("job_queue", settings.worker_poll_seconds, lambda: run_job_queue(self.sessionmaker)),
             self._every("heartbeat", tick, self.heartbeat),
-            self._every("mt4", MT4_CHECK_SECONDS, check_mt4),
+            self._every("mt4", settings.mt4_check_seconds, lambda: mt4_monitor.check(self.sessionmaker)),
             self._every("mt4_ingest", settings.mt4_ingest_seconds, lambda: mt4_ingest.run(self.sessionmaker)),
         ]
         if settings.mt4_challenge_ingest_seconds > 0:
@@ -275,11 +256,13 @@ async def main() -> None:
 
 
 class _QuietBalances(logging.Filter):
-    """5초마다 부르는 잔고 일괄 조회의 정상 응답(httpx INFO)은 로그에 남기지 않는다. 실패 응답은 그대로 남긴다."""
+    """5초마다 부르는 잔고 일괄 조회와 1분마다 부르는 MT4 연결 확인의 정상 응답(httpx INFO)은 로그에 남기지 않는다.
+    실패 응답은 그대로 남긴다."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        return not ("/api/mt4/accounts/balances" in message and " 200 " in message)
+        quiet = "/api/mt4/accounts/balances" in message or "/api/mt4/server/time" in message
+        return not (quiet and " 200 " in message)
 
 
 if __name__ == "__main__":
