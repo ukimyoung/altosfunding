@@ -372,19 +372,14 @@ export const helpCenterEn: HelpCenterTranslations = {
             { id: 's3', type: 'h2', heading: 'Ongoing Performance Requirements' },
             {
               id: 's4',
-              type: 'ul',
-              items: [
-                'Maximum Daily Loss: None',
-                {
-                  text: 'Maximum Total Drawdown:',
-                  items: [
-                    'Starter: -16% of initial funded balance',
-                    'Professional: -8% of initial funded balance',
-                    'Elite: -4% of initial funded balance',
-                  ],
-                },
-                'No minimum profit target — trade at your own pace',
-                'No time limits on funded accounts',
+              type: 'table',
+              columns: ['Trading Rule', 'STARTER', 'PROFESSIONAL', 'ELITE', 'PRIME'],
+              rows: [
+                ['Funding Capital', '$10,000', '$25,000', '$50,000', '$100,000'],
+                ['Profit Target', 'None', 'None', 'None', 'None'],
+                ['Max Drawdown (EOD)', '$500', '$1,000', '$2,000', '$3,500'],
+                ['Daily Loss Limit', '$200', '$500', '$1,000', '$2,000'],
+                ['Consistency', 'None', 'None', 'None', 'None'],
               ],
             },
             { id: 's5', type: 'h2', heading: 'Payout Eligibility' },
