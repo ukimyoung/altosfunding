@@ -73,6 +73,7 @@ export interface MyAccountTranslations {
   demoAccountsLimit: string;
   createDemoAccount: string;
   demoMaxReached: string;
+  demoMaxReachedTitle: string;
   colType: string;
   colAccount: string;
   colPassword: string;

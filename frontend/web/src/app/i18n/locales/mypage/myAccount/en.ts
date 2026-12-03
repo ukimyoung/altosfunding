@@ -64,9 +64,10 @@ export const myAccountEn: MyAccountTranslations = {
 
     demoAccounts: 'Demo Accounts',
     demoAccountsSub: 'Practice trading with virtual funds',
-    demoAccountsLimit: 'You can create a maximum of 10 Demo Accounts.',
+    demoAccountsLimit: 'You can create a maximum of 5 Demo Accounts.',
     createDemoAccount: 'Create Demo Account',
-    demoMaxReached: 'Maximum limit of 10 accounts reached',
+    demoMaxReached: 'You can only create up to 5 demo accounts.',
+    demoMaxReachedTitle: 'Limit reached',
     colType: 'Type',
     colAccount: 'Account',
     colPassword: 'Password',

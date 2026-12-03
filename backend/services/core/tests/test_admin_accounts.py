@@ -195,6 +195,16 @@ def test_create_demo_account(client, admin_headers, buyer, fake_mt4):  # noqa: F
     _work()
     assert fake_mt4.accounts[30000001]["isReadOnly"] is False
 
+    # 회원당 5개까지: 5개째까지 만들고 6개째는 거부 (발급 실패 계좌는 세지 않음)
+    for _ in range(4):
+        assert client.post("/api/v1/demo/accounts", headers=buyer, json=body).status_code == 201
+    res = client.post("/api/v1/demo/accounts", headers=buyer, json=body)
+    assert res.status_code == 400 and res.json()["error_code"] == "demo_account_limit"
+    assert "5개까지만" in res.json()["message"]
+    run_sql("update core.trading_accounts set provision_status = 'FAILED', status = 'CANCELLED' "
+            "where id = (select id from core.trading_accounts where tier = 'DEMO' and mt4_login is null limit 1)")
+    assert client.post("/api/v1/demo/accounts", headers=buyer, json=body).status_code == 201
+
 
 def test_member_list_account_counts(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811
     """회원 목록·상세 '보유 계좌 수': 챌린지·펀디드·데모 (발급 실패 계좌 제외)."""
