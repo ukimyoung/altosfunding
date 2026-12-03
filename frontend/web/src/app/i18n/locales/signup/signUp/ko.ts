@@ -62,6 +62,8 @@ export const signUpKo: SignUpTranslations = {
     errConfirmPasswordRequired: '비밀번호를 한 번 더 입력해 주세요.',
     errPasswordMatch: '비밀번호가 일치하지 않습니다.',
     errAgreeTerms: '계속하려면 서비스 이용약관 및 개인정보처리방침에 동의해야 합니다.',
+    agreeTermsAlert: "'서비스 이용약관 및 개인정보처리방침에 동의합니다.'에 체크해 주세요.",
+    agreeTermsToastTitle: '약관 동의 필요',
 
     // Step 2
     step2Title: '시작하기 전에',

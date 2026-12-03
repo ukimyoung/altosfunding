@@ -62,6 +62,8 @@ export const signUpEn: SignUpTranslations = {
     errConfirmPasswordRequired: 'Please confirm your password',
     errPasswordMatch: 'Passwords do not match',
     errAgreeTerms: 'You must agree to the Terms of Service and Privacy Policy to continue',
+    agreeTermsAlert: 'Please check "I agree to the Terms of Service and Privacy Policy".',
+    agreeTermsToastTitle: 'Agreement required',
 
     // Step 2
     step2Title: 'Before You Start',
