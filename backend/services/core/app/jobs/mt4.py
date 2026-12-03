@@ -256,9 +256,9 @@ async def _ensure_capital(session: AsyncSession, client: mt4.Mt4Client, account:
     account.capital_deposit_attempted_at = _now()
     await session.commit()
     comment = (
-        f"Challenge {account.challenge_id} capital" if account.challenge_id
-        else "Initial Funding Deposit" if account.tier == "FUNDED"
-        else f"{account.tier.title()} initial capital"
+        f"Challenge {account.challenge_id} Initial Capital" if account.challenge_id
+        else "Funded Initial Capital" if account.tier == "FUNDED"
+        else f"{account.tier.title()} Initial Capital"
     )
     order_id = await client.balance_operation(account.mt4_login, float(account.capital), comment)
     account.capital_order_id = order_id
@@ -320,6 +320,22 @@ def is_trade_disabled(exc: mt4.Mt4Error) -> bool:
     return exc.status == 400 and "trade is disabled" in str(exc).lower()
 
 
+# 전량 청산 때 MT4 주문에 남기는 comment (작업 사유 → 문구). 대회 종료·취소 사유는 "challenge {상태}".
+CLOSE_COMMENTS = {
+    "max drawdown": "Max Drawdown Violation",
+    "daily loss": "Daily Loss Limit Violation",
+    "challenge closed": "Challenge Closed",
+    "challenge cancelled": "Challenge Cancelled",
+}
+
+
+def close_comment(reason: str | None) -> str:
+    reason = (reason or "").strip()
+    if reason.lower() in CLOSE_COMMENTS:
+        return CLOSE_COMMENTS[reason.lower()]
+    return (reason.title() if reason else "Rule Violation")[:60]
+
+
 @jobs.handler(orders.CLOSE_ALL_JOB)
 async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
     account = await session.get(TradingAccount, _account_id(job), with_for_update=True)
@@ -332,7 +348,7 @@ async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
         return {"skipped": "stale"}
     client = mt4.client_for(account.mt4_server)
     login = account.mt4_login
-    comment = f"Altos {job.payload.get('reason') or 'rule'}"[:60]
+    comment = close_comment(job.payload.get("reason"))
     # MT4는 읽기 전용 계좌의 주문을 API로도 닫지 못한다 (400 "Trade is disabled").
     # 그래서 먼저 청산하고 나서 잠근다. 이미 잠겨 있으면(지난 시도·대회 종료 잠금 등) 잠깐 풀고 청산한 뒤 다시 잠근다.
     try:
