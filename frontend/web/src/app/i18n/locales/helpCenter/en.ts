@@ -377,7 +377,7 @@ export const helpCenterEn: HelpCenterTranslations = {
               rows: [
                 ['Funding Capital', '$10,000', '$25,000', '$50,000', '$100,000'],
                 ['Profit Target', 'None', 'None', 'None', 'None'],
-                ['Max Drawdown (EOD)', '$500', '$1,000', '$2,000', '$3,500'],
+                ['Max Drawdown (EOD, Real-time Intraday)', '$500', '$1,000', '$2,000', '$3,500'],
                 ['Daily Loss Limit', '$200', '$500', '$1,000', '$2,000'],
                 ['Consistency', 'None', 'None', 'None', 'None'],
               ],
@@ -386,7 +386,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's6',
               type: 'p',
-              text: 'Once your account is active and your net profit exceeds the minimum payout threshold, you may submit a withdrawal request at any time.\n\nAll withdrawal requests are subject to a compliance review and are typically processed within 24 hours after submission.',
+              text: 'Once your account is active and your net profit exceeds the minimum payout threshold, you may submit a withdrawal request at any time.\n\nAll withdrawal requests are subject to a compliance review and are typically processed within a few minutes to 1 hour after submission.',
             },
           ],
         },
@@ -398,7 +398,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: 'If you breach a challenge rule, such as the maximum drawdown or daily loss limit, that challenge account is automatically closed. You can no longer trade on a closed account.',
+              text: 'If you breach the maximum loss limit or any challenge rule, that challenge account is automatically closed. You can no longer trade on a closed account.',
             },
             { id: 's3', type: 'h2', heading: 'How to Retry' },
             {
@@ -621,7 +621,7 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'Enter the destination wallet address',
                 'Enter the withdrawal amount (minimum 10 USDT)',
                 'Confirm with your 2FA code (Email OTP or Google Authenticator)',
-                'Await processing — typically under 24 hours',
+                'Await processing — typically a few minutes to 1 hour',
               ],
             },
             {
