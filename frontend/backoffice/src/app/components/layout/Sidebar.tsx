@@ -74,7 +74,7 @@ export function Sidebar({ activeId, onSelect, dark }: { activeId: string; onSele
       <nav style={{ padding: 10, flex: 1 }}>
         {NAV.map((section, si) => (
           <div key={si} style={{ marginBottom: 2 }}>
-            {section.sectionLabel && <div style={{ fontSize: 10, fontWeight: 500, color: t.textHint, letterSpacing: "0.07em", textTransform: "uppercase", padding: "12px 8px 4px", fontFamily: "'DM Sans',sans-serif" }}>{section.sectionLabel}</div>}
+            {section.sectionLabel && <div style={{ fontSize: 14, fontWeight: 600, color: t.text, letterSpacing: "0.02em", textTransform: "uppercase", padding: "14px 8px 6px", fontFamily: "'Noto Sans KR','DM Sans',sans-serif" }}>{section.sectionLabel}</div>}
             {!section.sectionLabel && si > 0 && <div style={{ height: 1, background: t.border, margin: "8px 0" }} />}
             {section.items.map((item) => {
               const childActive = item.children?.some((c) => c.id === activeId) ?? false;
