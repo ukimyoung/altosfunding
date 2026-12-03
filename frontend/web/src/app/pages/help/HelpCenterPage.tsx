@@ -212,7 +212,7 @@ function renderSection(section: ArticleSection, faqSectionHeading: string) {
           className="flex gap-3 bg-[#0052FF]/10 border border-[#0052FF]/30 rounded-xl p-4 mb-4"
         >
           <Info size={18} className="text-[#0052FF] shrink-0 mt-0.5" />
-          <p className="text-gray-200 text-sm leading-relaxed">{section.text}</p>
+          <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-line">{section.text}</p>
         </div>
       );
     case 'tip':
@@ -222,7 +222,7 @@ function renderSection(section: ArticleSection, faqSectionHeading: string) {
           className="flex gap-3 bg-[#00FF94]/10 border border-[#00FF94]/30 rounded-xl p-4 mb-4"
         >
           <CheckCircle size={18} className="text-[#00FF94] shrink-0 mt-0.5" />
-          <p className="text-gray-200 text-sm leading-relaxed">{section.text}</p>
+          <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-line">{section.text}</p>
         </div>
       );
     case 'warning':
@@ -232,7 +232,7 @@ function renderSection(section: ArticleSection, faqSectionHeading: string) {
           className="flex gap-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4 mb-4"
         >
           <AlertCircle size={18} className="text-yellow-400 shrink-0 mt-0.5" />
-          <p className="text-gray-200 text-sm leading-relaxed">{section.text}</p>
+          <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-line">{section.text}</p>
         </div>
       );
     case 'faq':
@@ -242,7 +242,7 @@ function renderSection(section: ArticleSection, faqSectionHeading: string) {
             <span className="font-mono font-bold text-[#00FF94]">Q</span>
             <h3>{section.heading}</h3>
           </div>
-          <p className="pl-[22px] text-sm leading-[1.6] text-gray-400">{section.text}</p>
+          <p className="pl-[22px] text-sm leading-[1.6] text-gray-400 whitespace-pre-line">{section.text}</p>
         </div>
       );
     case 'table':
