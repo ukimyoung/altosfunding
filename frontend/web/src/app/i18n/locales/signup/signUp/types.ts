@@ -68,6 +68,7 @@ export interface SignUpTranslations {
   errPasswordMatch: string;
   errAgreeTerms: string;
   agreeTermsAlert: string;
+  agreeTermsToastTitle: string;
 
   // ── Step 2 — Personal Information ────────────────────────────────────────
 
