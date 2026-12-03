@@ -256,3 +256,7 @@ services:
       # 예약 메일 속 이미지·수신거부 링크의 주소. Worker에는 공개 주소가 없어서 Core 주소를 직접 적는다.
       - key: CORE_PUBLIC_URL
         value: https://altosfunding-core-live.onrender.com
+      # MT4 연결 실패·복구 알림 메일 받는 주소 (쉼표로 구분, 2026-12-03 사용자 결정). 운영 Worker에만 둔다:
+      # Sandbox Worker도 같은 MT4 서버를 확인하므로 Sandbox에도 넣으면 같은 장애 메일이 두 번 간다.
+      - key: MT4_ALERT_EMAILS
+        value: ukimyoung@naver.com,ukimyoung@gmail.com,support@altosfunding.com

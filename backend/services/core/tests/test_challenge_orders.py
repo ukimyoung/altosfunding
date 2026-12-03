@@ -395,7 +395,7 @@ def test_worker_start_unlocks_accounts(client, buyer, round_, fake_mt4):
 
 def test_mt4_base_url_and_connection_check(monkeypatch):
     """Swagger 화면 주소를 넣어도 API 주소로 맞추고, Worker 연결 확인은 실제 API 경로·X-API-KEY로 부른다."""
-    from app import worker
+    from app.services import mt4_monitor
 
     assert mt4.normalize_base_url("https://mexn-mt4-alto-demo.tfb-api.com/index.html") == "https://mexn-mt4-alto-demo.tfb-api.com"
     assert mt4.normalize_base_url("https://h.example.com/swagger/") == "https://h.example.com"
@@ -415,10 +415,11 @@ def test_mt4_base_url_and_connection_check(monkeypatch):
     monkeypatch.setattr(settings, "mt4_live_api_key", "bad")
     mt4.set_transport(httpx.MockTransport(handler))
     try:
-        result = asyncio.run(worker.check_mt4())
+        result = asyncio.run(mt4_monitor.probe())
     finally:
         mt4.set_transport(None)
-    assert result == {"demo": "OK", "live": "실패 HTTP 403"}
+    assert result["demo"] is None
+    assert result["live"].status == 403
     assert seen == [("demo.example.com", "/api/mt4/server/time", "good"), ("live.example.com", "/api/mt4/server/time", "bad")]
 
 
