@@ -303,7 +303,7 @@ export const helpCenterKo: HelpCenterTranslations = {
               type: 'p',
               text: '챌린지 단계는 펀디드 계좌를 받기 전에 트레이딩 실력을 평가하는 단계입니다.\n\n챌린지 기간이 종료되면 자동으로 챌린지 규칙을 검증합니다. 챌린지에 합격하려면 챌린지 규칙을 모두 통과해야 합니다.',
             },
-            { id: 's3', type: 'h2', heading: '챌린지 목표' },
+            { id: 's3', type: 'h2', heading: '챌린지 규칙' },
             {
               id: 's4',
               type: 'table',
@@ -363,13 +363,13 @@ export const helpCenterKo: HelpCenterTranslations = {
           id: 'rules-funded',
           title: '펀디드 단계 규칙',
           content: [
-            { id: 's1', type: 'h2', heading: '펀디드 계좌 규칙' },
+            { id: 's1', type: 'h2', heading: '펀디드 단계 개요' },
             {
               id: 's2',
               type: 'p',
               text: '챌린지에 합격하면 펀디드 계좌를 받을 수 있습니다.\n\n펀디드 계좌는 정해진 사용 기간이 없습니다. 단기 수익 극대화보다는 장기적으로 꾸준한 성과를 낼 수 있도록 원칙 있고 지속 가능한 거래를 권장합니다.',
             },
-            { id: 's3', type: 'h2', heading: '계속 지켜야 할 조건' },
+            { id: 's3', type: 'h2', heading: '펀디드 규칙' },
             {
               id: 's4',
               type: 'table',

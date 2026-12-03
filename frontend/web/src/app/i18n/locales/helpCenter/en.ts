@@ -303,7 +303,7 @@ export const helpCenterEn: HelpCenterTranslations = {
               type: 'p',
               text: 'The Challenge Stage is an evaluation phase designed to assess your trading skills before you become eligible for a Funded Account.\n\nWhen the Challenge period ends, the Challenge rules are verified automatically. To pass the Challenge, you must meet all of the Challenge rules.',
             },
-            { id: 's3', type: 'h2', heading: 'Challenge Targets' },
+            { id: 's3', type: 'h2', heading: 'Challenge Rules' },
             {
               id: 's4',
               type: 'table',
@@ -363,13 +363,13 @@ export const helpCenterEn: HelpCenterTranslations = {
           id: 'rules-funded',
           title: 'Funded Stage Rules',
           content: [
-            { id: 's1', type: 'h2', heading: 'Funded Account Rules' },
+            { id: 's1', type: 'h2', heading: 'Funded Stage Overview' },
             {
               id: 's2',
               type: 'p',
               text: 'Once you successfully pass the Challenge, you will become eligible to receive a Funded Account.\n\nThere is no fixed time limit on the use of your Funded Account. Rather than focusing on maximizing short-term profits, we encourage you to adopt a disciplined and sustainable trading approach aimed at achieving consistent long-term performance.',
             },
-            { id: 's3', type: 'h2', heading: 'Ongoing Performance Requirements' },
+            { id: 's3', type: 'h2', heading: 'Funded Rules' },
             {
               id: 's4',
               type: 'table',
