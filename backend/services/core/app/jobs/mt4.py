@@ -256,7 +256,7 @@ async def _ensure_capital(session: AsyncSession, client: mt4.Mt4Client, account:
     account.capital_deposit_attempted_at = _now()
     await session.commit()
     comment = (
-        f"Challenge {account.challenge_id} Initial Capital" if account.challenge_id
+        "Challenge Initial Capital" if account.challenge_id
         else "Funded Initial Capital" if account.tier == "FUNDED"
         else f"{account.tier.title()} Initial Capital"
     )
