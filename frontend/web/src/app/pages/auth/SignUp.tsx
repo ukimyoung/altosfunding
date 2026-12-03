@@ -11,6 +11,7 @@ import { useSignUpFlow } from './SignUpFlowContext';
 import { navigateToGoogleAuth } from '../../utils/auth/googleAuth';
 import { useLocale } from '@/app/i18n/LocaleContext';
 import { LanguageSelector } from '../../components/shared/LanguageSelector';
+import { Toast } from '../../components/shared/Toast';
 
 type ReferralStatus = 'idle' | 'checking' | 'valid' | 'invalid' | 'error';
 
@@ -30,6 +31,7 @@ export function SignUp() {
     useSignUpFlow();
   const [showPassword, setShowPassword] = useState(false);
   const [referralStatus, setReferralStatus] = useState<ReferralStatus>('idle');
+  const [showTermsToast, setShowTermsToast] = useState(false);
   const googleError = searchParams.get('error');
   const isPasswordTooShort = step1Data.password.length > 0 && step1Data.password.length < 8;
 
@@ -101,7 +103,7 @@ export function SignUp() {
 
     // 약관에 동의하지 않았으면 Google 화면으로 넘어가지 않고 안내한다.
     if (!step1Data.agreeToTerms) {
-      window.alert(text.agreeTermsAlert);
+      setShowTermsToast(true);
       return;
     }
 
@@ -152,6 +154,16 @@ export function SignUp() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0f] flex">
+      <Toast
+        type="warning"
+        title={text.agreeTermsToastTitle}
+        message={text.agreeTermsAlert}
+        isVisible={showTermsToast}
+        onClose={() => setShowTermsToast(false)}
+        duration={5000}
+        position="top"
+      />
+
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-gradient-to-br from-[#0a0a0f] via-[#0a0a1f] to-[#0a0a0f]">
         <div className="absolute top-8 left-8 flex items-center gap-2 z-10">
           <Link to="/" className="flex items-center gap-2">
