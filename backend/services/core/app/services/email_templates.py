@@ -58,10 +58,20 @@ _FOOTER = {
 }
 
 
+# 헤더 로고(흰색, 투명 배경). 메일 클라이언트(Gmail 등)는 SVG·data URI를 막아 웹 사이트 정적 PNG를 쓴다.
+# 파일: frontend/web/public/email/logo-white.png (원본 icons/ms-icon-310x310.png를 흰색으로 변환, 96px)
+EMAIL_LOGO_PATH = "/email/logo-white.png"
+
+
+def email_logo_url() -> str:
+    return settings.web_base_url.rstrip("/") + EMAIL_LOGO_PATH
+
+
 def layout(content_html: str, locale: str) -> str:
     """기존 서버 altos_modern 레이아웃(헤더·본문·푸터)에 본문을 넣는다."""
     lg = lang(locale)
     support = escape(settings.email_support_address)
+    logo = escape(email_logo_url())
     return f"""<!DOCTYPE html>
 <html lang="{lg}">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -70,7 +80,10 @@ def layout(content_html: str, locale: str) -> str:
 <tr><td align="center" style="padding:20px 0;">
 <table width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:12px;text-align:left;margin:0 auto;">
 <tr><td style="background-color:#16264f;padding:28px 40px;border-top-left-radius:12px;border-top-right-radius:12px;">
-<h1 style="color:#ffffff;font-size:20px;font-weight:700;margin:0;">Altos Funding</h1>
+<table cellpadding="0" cellspacing="0" border="0" role="presentation"><tr>
+<td style="vertical-align:middle;padding-right:12px;"><img src="{logo}" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;outline:none;text-decoration:none;"></td>
+<td style="vertical-align:middle;"><h1 style="color:#ffffff;font-size:20px;font-weight:700;margin:0;">Altos Funding</h1></td>
+</tr></table>
 </td></tr>
 <tr><td style="padding:36px 40px;font-size:14px;line-height:1.75;color:#444444;background-color:#ffffff;">
 {content_html}
