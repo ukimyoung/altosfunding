@@ -509,7 +509,7 @@ async def deduct_from_mt4(session: AsyncSession, req: PayoutRequest, account: Tr
     if positions:
         raise PayoutHalt(f"열린 포지션 {len(positions)}개가 있어 지급하지 않았습니다.")
     ticket = await client.balance_operation(
-        account.mt4_login, -float(req.gross_profit), f"Altos payout #{req.id}"[:60]
+        account.mt4_login, -float(req.gross_profit), f"Funded Payout #{req.id}"[:60]
     )
     req.mt4_ticket, req.mt4_deducted_at = ticket, _now()
     await session.commit()
