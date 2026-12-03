@@ -3,15 +3,20 @@ import { ArrowUpRight, ChevronDown, type LucideIcon } from "lucide-react";
 import { NAV } from "../../config/navigation";
 import { tok, type Tok } from "../../theme/tokens";
 
+// 사이드바 메뉴 글씨 색: 기본은 진한 글씨, 선택은 짙은 보라색(다크 모드는 어두운 배경에서 보이도록 밝은 보라).
+const navText = (t: Tok) => t.text;
+const navActive = (t: Tok) => (t.surface === "#ffffff" ? "#4C2FD0" : "#A99CFF");
+const navActiveBg = (t: Tok) => (t.surface === "#ffffff" ? "rgba(76,47,208,0.10)" : "rgba(169,156,255,0.14)");
+
 // 앱 좌측 고정 사이드바입니다.
 // 메뉴 구조는 config/navigation.ts의 NAV 설정을 기준으로 렌더링합니다.
 
 function NavRow({ label, icon: Icon, isActive, expandable, external, isExpanded, t, onClick }: { label: string; icon?: LucideIcon; isActive: boolean; expandable?: boolean; external?: boolean; isExpanded?: boolean; t: Tok; onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
-    <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? t.accentBg : hov ? t.surface2 : "transparent", color: isActive ? t.accent : t.textHint }}>
+    <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? navActiveBg(t) : hov ? t.surface2 : "transparent", color: isActive ? navActive(t) : navText(t) }}>
       {Icon && <Icon size={16} strokeWidth={isActive ? 2 : 1.75} />}
-      <span style={{ flex: 1, fontSize: 12, fontWeight: isActive ? 500 : 400, fontFamily: "'Noto Sans KR','DM Sans',sans-serif", lineHeight: 1.4 }}>{label}</span>
+      <span style={{ flex: 1, fontSize: 14, fontWeight: isActive ? 600 : 400, wordBreak: "keep-all", fontFamily: "'Noto Sans KR','DM Sans',sans-serif", lineHeight: 1.4 }}>{label}</span>
       {external && <ArrowUpRight size={13} strokeWidth={1.75} style={{ opacity: 0.5 }} />}
       {expandable && <ChevronDown size={14} strokeWidth={1.75} style={{ transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.18s" }} />}
     </button>
@@ -21,9 +26,9 @@ function NavRow({ label, icon: Icon, isActive, expandable, external, isExpanded,
 function SubRow({ label, isActive, t, onClick }: { label: string; isActive: boolean; t: Tok; onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
-    <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, paddingLeft: 34, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? t.accentBg : hov ? t.surface2 : "transparent", color: isActive ? t.accent : t.textHint }}>
+    <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, paddingLeft: 34, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? navActiveBg(t) : hov ? t.surface2 : "transparent", color: isActive ? navActive(t) : navText(t) }}>
       <span style={{ width: 5, height: 5, borderRadius: "50%", background: "currentColor", opacity: isActive ? 1 : 0.5, flexShrink: 0 }} />
-      <span style={{ fontSize: 11, fontWeight: isActive ? 500 : 400, fontFamily: "'Noto Sans KR',sans-serif", lineHeight: 1.4 }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 400, wordBreak: "keep-all", fontFamily: "'Noto Sans KR',sans-serif", lineHeight: 1.4 }}>{label}</span>
     </button>
   );
 }
