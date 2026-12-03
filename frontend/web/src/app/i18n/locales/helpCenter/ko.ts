@@ -322,7 +322,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's8',
               type: 'p',
-              text: 'Altos Funding은 특정 거래 방식을 제한하지 않지만 아래 내용을 적용됩니다.',
+              text: 'Altos Funding은 특정 거래 방식을 제한하지 않지만 아래 내용이 적용됩니다.',
             },
             {
               id: 's9',

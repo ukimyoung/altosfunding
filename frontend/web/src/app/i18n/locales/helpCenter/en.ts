@@ -306,12 +306,16 @@ export const helpCenterEn: HelpCenterTranslations = {
             { id: 's3', type: 'h2', heading: 'Challenge Targets' },
             {
               id: 's4',
-              type: 'ul',
-              items: [
-                'Profit Target: Rank within the top 10%',
-                'Maximum Daily Loss: -100% of account balance',
-                'Maximum Total Drawdown: -100% of account balance',
-                'Minimum Trading Days: None',
+              type: 'table',
+              columns: ['Trading Rule', 'STARTER', 'PROFESSIONAL', 'ELITE', 'PRIME'],
+              rows: [
+                ['Funding Capital', '$10,000', '$25,000', '$50,000', '$100,000'],
+                ['Profit Target', '$600', '$1,500', '$3,000', '$6,000'],
+                ['Max Drawdown (EOD)', '$500', '$1,000', '$2,000', '$3,500'],
+                ['Daily Loss Limit', 'None', 'None', 'None', 'None'],
+                ['Min. Trading Days', '3 Days', '3 Days', '3 Days', '3 Days'],
+                ['Consistency', '40%', '40%', '40%', '40%'],
+                ['Trading Period', '5 Days', '5 Days', '5 Days', '5 Days'],
               ],
             },
             { id: 's7', type: 'h2', heading: 'Allowed Trading Styles' },
