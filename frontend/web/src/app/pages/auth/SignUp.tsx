@@ -99,6 +99,12 @@ export function SignUp() {
       return;
     }
 
+    // 약관에 동의하지 않았으면 Google 화면으로 넘어가지 않고 안내한다.
+    if (!step1Data.agreeToTerms) {
+      window.alert(text.agreeTermsAlert);
+      return;
+    }
+
     navigateToGoogleAuth(referralCode.trim());
   };
 
