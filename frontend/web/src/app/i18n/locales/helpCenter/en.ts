@@ -303,7 +303,7 @@ export const helpCenterEn: HelpCenterTranslations = {
               type: 'p',
               text: 'The Challenge Stage is an evaluation phase designed to assess your trading skills before you become eligible for a Funded Account.\n\nWhen the Challenge period ends, the Challenge rules are verified automatically. To pass the Challenge, you must meet all of the Challenge rules.',
             },
-            { id: 's3', type: 'h2', heading: 'Challenge Targets' },
+            { id: 's3', type: 'h2', heading: 'Challenge Rules' },
             {
               id: 's4',
               type: 'table',
@@ -363,35 +363,30 @@ export const helpCenterEn: HelpCenterTranslations = {
           id: 'rules-funded',
           title: 'Funded Stage Rules',
           content: [
-            { id: 's1', type: 'h2', heading: 'Funded Account Rules' },
+            { id: 's1', type: 'h2', heading: 'Funded Stage Overview' },
             {
               id: 's2',
               type: 'p',
               text: 'Once you successfully pass the Challenge, you will become eligible to receive a Funded Account.\n\nThere is no fixed time limit on the use of your Funded Account. Rather than focusing on maximizing short-term profits, we encourage you to adopt a disciplined and sustainable trading approach aimed at achieving consistent long-term performance.',
             },
-            { id: 's3', type: 'h2', heading: 'Ongoing Performance Requirements' },
+            { id: 's3', type: 'h2', heading: 'Funded Rules' },
             {
               id: 's4',
-              type: 'ul',
-              items: [
-                'Maximum Daily Loss: None',
-                {
-                  text: 'Maximum Total Drawdown:',
-                  items: [
-                    'Starter: -16% of initial funded balance',
-                    'Professional: -8% of initial funded balance',
-                    'Elite: -4% of initial funded balance',
-                  ],
-                },
-                'No minimum profit target — trade at your own pace',
-                'No time limits on funded accounts',
+              type: 'table',
+              columns: ['Trading Rule', 'STARTER', 'PROFESSIONAL', 'ELITE', 'PRIME'],
+              rows: [
+                ['Funding Capital', '$10,000', '$25,000', '$50,000', '$100,000'],
+                ['Profit Target', 'None', 'None', 'None', 'None'],
+                ['Max Drawdown (EOD, Real-time Intraday)', '$500', '$1,000', '$2,000', '$3,500'],
+                ['Daily Loss Limit', '$200', '$500', '$1,000', '$2,000'],
+                ['Consistency', 'None', 'None', 'None', 'None'],
               ],
             },
             { id: 's5', type: 'h2', heading: 'Payout Eligibility' },
             {
               id: 's6',
               type: 'p',
-              text: 'Once your account is active and your net profit exceeds the minimum payout threshold, you may submit a withdrawal request at any time.\n\nAll withdrawal requests are subject to a compliance review and are typically processed within 24 hours after submission.',
+              text: 'Once your account is active and your net profit exceeds the minimum payout threshold, you may submit a withdrawal request at any time.\n\nAll withdrawal requests are subject to a compliance review and are typically processed within a few minutes to 1 hour after submission.',
             },
           ],
         },
@@ -403,7 +398,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's2',
               type: 'p',
-              text: 'If you breach a challenge rule, such as the maximum drawdown or daily loss limit, that challenge account is automatically closed. You can no longer trade on a closed account.',
+              text: 'If you breach the maximum loss limit or any challenge rule, that challenge account is automatically closed. You can no longer trade on a closed account.',
             },
             { id: 's3', type: 'h2', heading: 'How to Retry' },
             {
@@ -626,7 +621,7 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'Enter the destination wallet address',
                 'Enter the withdrawal amount (minimum 10 USDT)',
                 'Confirm with your 2FA code (Email OTP or Google Authenticator)',
-                'Await processing — typically under 24 hours',
+                'Await processing — typically a few minutes to 1 hour',
               ],
             },
             {
