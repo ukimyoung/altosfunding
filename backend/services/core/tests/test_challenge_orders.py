@@ -436,3 +436,43 @@ def test_product_leverage_used_as_entered(client, admin_headers, buyer, round_, 
     assert [r["leverage"] for r in rows] == [0, None]
     sent = [b for m, p, b in fake_mt4.calls if p == "/api/mt4/accounts/create"]
     assert sent[0]["leverage"] == 0 and "leverage" not in sent[1]
+
+
+def test_daily_purchase_limit(client, buyer, round_, fake_mt4):
+    """회원당 하루(한국 시간) 10개까지. 발급 실패 환불분·실패 주문·어제 주문은 세지 않는다."""
+    cid = round_["challenge_id"]
+    run_sql("update core.challenges set group_size = null")
+    run_sql("update core.wallets set balance_usdt = 5000")
+    limit = client.get("/api/v1/challenges/orders/daily-limit", headers=buyer).json()
+    assert limit["limit"] == 10 and limit["used"] == 0 and limit["remaining"] == 10
+
+    assert _join(client, buyer, cid, quantity=7).status_code == 201
+    over = _join(client, buyer, cid, quantity=4)
+    assert over.status_code == 400 and over.json()["error_code"] == "daily_purchase_limit"
+    assert over.json()["data"]["remaining"] == 3
+    assert "10개까지만" in over.json()["message"]
+    assert client.get("/api/v1/challenges/orders/daily-limit", headers=buyer).json()["remaining"] == 3
+    assert _join(client, buyer, cid, quantity=3).status_code == 201
+    assert _join(client, buyer, cid).json()["error_code"] == "daily_purchase_limit"
+
+    # 발급 실패로 환불된 2개는 다시 살 수 있다
+    run_sql("update core.challenge_orders set refunded_quantity = 2 where quantity = 3")
+    assert client.get("/api/v1/challenges/orders/daily-limit", headers=buyer).json()["remaining"] == 2
+    assert _join(client, buyer, cid, quantity=2).status_code == 201
+    assert _join(client, buyer, cid).json()["error_code"] == "daily_purchase_limit"
+
+    # 한국 시간 어제 주문은 세지 않는다
+    run_sql("update core.challenge_orders set created_at = created_at - interval '1 day'")
+    assert client.get("/api/v1/challenges/orders/daily-limit", headers=buyer).json()["remaining"] == 10
+    assert _join(client, buyer, cid, quantity=10).status_code == 201
+
+
+def test_kst_day_range():
+    from app.services.challenge_order import kst_day_range
+
+    kst = ZoneInfo("Asia/Seoul")
+    # UTC 15:30 = 한국 시간 다음날 00:30 → 한국 시간 그날 0시부터
+    start, end = kst_day_range(datetime(2026, 12, 4, 15, 30, tzinfo=UTC))
+    assert start == datetime(2026, 12, 5, 0, 0, tzinfo=kst) and end == datetime(2026, 12, 6, 0, 0, tzinfo=kst)
+    start, _ = kst_day_range(datetime(2026, 12, 4, 14, 59, tzinfo=UTC))
+    assert start == datetime(2026, 12, 4, 0, 0, tzinfo=kst)

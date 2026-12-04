@@ -94,6 +94,19 @@ export const completePayment = async (payload: CompletePaymentRequest) => {
   return response.data;
 };
 
+/** 오늘(한국 시간) 챌린지 구매 한도. 발급 실패로 환불된 수량은 used에서 빠진다. */
+export interface DailyPurchaseLimit {
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_at: string;
+}
+
+export const getDailyPurchaseLimit = async () => {
+  const response = await api.get<DailyPurchaseLimit>('/v1/challenges/orders/daily-limit');
+  return response.data;
+};
+
 /** 결제 뒤 계좌 발급 진행 상황 확인 */
 export const getMyOrder = async (orderId: string) => {
   const response = await api.get<OrderDetail>(`/v1/challenges/orders/${encodeURIComponent(orderId)}`);
