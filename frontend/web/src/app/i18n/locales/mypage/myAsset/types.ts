@@ -50,6 +50,7 @@ export interface MyAssetTranslations {
   // Type badge labels
   typeReward: string;
   typeExternalWallet: string;
+  typeBankTransfer: string;
   typePayout: string;
   typeLiveTrading: string;
   typeChallengePurchase: string;

@@ -78,6 +78,10 @@ interface UnifiedTransaction {
 
 type UnifiedTransactionRow = UnifiedTransaction;
 
+const BANK_TRANSFER = 'Bank Transfer';
+// 네트워크 칸을 보여 주는 유형 (외부 지갑 = USDT 네트워크, 계좌 입금 = KRW)
+const hasNetworkColumn = (type: string) => type === 'External Wallet' || type === BANK_TRANSFER;
+
 const ASSET_QUERY_KEYS = {
   start: 'start',
   end: 'end',
@@ -515,7 +519,8 @@ export function MyAssetPage() {
                   : 'deposit',
           date: formatWalletTransactionDate(item.date),
           txType: item.tx_type,
-          displayTxType: item.display_tx_type,
+          // 원화 입금은 유형을 '계좌 입금'으로 보여 준다 (서버 값은 External Wallet)
+          displayTxType: item.method === 'KRW' ? BANK_TRANSFER : item.display_tx_type,
           depositAmount: item.deposit ?? undefined,
           withdrawAmount: item.withdraw ?? undefined,
           fee: item.fee ?? undefined,
@@ -1315,6 +1320,8 @@ export function MyAssetPage() {
           return 'bg-[#4ECDC4]/10 border-[#4ECDC4]/30 text-[#4ECDC4]';
         case 'External Wallet':
           return 'bg-[#00D4AA]/10 border-[#00D4AA]/30 text-[#00D4AA]';
+        case BANK_TRANSFER:
+          return 'bg-[#0052FF]/10 border-[#0052FF]/30 text-[#4D8BFF]';
         case 'Live Trading Account':
           return 'bg-[#00BFA6]/10 border-[#00BFA6]/30 text-[#00BFA6]';
         default:
@@ -1339,6 +1346,8 @@ export function MyAssetPage() {
         return text.typeReward;
       case 'External Wallet':
         return text.typeExternalWallet;
+      case BANK_TRANSFER:
+        return text.typeBankTransfer;
       case 'Payout':
         return text.typePayout;
       case 'Live Trading Account':
@@ -1495,7 +1504,7 @@ export function MyAssetPage() {
       header: text.colNetwork,
       accessor: (transaction) => {
         const hasNetwork =
-          transaction.displayTxType === 'External Wallet' && transaction.network !== '-';
+          hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-';
 
         return hasNetwork ? (
           <span className="inline-flex items-center px-2.5 py-1 bg-[#1a1a24] border border-[#2a2a3a] rounded-md text-white text-xs font-medium">
@@ -1706,12 +1715,12 @@ export function MyAssetPage() {
           <span className="text-gray-500">{text.colNetwork}</span>
           <span
             className={
-              transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+              hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
                 ? 'text-gray-300'
                 : 'text-gray-600'
             }
           >
-            {transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+            {hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
               ? transaction.network
               : '-'}
           </span>
