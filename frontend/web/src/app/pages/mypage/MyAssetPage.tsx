@@ -49,6 +49,8 @@ import { getKycStatus } from '@/api/kyc';
 import { sendVerificationEmail } from '@/api/signup';
 import { applyScopedSearchParams, createScopedSearchParams } from '@/app/utils/url/queryParams';
 import { useLocale } from '@/app/i18n/LocaleContext';
+import { krwDepositTranslations } from '@/app/i18n/locales/mypage/krwDeposit';
+import { KrwDepositPanel, useKrwDepositConfig } from '@/app/components/mypage/KrwDepositPanel';
 import type { MyAssetTranslations } from '@/app/i18n/translations';
 
 type TransactionStatus = 'Completed' | 'Pending' | 'Failed';
@@ -70,9 +72,15 @@ interface UnifiedTransaction {
   status: TransactionStatus;
   rejectReason?: string;
   transactionCategory?: 'deposit' | 'withdraw';
+  // 원화 입금: 안내한(또는 실제 받은) 원화 금액
+  krwAmount?: number;
 }
 
 type UnifiedTransactionRow = UnifiedTransaction;
+
+const BANK_TRANSFER = 'Bank Transfer';
+// 네트워크 칸을 보여 주는 유형 (외부 지갑 = USDT 네트워크, 계좌 입금 = KRW)
+const hasNetworkColumn = (type: string) => type === 'External Wallet' || type === BANK_TRANSFER;
 
 const ASSET_QUERY_KEYS = {
   start: 'start',
@@ -266,7 +274,7 @@ const getStatusFilterLabel = (
 
 export function MyAssetPage() {
   const navigate = useNavigate();
-  const { T } = useLocale();
+  const { T, locale } = useLocale();
   const text = T.myAsset;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -283,6 +291,17 @@ export function MyAssetPage() {
 
   // Modal states
   const [showDepositModal, setShowDepositModal] = useState(false);
+  // 입금 팝업 탭: USDT 송금 / 원화(KRW) 계좌 송금. 원화 탭은 관리자가 원화 입금을 켰을 때만 보인다.
+  const [depositTab, setDepositTab] = useState<'USDT' | 'KRW'>('USDT');
+  const krwConfigQuery = useKrwDepositConfig(showDepositModal);
+  const krwText = krwDepositTranslations[locale] ?? krwDepositTranslations.en;
+  const krwTabVisible = Boolean(krwConfigQuery.data?.enabled);
+  const krwOpenRequestId = krwConfigQuery.data?.open_request?.request_id;
+  useEffect(() => {
+    // 진행 중인 원화 신청이 있으면 팝업을 열 때 바로 송금 안내를 보여 준다
+    if (showDepositModal && krwOpenRequestId) setDepositTab('KRW');
+  }, [showDepositModal, krwOpenRequestId]);
+  const activeDepositTab = krwTabVisible ? depositTab : 'USDT';
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [isCheckingKycStatus, setIsCheckingKycStatus] = useState(false);
   const [kycActionModal, setKycActionModal] = useState<{
@@ -500,12 +519,17 @@ export function MyAssetPage() {
                   : 'deposit',
           date: formatWalletTransactionDate(item.date),
           txType: item.tx_type,
-          displayTxType: item.display_tx_type,
+          // 원화 입금은 유형을 '계좌 입금'으로 보여 준다 (서버 값은 External Wallet)
+          displayTxType: item.method === 'KRW' ? BANK_TRANSFER : item.display_tx_type,
           depositAmount: item.deposit ?? undefined,
           withdrawAmount: item.withdraw ?? undefined,
           fee: item.fee ?? undefined,
           amount: item.deposit ?? item.withdraw ?? undefined,
-          network: item.network ?? '-',
+          network: item.method === 'KRW' ? 'KRW' : (item.network ?? '-'),
+          krwAmount:
+            item.method === 'KRW'
+              ? ((item.received_krw as number | null | undefined) ?? (item.krw_amount as number | null | undefined) ?? undefined)
+              : undefined,
           address: item.address ?? '-',
           txid: item.txid ?? '-',
           status: item.display_status, // 기존 status -> display_status로 변경. 값 이상할 경우 확인 필요함.
@@ -759,6 +783,7 @@ export function MyAssetPage() {
   };
 
   const resetDepositForm = () => {
+    setDepositTab('USDT');
     setDepositAmount('');
     setDepositAmountError('');
     setDepositTxId('');
@@ -1295,6 +1320,8 @@ export function MyAssetPage() {
           return 'bg-[#4ECDC4]/10 border-[#4ECDC4]/30 text-[#4ECDC4]';
         case 'External Wallet':
           return 'bg-[#00D4AA]/10 border-[#00D4AA]/30 text-[#00D4AA]';
+        case BANK_TRANSFER:
+          return 'bg-[#0052FF]/10 border-[#0052FF]/30 text-[#4D8BFF]';
         case 'Live Trading Account':
           return 'bg-[#00BFA6]/10 border-[#00BFA6]/30 text-[#00BFA6]';
         default:
@@ -1319,6 +1346,8 @@ export function MyAssetPage() {
         return text.typeReward;
       case 'External Wallet':
         return text.typeExternalWallet;
+      case BANK_TRANSFER:
+        return text.typeBankTransfer;
       case 'Payout':
         return text.typePayout;
       case 'Live Trading Account':
@@ -1380,7 +1409,11 @@ export function MyAssetPage() {
                   minimumFractionDigits: 2,
                 })}
               </p>
-              <p className="text-gray-500 text-xs">USDT</p>
+              <p className="text-gray-500 text-xs">
+                {transaction.krwAmount !== undefined
+                  ? `USDT (₩${transaction.krwAmount.toLocaleString('ko-KR')})`
+                  : 'USDT'}
+              </p>
             </div>
           ) : (
             <span className="text-gray-600">-</span>
@@ -1471,7 +1504,7 @@ export function MyAssetPage() {
       header: text.colNetwork,
       accessor: (transaction) => {
         const hasNetwork =
-          transaction.displayTxType === 'External Wallet' && transaction.network !== '-';
+          hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-';
 
         return hasNetwork ? (
           <span className="inline-flex items-center px-2.5 py-1 bg-[#1a1a24] border border-[#2a2a3a] rounded-md text-white text-xs font-medium">
@@ -1633,9 +1666,11 @@ export function MyAssetPage() {
             {(() => {
               const depositAmount = getDepositDisplayAmount(transaction);
 
-              return depositAmount !== undefined
-                ? `+$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-                : '-';
+              if (depositAmount === undefined) return '-';
+              const usdtText = `+$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+              return transaction.krwAmount !== undefined
+                ? `${usdtText} (₩${transaction.krwAmount.toLocaleString('ko-KR')})`
+                : usdtText;
             })()}
           </p>
         </div>
@@ -1680,12 +1715,12 @@ export function MyAssetPage() {
           <span className="text-gray-500">{text.colNetwork}</span>
           <span
             className={
-              transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+              hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
                 ? 'text-gray-300'
                 : 'text-gray-600'
             }
           >
-            {transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+            {hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
               ? transaction.network
               : '-'}
           </span>
@@ -2092,8 +2127,12 @@ export function MyAssetPage() {
                       <ArrowDownLeft size={20} className="text-[#0052FF]" />
                     </div>
                     <div>
-                      <h2 className="text-white text-xl font-semibold">{text.depositUsdt}</h2>
-                      <p className="text-gray-400 text-sm">{text.depositUsdtSub}</p>
+                      <h2 className="text-white text-xl font-semibold">
+                        {activeDepositTab === 'KRW' ? krwText.titleKrw : text.depositUsdt}
+                      </h2>
+                      <p className="text-gray-400 text-sm">
+                        {activeDepositTab === 'KRW' ? krwText.subtitleKrw : text.depositUsdtSub}
+                      </p>
                     </div>
                   </div>
                   <button
@@ -2107,6 +2146,42 @@ export function MyAssetPage() {
                   </button>
                 </div>
 
+                {/* 입금 방법 탭 (원화 입금을 켰을 때만) */}
+                {krwTabVisible && (
+                  <div className="px-6 pt-4">
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#1a1a24] p-1">
+                      {(['USDT', 'KRW'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setDepositTab(tab)}
+                          className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                            activeDepositTab === tab
+                              ? 'bg-[#0052FF] text-white'
+                              : 'text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          {tab === 'USDT' ? krwText.tabUsdt : krwText.tabKrw}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeDepositTab === 'KRW' ? (
+                  <KrwDepositPanel
+                    onClose={() => {
+                      setShowDepositModal(false);
+                      resetDepositForm();
+                    }}
+                    onGoToKyc={() => {
+                      setShowDepositModal(false);
+                      resetDepositForm();
+                      navigate('/my-page/security#kyc');
+                    }}
+                  />
+                ) : (
+                <>
                 {/* Content */}
                 <div className="px-6 py-4">
                   {/* Deposit Amount + Network */}
@@ -2316,6 +2391,8 @@ export function MyAssetPage() {
                     {depositMutation.isPending ? text.submitting : text.deposit}
                   </button>
                 </div>
+                </>
+                )}
               </motion.div>
             </div>
           </>

@@ -47,6 +47,7 @@ export const myAssetEn: MyAssetTranslations = {
 
   typeReward: 'Reward',
   typeExternalWallet: 'External Wallet',
+  typeBankTransfer: 'Bank Transfer',
   typePayout: 'Payout',
   typeLiveTrading: 'Live Trading Account',
   typeChallengePurchase: 'Challenge Purchase',
