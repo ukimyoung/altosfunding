@@ -778,6 +778,7 @@ function HedgeReviewDetailModal({
                       isOpen ? dateOrDash(data.deadline_at) : '—',
                       data.overdue ? '#DC2626' : undefined,
                     )}
+                    {field(`짝 거래 손익 합계 (${data.pairs.length}건)`, money(heldPairProfit), pnlColor(heldPairProfit))}
                   </>,
                 )}
                 {section(
@@ -822,50 +823,6 @@ function HedgeReviewDetailModal({
                   ),
                 )}
               </div>
-
-              {section(
-                '보류 계좌',
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr>
-                        <th style={th}>MT4 계좌</th>
-                        <th style={th}>회원</th>
-                        <th style={th}>대회</th>
-                        <th style={th}>계좌 상태</th>
-                        <th style={th}>연관 근거</th>
-                        <th style={th}>짝 거래</th>
-                        <th style={{ ...th, textAlign: 'right' }}>짝 거래 손익 합계</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td style={td}>{data.mt4_login ?? '—'}</td>
-                        <td style={{ ...td, fontFamily: 'inherit' }}>
-                          {data.user_id ? (
-                            <button
-                              type="button"
-                              onClick={() => navigate(getMemberDetailRoute(data.user_id as string))}
-                              style={{ border: 'none', background: 'none', padding: 0, color: t.accent, cursor: 'pointer', fontSize: 12 }}
-                            >
-                              {data.user_email ?? '—'}
-                            </button>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                        <td style={td}>{data.challenge_id ?? '—'}</td>
-                        <td style={{ ...td, fontFamily: 'inherit' }}>{ACCOUNT_STATUS_LABEL[data.account_status] ?? data.account_status}</td>
-                        <td style={{ ...td, fontFamily: 'inherit', whiteSpace: 'normal' }}>
-                          <EvidenceBadges sameUser={data.same_user} sameIp={data.same_ip} referral={data.referral} t={t} />
-                        </td>
-                        <td style={td}>{data.pairs.length}</td>
-                        <td style={{ ...td, textAlign: 'right', color: pnlColor(heldPairProfit) ?? t.text }}>{money(heldPairProfit)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>,
-              )}
 
               {section(
                 `보류 계좌 거래 내역 (${data.trades.length}${data.trades.length >= data.trades_limit ? '+' : ''}) · 평가 기간 · 짝 거래는 노란색`,
