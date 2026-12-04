@@ -299,3 +299,78 @@ class RuleViolation(Base):
     reviewed_at: Mapped[datetime | None]
     review_note: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class HedgeCheck(Base):
+    """계좌 간 양방향 거래 점검 기록, 계좌당 한 줄 (20261204010000)."""
+
+    __tablename__ = "hedge_checks"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"), primary_key=True
+    )
+    challenge_id: Mapped[str | None] = mapped_column(ForeignKey("core.challenges.id"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    period_start: Mapped[datetime | None]
+    period_end: Mapped[datetime | None]
+    pairs_count: Mapped[int] = mapped_column(server_default="0")
+    counterpart_accounts: Mapped[int] = mapped_column(server_default="0")
+    refreshed_ok: Mapped[int] = mapped_column(server_default="0")
+    refreshed_failed: Mapped[int] = mapped_column(server_default="0")
+    review_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.hedge_reviews.id"))
+    checked_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class HedgeReview(Base):
+    """양방향 거래 검토 건: 짝이 있는 계좌마다 하나 (20261204010000)."""
+
+    __tablename__ = "hedge_reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"))
+    challenge_id: Mapped[str | None] = mapped_column(ForeignKey("core.challenges.id"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    status: Mapped[str] = mapped_column(server_default="OPEN")
+    mode: Mapped[str] = mapped_column(server_default="SHADOW")
+    pairs_count: Mapped[int] = mapped_column(server_default="0")
+    counterpart_accounts: Mapped[int] = mapped_column(server_default="0")
+    same_user: Mapped[bool] = mapped_column(server_default="false")
+    same_ip: Mapped[bool] = mapped_column(server_default="false")
+    referral: Mapped[bool] = mapped_column(server_default="false")
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    decided_at: Mapped[datetime | None]
+    decision_reason: Mapped[str | None]
+    member_note: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class HedgeReviewPair(Base):
+    """양방향 거래 짝 한 건 (20261204010000)."""
+
+    __tablename__ = "hedge_review_pairs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.hedge_reviews.id"))
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"))
+    mt4_order: Mapped[int] = mapped_column(BigInteger)
+    counter_account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"))
+    counter_mt4_order: Mapped[int] = mapped_column(BigInteger)
+    counter_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    counter_challenge_id: Mapped[str | None]
+    symbol: Mapped[str | None]
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    action: Mapped[str]
+    counter_action: Mapped[str]
+    open_time: Mapped[datetime | None]
+    counter_open_time: Mapped[datetime | None]
+    close_time: Mapped[datetime | None]
+    counter_close_time: Mapped[datetime | None]
+    profit: Mapped[Decimal | None] = mapped_column(Money)
+    counter_profit: Mapped[Decimal | None] = mapped_column(Money)
+    open_diff_seconds: Mapped[Decimal] = mapped_column(Numeric(10, 3))
+    close_diff_seconds: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
+    close_match: Mapped[bool] = mapped_column(server_default="false")
+    pnl_match: Mapped[bool] = mapped_column(server_default="false")
+    evidence: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
