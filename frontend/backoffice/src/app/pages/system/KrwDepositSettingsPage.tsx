@@ -1,9 +1,12 @@
-// 운영 관리 > 원화 입금 설정 — 원화(KRW) 입금 사용 여부, 입금 계좌, 환율·수수료, 한도, 변경 이력.
+// 운영 관리 > 원화 입출금 설정 — 입금 탭: 원화(KRW) 입금 사용 여부, 입금 계좌, 환율·수수료, 한도, 변경 이력.
+// 출금 탭은 KrwWithdrawalSettingsPanel (?tab=withdraw).
 // Core: GET/PUT /api/v1/admin/krw-deposit/settings, GET .../settings/history, POST .../rate/refresh
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Banknote, Check, History, Landmark, RefreshCw, Settings2, TrendingUp } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { useAppShell } from '../../layouts/AppShell';
+import { KrwWithdrawalSettingsPanel } from './KrwWithdrawalSettingsPanel';
 import { Toast } from '../../components/shared/Toast';
 import { apiErrorMessage, formatKst } from '../../../api/affiliate';
 import {
@@ -103,6 +106,8 @@ const usdt = (value: number | null | undefined) =>
 
 export function KrwDepositSettingsPage() {
   const { dark } = useAppShell();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: 'deposit' | 'withdraw' = searchParams.get('tab') === 'withdraw' ? 'withdraw' : 'deposit';
   const [overview, setOverview] = useState<KrwDepositOverview | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reason, setReason] = useState('');
@@ -273,12 +278,41 @@ export function KrwDepositSettingsPage() {
   return (
     <div style={{ padding: 32, background: t.pageBg, minHeight: 'calc(100vh - 52px)' }}>
       <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, color: t.text, margin: 0, marginBottom: 8 }}>원화 입금 설정</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 600, color: t.text, margin: 0, marginBottom: 8 }}>원화 입출금 설정</h1>
         <p style={{ fontSize: 13, color: t.textSec, margin: 0 }}>
-          회원이 충전할 USDT를 입력하면 아래 환율·수수료로 계산한 원화와 입금 계좌를 안내합니다. 회원이 송금하면 관리자가 입금을 확인한 뒤 승인합니다.
+          {tab === 'deposit'
+            ? '회원이 충전할 USDT를 입력하면 아래 환율·수수료로 계산한 원화와 입금 계좌를 안내합니다. 회원이 송금하면 관리자가 입금을 확인한 뒤 승인합니다.'
+            : '회원이 출금할 USDT를 입력하면 아래 환율·수수료로 계산한 원화를 보여 주고, 회원이 적은 은행 계좌로 관리자가 송금한 뒤 승인합니다.'}
         </p>
       </div>
 
+      <div style={{ display: 'flex', gap: 4, borderBottom: `1px solid ${t.border}`, marginBottom: 20 }}>
+        {([
+          { value: 'deposit', label: '입금' },
+          { value: 'withdraw', label: '출금' },
+        ] as const).map((item) => {
+          const active = tab === item.value;
+          return (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setSearchParams(item.value === 'deposit' ? {} : { tab: item.value }, { replace: true })}
+              style={{
+                padding: '10px 18px', marginBottom: -1, border: 'none', background: 'none', cursor: 'pointer', fontSize: 14,
+                fontWeight: active ? 600 : 500, color: active ? t.accent : t.textSec,
+                borderBottom: `2px solid ${active ? t.accent : 'transparent'}`,
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === 'withdraw' ? (
+        <KrwWithdrawalSettingsPanel />
+      ) : (
+      <>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 20, alignItems: 'start' }}>
         {/* 설정 폼 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -529,6 +563,8 @@ export function KrwDepositSettingsPage() {
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
 
       {toast && <Toast message={toast.message} type={toast.type} dark={dark} onDone={() => setToast(null)} />}
