@@ -70,11 +70,12 @@ def test_same_member_pairs_are_recorded_without_status_change(round_, active, br
     _final_synced(acc, ended + timedelta(minutes=2))
     # 같은 회원 계좌 B
     _trade(other, B, 21, "SELL", t0 + timedelta(seconds=3), t0 + timedelta(minutes=30, seconds=2), profit=-4800,
-           symbol="us500")  # 짝: 3초, 심볼 접미사·대소문자 무시, 청산 2초, 손익 비슷
+           symbol="us500.ao")  # 짝: 3초, 심볼 '.' 뒤 접미사·대소문자 무시, 청산 2초, 손익 비슷
     _trade(other, B, 22, "SELL", t0 + timedelta(hours=1, seconds=6), None)  # 6초 → 짝 아님
     _trade(other, B, 23, "SELL", t0 + timedelta(hours=2, seconds=1), None, volume=2)  # 수량 다름 → 아님
     _trade(other, B, 24, "BUY", t0 + timedelta(seconds=1), None)  # 같은 방향 → 아님
     _trade(other, B, 25, "SELL", t0 + timedelta(hours=1, seconds=2), None, type_="SellLimit")  # 대기 주문 → 아님
+    _trade(other, B, 26, "SELL", t0 + timedelta(hours=1, seconds=1), None, symbol="US30.ce")  # 다른 심볼 → 아님
     _final_synced(other, ended + timedelta(minutes=2))
 
     out = _run(ended + timedelta(minutes=15))
@@ -133,7 +134,7 @@ def test_other_member_evidence_and_counterpart_refresh(client, admin_headers, ro
     # 상대 계좌 B는 종료 전에 마지막으로 받았다 → 점검 전에 MT4에서 새로 받는다 (짝 거래는 MT4에만 있다)
     run_sql("insert into core.trading_account_sync (account_id, last_synced_at) values ($1, $2)",
             uuid.UUID(other), ended - timedelta(hours=5))
-    broker.orders[B] = [_order(31, "Buy", login=B, symbol="US500.ce", volume=1.0,
+    broker.orders[B] = [_order(31, "Buy", login=B, symbol="US500.cm", volume=1.0,
                                dateOpen=(t0 + timedelta(seconds=4)).isoformat(), close=None, profit=-100)]
 
     out = _run(ended + timedelta(minutes=15))

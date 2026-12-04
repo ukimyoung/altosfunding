@@ -9,7 +9,7 @@
    MT4에서 새로 받는다 (다른 대회 계좌는 거래일 마감 때만 받으므로 마지막 날 거래가 아직 없을 수 있다).
    final_synced_at은 건드리지 않는다 (mt4_ingest.KEEP).
 3. 짝 찾기: 그 계좌가 대회 기간에 진입한 거래(Buy/Sell 체결)마다, 다른 챌린지 계좌의 거래 중
-   - 같은 심볼(.ce 접미사·대소문자 무시)
+   - 같은 심볼 ('.' 뒤 접미사(.ce·.ao·.cm 등)와 대소문자 무시, 2026-12-04 사용자 결정)
    - 반대 방향 (Buy ↔ Sell)
    - 진입 시각 차이 HEDGE_OPEN_WINDOW_SECONDS(기본 5초) 이내
    - 같은 수량
@@ -150,7 +150,7 @@ _PAIRS_SQL = text(
        and o.account_id <> t.account_id
        and o.volume = t.volume
        and lower(o.type) in ('buy', 'sell')
-       and lower(regexp_replace(o.symbol, '\\.ce$', '', 'i')) = lower(regexp_replace(t.symbol, '\\.ce$', '', 'i'))
+       and lower(split_part(o.symbol, '.', 1)) = lower(split_part(t.symbol, '.', 1))
       join core.trading_accounts oa on oa.id = o.account_id and oa.tier = 'CHALLENGE'
      where t.account_id = :account_id
        and t.action in ('BUY', 'SELL')
