@@ -68,6 +68,17 @@ def _wallet_config_seed() -> str:
     )
 
 
+def _krw_deposit_config_seed() -> str:
+    """마이그레이션이 넣는 원화 입금 설정 기본값(꺼짐)을 테스트마다 다시 넣는다."""
+    sql = next(MIGRATIONS_DIR.glob("*_core_krw_deposit_settings.sql")).read_text(encoding="utf-8")
+    start = sql.index("insert into core.platform_config")
+    return (
+        "delete from core.platform_config where scope = 'KRW_DEPOSIT';\n"
+        "truncate core.fx_rates restart identity;\n"
+        + sql[start : sql.index(";", start) + 1]
+    )
+
+
 def _email_template_seed() -> str:
     """마이그레이션이 넣는 기본 메일 템플릿을 테스트마다 다시 넣는다 (users truncate cascade로 지워지므로)."""
     parts = []
@@ -101,6 +112,7 @@ async def _truncate() -> None:
         await conn.execute(_CONTACT_CATEGORY_RESET)
         await conn.execute(_reward_policy_seed())
         await conn.execute(_wallet_config_seed())
+        await conn.execute(_krw_deposit_config_seed())
         await conn.execute("truncate core.contact_messages, core.announcements, core.announcement_categories, core.faqs, core.faq_categories, core.email_verifications, core.partner_members, core.partner_member_sync_runs, core.users, core.challenges, core.challenge_schedules, core.holidays, core.products, core.rulesets, core.platform_config_history, core.jobs, core.worker_heartbeats restart identity cascade")
         await conn.execute("alter sequence core.wallet_request_id_seq restart")
         await conn.execute(_email_template_seed())

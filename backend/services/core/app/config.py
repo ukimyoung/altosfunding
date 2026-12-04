@@ -145,6 +145,14 @@ class Settings(BaseSettings):
     hedge_open_window_seconds: float = 5
     hedge_close_window_seconds: float = 5
     hedge_pnl_match_ratio: float = 0.8
+    # 원화(KRW) 입금 기준 환율 수집 (Worker, 2026-12-05 사용자 결정: 업비트 USDT/KRW 자동 + 관리자 수동 덮어쓰기). 0이면 끔.
+    fx_rate_seconds: float = 60
+    # 자동 환율이 이보다 오래되면 '오래된 환율'로 보고 원화 견적을 막는다
+    fx_rate_stale_seconds: int = 300
+    # 이보다 오래된 환율 이력은 지운다 (일)
+    fx_rate_retention_days: int = 30
+    upbit_api_url: str = "https://api.upbit.com"
+    fx_rate_http_timeout_seconds: float = 10
 
     # Sumsub KYC. 비어 있으면 본인 인증 시작(토큰 발급)과 웹훅을 막는다. 상태 조회는 된다.
     sumsub_app_token: str = ""

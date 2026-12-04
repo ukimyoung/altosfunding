@@ -92,6 +92,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 | POST | `/api/v1/admin/wallets/deposits/{id}/approve`, `/reject` | 입금 승인(잔고 반영)·반려(`reason`) |
 | POST | `/api/v1/admin/wallets/withdrawals/{id}/approve`, `/reject` | 출금 승인(송금 `tx_hash`)·반려(`note`, 잔고 되돌림) |
 | GET·PUT | `/api/v1/admin/payout-settings/network-fees`, `/profit-split` | 네트워크별 출금 수수료, 기본 수익 분배 비율 (`/profit-split/history` 변경 이력) |
+| GET·PUT | `/api/v1/admin/krw-deposit/settings` | 원화(KRW) 입금 설정 (사용 여부·이용 대상·입금 계좌·환율 방식·가산율·수수료율·한도·금액 고정 시간). 저장은 사유 필수, `/settings/history` 변경 이력. 응답에 현재 기준·적용 환율과 100 USDT 계산 예시 |
+| POST | `/api/v1/admin/krw-deposit/rate/refresh` | 업비트 USDT/KRW 현재가를 지금 받기 (Worker는 1분마다 `FX_RATE_SECONDS`) |
 
 상품의 MT4 계좌번호 범위는 같은 MT4 서버를 쓰는 상품끼리 겹칠 수 없다 (챌린지·데모 = 데모 서버, 펀디드·라이브 = 실서버).
 
