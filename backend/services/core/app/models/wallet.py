@@ -131,7 +131,21 @@ class PlatformConfigHistory(Base):
     old_value: Mapped[object | None] = mapped_column(JSONB)
     new_value: Mapped[object] = mapped_column(JSONB)
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    # 원화 입금 설정처럼 사유를 받는 설정만 채운다 (20261205010000_core_krw_deposit_settings.sql)
+    reason: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FxRate(Base):
+    """Worker가 모은 기준 환율 (1 USDT당 원). 원화 입금 견적에 쓴다."""
+
+    __tablename__ = "fx_rates"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    source: Mapped[str]
+    pair: Mapped[str] = mapped_column(server_default="USDT/KRW")
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 4))
+    fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class PayoutRequest(Base):
