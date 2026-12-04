@@ -197,7 +197,7 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     assert len(ev) == 1 and ev[0]["source"] == "AUTO" and ev[0]["evaluated_by"] is None
     assert ev[0]["result"] == "FAILED"
     checks = {c["key"]: c["passed"] for c in __import__("json").loads(ev[0]["checks"])}
-    assert checks == {"profit_target": False, "min_trading_days": False, "max_drawdown": False, "consistency": True}
+    assert checks == {"profit_target": False, "min_trading_days": False, "max_drawdown": False, "consistency": False}
     # 최종 판정이 계좌 상태에 반영된다: 이미 FAILED인 계좌는 그대로, CLOSED였던 계좌는 결과로 (결과 메일 1통)
     assert _status(acc) == "FAILED" and _status(active[B]) == "FAILED"
     result_mails = _jobs("notify.challenge_result")
@@ -462,3 +462,68 @@ def test_funded_drawdown_minute_monitor(round_, active):  # noqa: F811
     _equity(active[B], 94000, now + timedelta(minutes=1))
     assert _run(now + timedelta(minutes=1))["violations"] == 1
     assert _status(active[B]) == "FAILED"
+
+
+def _final_day_drop(round_, active):  # noqa: F811
+    """첫날 마감 103,000 (기준선 98,000) → 마지막 날 장중 90,000에서 대회가 마감 전에 끝난다."""
+    _ruleset(round_["product_id"])
+    acc = active[A]
+    now0 = datetime.now(UTC)
+    _equity(acc, 100000, now0)
+    _run(now0)
+    _, day_end = trading_rules.day_bounds(trading_rules.trading_date(now0))
+    _trade(acc, 1, max(now0, day_end - timedelta(minutes=30)))
+    _snapshot(acc, 103000, day_end - timedelta(minutes=1), balance=100000)
+    _equity(acc, 103000, day_end - timedelta(minutes=1), balance=100000)
+    _synced(list(active.values()), day_end + timedelta(minutes=1))
+    _run(day_end + timedelta(minutes=6))
+    t1 = day_end + timedelta(hours=2)
+    _trade(acc, 2, t1 - timedelta(minutes=30), t1 - timedelta(minutes=5), profit=-13000)
+    _snapshot(acc, 90000, t1, balance=90000)
+    _equity(acc, 90000, t1)
+    assert _run(t1)["violations"] == 0  # 챌린지는 장중 판정 없음
+    ended = t1 + timedelta(minutes=1)
+    run_sql("update core.challenges set status = 'CLOSED', closed_at = $2 where id = $1", round_["challenge_id"], ended)
+    run_sql("update core.trading_accounts set status = 'CLOSED' where challenge_id = $1 and status = 'ACTIVE'",
+            round_["challenge_id"])
+    _synced(list(active.values()), ended + timedelta(minutes=2), final=True)
+    return acc, ended
+
+
+def _checks(row):
+    return {c["key"]: c for c in json.loads(row["checks"])}
+
+
+def test_final_day_drawdown_counts_in_auto_evaluation(client, admin_headers, buyer, round_, active, broker):  # noqa: F811
+    """대회 마지막 날(마감 전 종료) 위반은 종료 뒤 결산이 기록한다 → 기록 시각이 종료보다 늦어도 최종 판정에 들어간다."""
+    acc, ended = _final_day_drop(round_, active)
+    _run(ended + timedelta(minutes=11))
+    v = run_sql("select * from core.rule_violations where account_id = $1 and rule_key = 'MAX_DRAWDOWN'", uuid.UUID(acc))
+    assert len(v) == 1 and v[0]["detected_at"] > ended
+    ev = run_sql("select * from core.challenge_evaluations where account_id = $1 and source = 'AUTO'", uuid.UUID(acc))[0]
+    checks = _checks(ev)
+    assert ev["result"] == "FAILED" and checks["max_drawdown"]["passed"] is False
+    assert checks["max_drawdown"]["values"]["equity"] == 90000 and checks["max_drawdown"]["values"]["floor"] == 98000
+    assert checks["max_drawdown"]["values"]["violated_at"] == ended.isoformat()
+    # 순수익이 0 이하이면 Consistency도 위반 (2026-12-04 결정)
+    assert checks["consistency"]["passed"] is False and checks["consistency"]["values"]["skipped"] is True
+
+
+def test_final_day_drawdown_counts_in_manual_check_before_auto(client, admin_headers, buyer, round_, active, broker):  # noqa: F811
+    """자동 판정(결산) 전에 관리자가 '확인하기'를 눌러도 마지막 날 종료 평가금액을 기준선과 비교한다."""
+    acc, ended = _final_day_drop(round_, active)
+    from app import db
+    from app.services import challenge_evaluation
+
+    async def manual():  # 관리자 '확인하기'와 같은 함수 (테스트 시각이 미래라 now를 넘긴다)
+        async with db._sessionmaker() as session:
+            ev = await challenge_evaluation.evaluate(session, uuid.UUID(acc), None, ended + timedelta(minutes=3))
+            await session.commit()
+            return ev.checks
+
+    db.get_engine()
+    checks = {c["key"]: c for c in asyncio.run(manual())}
+    assert checks["max_drawdown"]["passed"] is False
+    assert checks["max_drawdown"]["values"]["equity"] == 90000 and checks["max_drawdown"]["values"]["floor"] == 98000
+    assert not run_sql("select 1 from core.rule_violations where account_id = $1 and rule_key = 'MAX_DRAWDOWN'",
+                       uuid.UUID(acc))
