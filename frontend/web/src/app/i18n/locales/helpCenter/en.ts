@@ -333,11 +333,6 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'News Trading: Trading or holding positions during news releases may itself be allowed. However, repeatedly targeting only the volatility right after news releases may be restricted.',
               ],
             },
-            {
-              id: 's10',
-              type: 'warning',
-              text: 'At Altos Funding, positions must in principle be closed on the same day and cannot be carried over to the next day. If detected, your account may be terminated.',
-            },
             { id: 's11', type: 'h2', heading: 'Prohibited Activities' },
             {
               id: 's12',
@@ -354,7 +349,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's13',
               type: 'warning',
-              text: 'Altos Funding strictly prohibits hedging (opposite-direction) trades between your own accounts or with other users\' accounts. Accounts will be terminated immediately upon detection.',
+              text: 'Altos Funding strictly prohibits hedging (opposite-direction) trades between your own accounts or with other users\' accounts. Accounts will be terminated immediately upon detection.\nAt Altos Funding, positions must in principle be closed on the same day and cannot be carried over to the next day. If detected, your account may be terminated.',
             },
           ],
         },

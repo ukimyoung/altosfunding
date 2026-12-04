@@ -333,11 +333,6 @@ export const helpCenterKo: HelpCenterTranslations = {
                 '뉴스 트레이딩 : 뉴스 발표 시간에 거래하거나 포지션을 보유하는 것 자체는 가능할 수 있습니다. 다만 뉴스 발표 직후의 변동성만 반복적으로 노리는 방식은 제한될 수 있습니다.',
               ],
             },
-            {
-              id: 's10',
-              type: 'warning',
-              text: 'Altos Funding은 포지션의 경우 당일 청산이 원칙이며 다음날로 이월할 수 없습니다. 적발시 계좌가 종료될 수 있습니다.',
-            },
             { id: 's11', type: 'h2', heading: '금지 행위' },
             {
               id: 's12',
@@ -354,7 +349,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's13',
               type: 'warning',
-              text: 'Altos Funding은 본인이나 다른 사용자의 계좌간 헤지(양방향) 거래를 엄격히 제한하고 있습니다. 발견 즉시 계좌가 종료됩니다.',
+              text: 'Altos Funding은 본인이나 다른 사용자의 계좌간 헤지(양방향) 거래를 엄격히 제한하고 있습니다. 발견 즉시 계좌가 종료됩니다.\nAltos Funding은 포지션의 경우 당일 청산이 원칙이며 다음날로 이월할 수 없습니다. 적발시 계좌가 종료될 수 있습니다.',
             },
           ],
         },
