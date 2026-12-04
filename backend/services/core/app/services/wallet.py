@@ -273,8 +273,15 @@ async def _lock_request(session: AsyncSession, model, request_id: int):
     return req
 
 
-async def approve_deposit(session: AsyncSession, admin: User, request_id: int) -> DepositRequest:
+async def approve_deposit(
+    session: AsyncSession, admin: User, request_id: int,
+    received_krw: int | None = None, received_at: datetime | None = None,
+) -> DepositRequest:
     req: DepositRequest = await _lock_request(session, DepositRequest, request_id)
+    if req.method == "KRW":  # 원화 입금은 받은 원화로 USDT를 다시 계산해 적립
+        from app.services import krw_deposit
+
+        return await krw_deposit.approve(session, admin, req, received_krw, received_at)
     if req.status != "PENDING":
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
 
@@ -306,7 +313,9 @@ async def reject_deposit(session: AsyncSession, admin: User, request_id: int, re
     if not reason:
         raise AppError(422, "reason_required", "반려 사유를 입력해 주세요.")
     req: DepositRequest = await _lock_request(session, DepositRequest, request_id)
-    if req.status != "PENDING":
+    # 원화 입금은 기한이 지나 만료된 신청도 반려할 수 있다
+    allowed = ("PENDING", "EXPIRED") if req.method == "KRW" else ("PENDING",)
+    if req.status not in allowed:
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
     req.status = "REJECTED"
     req.reject_reason = reason

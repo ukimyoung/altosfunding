@@ -94,6 +94,11 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 | GET·PUT | `/api/v1/admin/payout-settings/network-fees`, `/profit-split` | 네트워크별 출금 수수료, 기본 수익 분배 비율 (`/profit-split/history` 변경 이력) |
 | GET·PUT | `/api/v1/admin/krw-deposit/settings` | 원화(KRW) 입금 설정 (사용 여부·이용 대상·입금 계좌·환율 방식·가산율·수수료율·한도·금액 고정 시간). 저장은 사유 필수, `/settings/history` 변경 이력. 응답에 현재 기준·적용 환율과 100 USDT 계산 예시 |
 | POST | `/api/v1/admin/krw-deposit/rate/refresh` | 업비트 USDT/KRW 현재가를 지금 받기 (Worker는 1분마다 `FX_RATE_SECONDS`) |
+| GET | `/api/v1/wallets/me/krw-deposit/config` | 회원 원화 입금 이용 정보 (이용 가능 여부·사유, 적용 환율, 수수료율, 한도·오늘 남은 금액, 안내 문구, 진행 중 신청) |
+| POST | `/api/v1/wallets/me/krw-deposit/quote` | USDT 금액 → 입금할 원화 계산 (저장 안 함) |
+| POST | `/api/v1/wallets/me/krw-deposit` | 원화 입금 신청 `{amount, sender_name, expected_total_krw?}`: 환율 고정·송금 기한(설정 분)·입금 계좌. 진행 중 신청은 1건만, 금액이 바뀌었으면 409 `quote_changed` |
+| GET·POST | `/api/v1/wallets/me/krw-deposit/{id}`, `/{id}/cancel` | 신청 상세(송금 안내 다시 보기), 취소(PENDING만). 기한 지나면 Worker가 EXPIRED |
+| POST | `/api/v1/admin/krw-deposit/requests/{id}/preview` | 받은 원화·입금 시각으로 적립할 USDT 미리 계산. 승인은 `/admin/wallets/deposits/{id}/approve` 본문 `{received_krw, received_at}` (기한 안=신청 환율, 기한 뒤=승인 시점 환율, 금액 다르면 받은 원화로 다시 계산) |
 
 상품의 MT4 계좌번호 범위는 같은 MT4 서버를 쓰는 상품끼리 겹칠 수 없다 (챌린지·데모 = 데모 서버, 펀디드·라이브 = 실서버).
 
