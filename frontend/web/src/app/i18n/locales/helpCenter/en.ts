@@ -329,7 +329,6 @@ export const helpCenterEn: HelpCenterTranslations = {
               type: 'ul',
               items: [
                 'Scalping: We do not judge a strategy by the name "scalping" alone, but using HFT or scalping programs that repeatedly open and close positions within very short periods is prohibited. Building 50% or more of your cumulative profit from patterns that are hard to replicate, such as trades held for less than 10 seconds, is also prohibited.',
-                'Day Trading: Positions must in principle be closed on the same day and cannot be carried over to the next day.',
                 'Algorithmic Trading / EAs: Ordinary system trading and automation within approved features may be allowed. However, unapproved external programs, webhooks and HFT bots may be restricted or prohibited.',
                 'News Trading: Trading or holding positions during news releases may itself be allowed. However, repeatedly targeting only the volatility right after news releases may be restricted.',
               ],
