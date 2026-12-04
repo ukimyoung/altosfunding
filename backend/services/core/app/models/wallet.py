@@ -132,8 +132,11 @@ class WithdrawalRequest(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     amount: Mapped[Decimal] = mapped_column(Money)
     fee: Mapped[Decimal] = mapped_column(Money, server_default="0")
-    network: Mapped[str]
-    wallet_address: Mapped[str]
+    # USDT | KRW (20261205040000_core_krw_withdrawal_requests.sql). 원화 출금은 network·wallet_address가 없다.
+    method: Mapped[str] = mapped_column(server_default="USDT")
+    network: Mapped[str | None]
+    wallet_address: Mapped[str | None]
+    # REQUESTED | APPROVED | REJECTED | CANCELLED(원화 출금 회원 취소)
     status: Mapped[str] = mapped_column(server_default="REQUESTED")
     tx_hash: Mapped[str | None]
     rejected_reason: Mapped[str | None]
@@ -141,6 +144,35 @@ class WithdrawalRequest(Base):
     processed_at: Mapped[datetime | None]
     hold_wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
     refund_wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
+    # ── 원화 출금: 받는 계좌·견적 (신청 때 고정) ──
+    bank_name: Mapped[str | None]
+    account_number: Mapped[str | None]
+    account_holder: Mapped[str | None]
+    payout_krw: Mapped[int | None] = mapped_column(BigInteger)
+    krw_converted: Mapped[int | None] = mapped_column(BigInteger)
+    krw_fee: Mapped[int | None] = mapped_column(BigInteger)
+    base_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    applied_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    rate_source: Mapped[str | None]
+    markdown_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    fee_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    round_unit: Mapped[int | None]
+    sent_at: Mapped[datetime | None]
+    admin_memo: Mapped[str | None]
+    cancelled_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class UserBankAccount(Base):
+    """회원이 마지막으로 쓴 원화 출금 계좌 (회원당 1개)."""
+
+    __tablename__ = "user_bank_accounts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"), primary_key=True)
+    bank_name: Mapped[str]
+    account_number: Mapped[str]
+    account_holder: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

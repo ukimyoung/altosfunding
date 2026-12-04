@@ -347,6 +347,74 @@ def validate_address(network: str, address: str) -> str:
     return address
 
 
+async def verify_withdraw_security(
+    session: AsyncSession, user: User, verification_code: str | None, totp_code: str | None
+) -> None:
+    """출금 보안 인증 (기존 서버와 같음): 2FA를 켰으면 OTP, 출금 이메일 인증을 켰으면 이메일 코드.
+
+    OTP를 먼저 본다 — OTP가 틀렸을 때 이메일 코드를 써 버리지 않도록. USDT·원화 출금이 같이 쓴다.
+    """
+    if user.is_2fa_enabled:
+        if not (totp_code or "").strip():
+            raise AppError(400, "totp_required", "2FA(OTP) 코드가 필요합니다.")
+        await two_factor.verify_code(session, user, totp_code.strip())
+    if user.is_email_enabled:
+        if not (verification_code or "").strip():
+            raise AppError(400, "verification_code_required", "이메일 인증 코드가 필요합니다.")
+        await signup.consume_withdraw_code(session, user, verification_code.strip())
+
+
+async def lock_wallet_for_withdrawal(session: AsyncSession, user_id: uuid.UUID, value: Decimal) -> Wallet:
+    wallet = await get_wallet(session, user_id, lock=True)
+    if wallet.balance_usdt < 0:
+        # IB 커미션 환수로 마이너스가 된 지갑은 입금·적립으로 0 이상이 될 때까지 출금을 막는다.
+        raise AppError(400, "negative_balance", "잔고가 마이너스라 출금할 수 없습니다.")
+    if wallet.balance_usdt < value:
+        raise AppError(400, "insufficient_balance", "잔고가 부족합니다.")
+    return wallet
+
+
+async def hold_withdrawal(session: AsyncSession, wallet: Wallet, req: WithdrawalRequest, description: str, tx_description: str) -> None:
+    """신청 금액을 지갑에서 빼서 묶어 둔다 (USER_WALLET → WITHDRAWAL_PENDING)."""
+    journal = await _post_journal(
+        session,
+        entry_type="WITHDRAWAL_REQUESTED",
+        description=description,
+        lines=[Line(USER_WALLET, debit=req.amount, user_id=req.user_id), Line(WITHDRAWAL_PENDING, credit=req.amount)],
+        reference_type="withdrawal_request",
+        reference_id=req.id,
+    )
+    tx = await _change_balance(
+        session, wallet, tx_type="WITHDRAW", direction="OUT", amount=req.amount,
+        description=tx_description, journal=journal,
+        reference_type="withdrawal_request", reference_id=req.id,
+    )
+    req.hold_wallet_tx_id = tx.id
+
+
+async def release_withdrawal(
+    session: AsyncSession, req: WithdrawalRequest, *, entry_type: str, description: str, tx_description: str,
+    created_by: uuid.UUID | None,
+) -> None:
+    """묶어 둔 금액을 지갑으로 되돌린다 (반려·회원 취소). req는 잠근 상태여야 한다."""
+    wallet = await get_wallet(session, req.user_id, lock=True)
+    journal = await _post_journal(
+        session,
+        entry_type=entry_type,
+        description=description,
+        lines=[Line(WITHDRAWAL_PENDING, debit=req.amount), Line(USER_WALLET, credit=req.amount, user_id=req.user_id)],
+        reference_type="withdrawal_request",
+        reference_id=req.id,
+        created_by=created_by,
+    )
+    tx = await _change_balance(
+        session, wallet, tx_type="WITHDRAW_REFUND", direction="IN", amount=req.amount,
+        description=tx_description, journal=journal,
+        reference_type="withdrawal_request", reference_id=req.id,
+    )
+    req.refund_wallet_tx_id = tx.id
+
+
 async def request_withdrawal(
     session: AsyncSession,
     user: User,
@@ -370,55 +438,36 @@ async def request_withdrawal(
     if value <= fee:
         raise AppError(400, "amount_not_above_fee", "출금 금액은 네트워크 수수료보다 커야 합니다.")
 
-    # 보안 인증 (기존 서버와 같음): 2FA를 켰으면 OTP, 출금 이메일 인증을 켰으면 이메일 코드.
-    # OTP를 먼저 본다 — OTP가 틀렸을 때 이메일 코드를 써 버리지 않도록.
-    if user.is_2fa_enabled:
-        if not (totp_code or "").strip():
-            raise AppError(400, "totp_required", "2FA(OTP) 코드가 필요합니다.")
-        await two_factor.verify_code(session, user, totp_code.strip())
-    if user.is_email_enabled:
-        if not (verification_code or "").strip():
-            raise AppError(400, "verification_code_required", "이메일 인증 코드가 필요합니다.")
-        await signup.consume_withdraw_code(session, user, verification_code.strip())
-
-    wallet = await get_wallet(session, user.id, lock=True)
-    if wallet.balance_usdt < 0:
-        # IB 커미션 환수로 마이너스가 된 지갑은 입금·적립으로 0 이상이 될 때까지 출금을 막는다.
-        raise AppError(400, "negative_balance", "잔고가 마이너스라 출금할 수 없습니다.")
-    if wallet.balance_usdt < value:
-        raise AppError(400, "insufficient_balance", "잔고가 부족합니다.")
+    await verify_withdraw_security(session, user, verification_code, totp_code)
+    wallet = await lock_wallet_for_withdrawal(session, user.id, value)
 
     req = WithdrawalRequest(
         user_id=user.id, amount=value, fee=fee, network=net["name"], wallet_address=address, status="REQUESTED"
     )
     session.add(req)
     await session.flush()
-    journal = await _post_journal(
-        session,
-        entry_type="WITHDRAWAL_REQUESTED",
-        description=f"출금 신청 — {value} USDT ({net['name']})",
-        lines=[Line(USER_WALLET, debit=value, user_id=user.id), Line(WITHDRAWAL_PENDING, credit=value)],
-        reference_type="withdrawal_request",
-        reference_id=req.id,
+    await hold_withdrawal(
+        session, wallet, req, f"출금 신청 — {value} USDT ({net['name']})", f"출금 신청 (요청 #{req.id}) → {address}"
     )
-    tx = await _change_balance(
-        session, wallet, tx_type="WITHDRAW", direction="OUT", amount=value,
-        description=f"출금 신청 (요청 #{req.id}) → {address}", journal=journal,
-        reference_type="withdrawal_request", reference_id=req.id,
-    )
-    req.hold_wallet_tx_id = tx.id
     await session.commit()
     await session.refresh(req)
     return req
 
 
-async def approve_withdrawal(session: AsyncSession, admin: User, request_id: int, tx_hash: str) -> WithdrawalRequest:
+async def approve_withdrawal(
+    session: AsyncSession, admin: User, request_id: int, tx_hash: str | None,
+    sent_at: datetime | None = None, memo: str | None = None,
+) -> WithdrawalRequest:
+    req: WithdrawalRequest = await _lock_request(session, WithdrawalRequest, request_id)
+    if req.method == "KRW":  # 원화 출금은 은행 송금 시각을 넣어 승인
+        from app.services import krw_withdrawal
+
+        return await krw_withdrawal.approve(session, admin, req, sent_at, memo)
     tx_hash = (tx_hash or "").strip()
     if not tx_hash:
         raise AppError(422, "tx_hash_required", "송금한 TX hash를 입력해 주세요.")
     if len(tx_hash) > 200 or re.search(r"\s", tx_hash):
         raise AppError(422, "invalid_tx_hash", "TX hash 형식이 올바르지 않습니다.")
-    req: WithdrawalRequest = await _lock_request(session, WithdrawalRequest, request_id)
     if req.status != "REQUESTED":
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
 
@@ -451,26 +500,15 @@ async def reject_withdrawal(session: AsyncSession, admin: User, request_id: int,
     if req.status != "REQUESTED":
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
 
-    wallet = await get_wallet(session, req.user_id, lock=True)
-    journal = await _post_journal(
-        session,
-        entry_type="WITHDRAWAL_REJECTED",
+    await release_withdrawal(
+        session, req, entry_type="WITHDRAWAL_REJECTED",
         description=f"출금 반려 — {req.amount} USDT 지갑으로 되돌림",
-        lines=[Line(WITHDRAWAL_PENDING, debit=req.amount), Line(USER_WALLET, credit=req.amount, user_id=req.user_id)],
-        reference_type="withdrawal_request",
-        reference_id=req.id,
-        created_by=admin.id,
-    )
-    tx = await _change_balance(
-        session, wallet, tx_type="WITHDRAW_REFUND", direction="IN", amount=req.amount,
-        description=f"출금 반려로 되돌림 (요청 #{req.id})", journal=journal,
-        reference_type="withdrawal_request", reference_id=req.id,
+        tx_description=f"출금 반려로 되돌림 (요청 #{req.id})", created_by=admin.id,
     )
     req.status = "REJECTED"
     req.rejected_reason = note
     req.processed_by = admin.id
     req.processed_at = _now()
-    req.refund_wallet_tx_id = tx.id
     await session.commit()
     return req
 

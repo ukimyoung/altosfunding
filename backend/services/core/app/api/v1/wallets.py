@@ -272,12 +272,14 @@ async def reject_deposit(
 async def approve_withdrawal(
     request_id: int, body: WithdrawalApproveBody, admin: AdminUser, session: Session, sender: Sender
 ) -> RequestProcessed:
-    """회원 지갑 주소로 (금액 - 수수료)를 송금한 뒤 그 TX hash를 입력해 승인한다."""
-    req = await svc.approve_withdrawal(session, admin, request_id, body.tx_hash)
-    logger.info("출금 승인 #%s by %s amount=%s", req.id, admin.id, req.amount)
-    await _notify(session, sender, req.user_id, "withdrawal_confirmed", {
-        **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "tx_id": req.tx_hash,
-    })
+    """USDT: 회원 지갑 주소로 (금액 - 수수료)를 송금한 뒤 그 TX hash를 입력해 승인한다.
+    원화(KRW): 회원 은행 계좌로 받을 원화(payout_krw)를 송금한 뒤 송금 시각(sent_at, 비우면 지금)·메모로 승인한다."""
+    req = await svc.approve_withdrawal(session, admin, request_id, body.tx_hash, body.sent_at, body.memo)
+    logger.info("출금 승인 #%s by %s amount=%s method=%s", req.id, admin.id, req.amount, req.method)
+    if req.method != "KRW":  # 원화 출금 메일은 원화 전용 템플릿으로 보낸다 (4단계)
+        await _notify(session, sender, req.user_id, "withdrawal_confirmed", {
+            **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "tx_id": req.tx_hash,
+        })
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), fee=as_float(req.fee), tx_hash=req.tx_hash
     )
@@ -289,9 +291,10 @@ async def reject_withdrawal(
 ) -> RequestProcessed:
     req = await svc.reject_withdrawal(session, admin, request_id, body.note)
     logger.info("출금 반려 #%s by %s", req.id, admin.id)
-    await _notify(session, sender, req.user_id, "withdrawal_rejected", {
-        **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "reason": req.rejected_reason,
-    })
+    if req.method != "KRW":  # 원화 출금 메일은 원화 전용 템플릿으로 보낸다 (4단계)
+        await _notify(session, sender, req.user_id, "withdrawal_rejected", {
+            **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "reason": req.rejected_reason,
+        })
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), fee=as_float(req.fee),
         reject_reason=req.rejected_reason,

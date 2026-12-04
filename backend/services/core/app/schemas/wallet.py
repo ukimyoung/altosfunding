@@ -110,7 +110,11 @@ class DepositRejectBody(BaseModel):
 
 
 class WithdrawalApproveBody(BaseModel):
-    tx_hash: str = Field(max_length=200)
+    """USDT 출금은 tx_hash 필수. 원화(KRW) 출금은 tx_hash 없이 은행 송금 시각(sent_at)·메모."""
+
+    tx_hash: str | None = Field(default=None, max_length=200)
+    sent_at: datetime | None = Field(default=None, description="원화 출금: 은행에서 송금한 시각 (비우면 지금)")
+    memo: str | None = Field(default=None, max_length=500, description="원화 출금: 관리자 메모 (은행 거래 번호 등)")
 
 
 class WithdrawalRejectBody(BaseModel):
