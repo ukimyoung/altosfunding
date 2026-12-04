@@ -20,6 +20,8 @@ import { completePayment, getMyOrder, type OrderDetail } from '@/api/orders';
 import type { ChallengeOffer, ChallengeOfferFunded, ChallengeOfferRules } from '@/api/products';
 import { useListChallengeOffersQuery } from '@/app/queries/products';
 import { useMyAssetQuery } from '@/app/queries/assets';
+import { useDailyPurchaseLimitQuery } from '@/app/queries/orders';
+import { getApiErrorCode, getApiErrorData } from '@altosfunding/shared/api/errors';
 import { useMeQuery } from '@/app/queries/profile';
 import { hasRequiredProfileName } from '@/app/utils/profile';
 import { useLocale } from '@/app/i18n/LocaleContext';
@@ -80,6 +82,11 @@ const COUPON_ENABLED = false;
 // 결제 뒤 계좌 발급 상태를 확인하는 간격·최대 시간
 const ORDER_POLL_MS = 3000;
 const ORDER_POLL_LIMIT_MS = 3 * 60 * 1000;
+
+// 한 번에 살 수 있는 수량 (Core challenge_order.MAX_QUANTITY)
+const MAX_QUANTITY_PER_ORDER = 10;
+// 회원 1명이 하루(한국 시간)에 살 수 있는 수량 (Core challenge_order.DAILY_PURCHASE_LIMIT와 같게 둔다)
+const DAILY_PURCHASE_LIMIT = 10;
 
 const formatUsdt = (amount: number) =>
   `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT`;
@@ -151,6 +158,7 @@ export function StartNewChallengePage() {
   const [isValidatingChallenge, setIsValidatingChallenge] = useState<boolean>(false);
   const [showPaymentModal, setShowPaymentModal] = useState<boolean>(false);
   const [apiErrorMessage, setApiErrorMessage] = useState<string>('');
+  const [dailyLimitMessage, setDailyLimitMessage] = useState<string>('');
   const [showPaymentComingSoon, setShowPaymentComingSoon] = useState<boolean>(false);
   const [discountCode, setDiscountCode] = useState('');
   const [couponPreview, setCouponPreview] = useState<ValidateCouponResponse | null>(null);
@@ -168,6 +176,10 @@ export function StartNewChallengePage() {
   } = useListChallengeOffersQuery();
   const { data: myAssetSummary, refetch: refetchMyAsset } = useMyAssetQuery();
   const { data: me } = useMeQuery();
+  const { data: dailyLimit, refetch: refetchDailyLimit } = useDailyPurchaseLimitQuery();
+  const dailyLimitValue = dailyLimit?.limit ?? DAILY_PURCHASE_LIMIT;
+  // 서버 값을 못 읽었으면 화면에서는 막지 않는다 (결제 때 서버가 다시 검사한다)
+  const dailyRemaining = dailyLimit ? dailyLimit.remaining : null;
   const sortedChallenges = useMemo(
     () => (challengeOffers?.items ?? []).map(toAccountType),
     [challengeOffers],
@@ -256,9 +268,28 @@ export function StartNewChallengePage() {
     setDiscountStatus('idle');
   }, [quantity, selectedAccountFee]);
 
+  // 하루 구매 한도 안내 (수량을 늘릴 때·결제 전·서버가 한도 초과로 거부할 때 같은 토스트)
+  const showDailyLimitToast = (remaining: number, limit = dailyLimitValue) => {
+    const template = remaining > 0 ? text.dailyLimitExceeded : text.dailyLimitReached;
+    setDailyLimitMessage(
+      template.replace('{limit}', String(limit)).replace('{remaining}', String(remaining)),
+    );
+  };
+
+  // 남은 수량이 줄어 지금 고른 수량보다 적어지면 맞춘다 (최소 1)
+  useEffect(() => {
+    if (dailyRemaining !== null && dailyRemaining >= 1 && quantity > dailyRemaining) {
+      setQuantity(dailyRemaining);
+    }
+  }, [dailyRemaining, quantity]);
+
   const handleQuantityChange = (delta: number) => {
     const newQuantity = quantity + delta;
-    if (newQuantity >= 1 && newQuantity <= 10) {
+    if (delta > 0 && dailyRemaining !== null && newQuantity > dailyRemaining) {
+      showDailyLimitToast(dailyRemaining);
+      return;
+    }
+    if (newQuantity >= 1 && newQuantity <= MAX_QUANTITY_PER_ORDER) {
       setQuantity(newQuantity);
     }
   };
@@ -317,6 +348,13 @@ export function StartNewChallengePage() {
 
     if (!hasRequiredProfileName(me)) {
       setApiErrorMessage(text.profileNameRequired);
+      return;
+    }
+
+    // 하루 구매 한도: 다른 창·기기에서 산 수량까지 반영하도록 다시 읽고 확인한다
+    const latestLimit = (await refetchDailyLimit()).data;
+    if (latestLimit && quantity > latestLimit.remaining) {
+      showDailyLimitToast(latestLimit.remaining, latestLimit.limit);
       return;
     }
 
@@ -394,7 +432,7 @@ export function StartNewChallengePage() {
           ? { coupon_code: couponPreview.coupon_code }
           : {}),
       });
-      await Promise.allSettled([refetchMyAsset(), refetchChallengeSummary()]);
+      await Promise.allSettled([refetchMyAsset(), refetchChallengeSummary(), refetchDailyLimit()]);
 
       // 구매 완료 팝업이 결과를 보여 주므로 상단 '결제 완료' 토스트는 띄우지 않는다.
       // setShowPaymentSuccessToast(true);
@@ -404,8 +442,14 @@ export function StartNewChallengePage() {
       setPurchaseResult(order);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
-      setApiErrorMessage(getPaymentErrorMessage(error, text.completePaymentError));
-      await Promise.allSettled([refetchChallengeSummary(), refetchMyAsset()]);
+      if (getApiErrorCode(error) === 'daily_purchase_limit') {
+        const data = getApiErrorData<{ limit?: number; remaining?: number }>(error);
+        setShowPaymentModal(false);
+        showDailyLimitToast(data?.remaining ?? 0, data?.limit ?? dailyLimitValue);
+      } else {
+        setApiErrorMessage(getPaymentErrorMessage(error, text.completePaymentError));
+      }
+      await Promise.allSettled([refetchChallengeSummary(), refetchMyAsset(), refetchDailyLimit()]);
     } finally {
       setIsCompletingPayment(false);
     }
@@ -431,6 +475,16 @@ export function StartNewChallengePage() {
         isVisible={Boolean(apiErrorMessage)}
         onClose={() => setApiErrorMessage('')}
         duration={3000}
+        position="top"
+      />
+
+      <Toast
+        type="warning"
+        title={text.dailyLimitReachedTitle}
+        message={dailyLimitMessage}
+        isVisible={Boolean(dailyLimitMessage)}
+        onClose={() => setDailyLimitMessage('')}
+        duration={4000}
         position="top"
       />
 
@@ -1155,12 +1209,21 @@ export function StartNewChallengePage() {
               </div>
               <button
                 onClick={() => handleQuantityChange(1)}
-                disabled={quantity >= 10}
+                disabled={quantity >= MAX_QUANTITY_PER_ORDER}
                 className="flex h-12 w-12 items-center justify-center rounded-lg border border-[#2a2a3a] bg-[#16161f] text-white transition-colors hover:bg-[#1a1a24] disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <Plus size={20} />
               </button>
             </div>
+            {dailyRemaining !== null && (
+              <p
+                className={`mt-4 text-center text-sm ${dailyRemaining > 0 ? 'text-gray-400' : 'text-[#FFB020]'}`}
+              >
+                {text.dailyLimitInfo
+                  .replace('{limit}', String(dailyLimitValue))
+                  .replace('{remaining}', String(dailyRemaining))}
+              </p>
+            )}
           </motion.div>
 
           <motion.div

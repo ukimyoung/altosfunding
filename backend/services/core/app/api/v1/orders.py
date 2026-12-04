@@ -3,6 +3,7 @@
 사용자
     POST /challenges/{challenge_id}/join     결제(통합 지갑) + 계좌 발급 요청. 계좌는 Worker가 발급한다 (발급 중 → 완료)
     GET  /challenges/orders/me               내 구매 내역
+    GET  /challenges/orders/daily-limit      오늘(한국 시간) 챌린지 구매 한도·남은 수량
     GET  /challenges/orders/{order_id}       내 주문 상세 (계좌 발급 상태)
     GET  /accounts                           내 트레이딩 계좌 목록
     GET  /accounts/challenge-summary         내 챌린지 계좌 요약
@@ -109,6 +110,20 @@ async def my_orders(
         session, user, status=status, search=search, start_date=start_date, end_date=end_date, page=page, size=size
     )
     return OrderPage(items=items, total=total, page=page, size=size, pages=q.pages(total, size))
+
+
+class DailyPurchaseLimitOut(BaseModel):
+    limit: int = Field(description="하루 최대 구매 수량")
+    used: int = Field(description="오늘(한국 시간) 구매한 수량 (발급 실패 환불분 제외)")
+    remaining: int = Field(description="오늘 더 살 수 있는 수량")
+    resets_at: datetime = Field(description="한도가 다시 채워지는 시각 (다음 한국 시간 0시)")
+
+
+@router.get(
+    "/challenges/orders/daily-limit", response_model=DailyPurchaseLimitOut, summary="오늘 챌린지 구매 한도·남은 수량"
+)
+async def my_daily_limit(user: CurrentUser, session: Session) -> DailyPurchaseLimitOut:
+    return DailyPurchaseLimitOut(**await challenge_order.daily_limit_status(session, user.id))
 
 
 @router.get("/challenges/orders/{order_id}", response_model=OrderOut, summary="내 주문 상세 (계좌 발급 상태)")

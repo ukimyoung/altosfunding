@@ -55,6 +55,12 @@ export const startNewChallengeKo: StartNewChallengeTranslations = {
   quantityLabel: '수량',
   account: '계좌',
   accounts: '계좌',
+  dailyLimitInfo: '하루 최대 {limit}개 (한국 시간 0시 초기화) · 오늘 남은 수량 {remaining}개',
+  dailyLimitReachedTitle: '하루 구매 한도',
+  dailyLimitReached:
+    '챌린지 계좌는 하루에 최대 {limit}개까지 구매할 수 있습니다. 오늘 구매 한도를 모두 사용했습니다. 한국 시간 0시 이후 다시 시도해 주세요.',
+  dailyLimitExceeded:
+    '챌린지 계좌는 하루에 최대 {limit}개까지 구매할 수 있습니다. 오늘은 {remaining}개 더 구매할 수 있습니다.',
 
   orderSummary: '주문 요약',
   challengeAccountType: '챌린지 계좌 유형',
