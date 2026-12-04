@@ -26,6 +26,7 @@ import {
   Ban,
   Handshake,
   Landmark,
+  ShieldAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -69,6 +70,7 @@ export const NAV: NavSection[] = [
     items: [
       { id: 'competition-list', label: '대회 목록', icon: Trophy },
       { id: 'competition-schedule', label: '스케줄 관리', icon: CalendarClock },
+      { id: 'hedge-review', label: '양방향 거래 검토', icon: ShieldAlert },
       { id: 'leaderboard', label: 'Leaderboard', icon: Trophy, external: true },
     ],
   },
@@ -167,6 +169,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'ruleset-management': { parts: ['챌린지 관리', '룰셋 관리'] },
   'competition-list': { parts: ['대회', '대회 목록'] },
   'competition-schedule': { parts: ['대회', '스케줄 관리'] },
+  'hedge-review': { parts: ['대회', '양방향 거래 검토'] },
   leaderboard: { parts: ['대회', 'Leaderboard'] },
   'member-list': { parts: ['트레이더 관리', '회원 목록'] },
   'member-detail': { parts: ['트레이더 관리', '회원 목록', '회원 정보 상세'] },
@@ -219,6 +222,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'ruleset-management': '/ruleset-management',
   'competition-list': '/competition-list',
   'competition-schedule': '/competition-schedule',
+  'hedge-review': '/hedge-review',
   leaderboard: '/leaderboard',
   'member-list': '/member-list',
   'member-detail': '/member-list/:memberId',

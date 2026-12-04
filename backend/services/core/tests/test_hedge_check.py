@@ -259,6 +259,10 @@ def test_admin_review_list_detail_and_decisions(client, admin_headers, round_, a
     assert item["mt4_login"] == A and item["user_email"] == "buyer@example.com" and item["same_user"] is True
     assert client.get(base, headers=admin_headers, params={"q": str(A)}).json()["total"] == 1
     assert client.get(base, headers=admin_headers, params={"q": "nobody"}).json()["total"] == 0
+    assert client.get(base, headers=admin_headers, params={"sort": "oldest"}).json()["total"] == 1
+    assert client.get(base, headers=admin_headers, params={"sort": "bad"}).status_code == 422
+    actions = client.get("/api/v1/admin/dashboard/summary", headers=admin_headers).json()["actions"]
+    assert actions["hedge_reviews_open"] == 1 and actions["hedge_reviews_overdue"] == 0
     rid = item["id"]
 
     d = _detail(client, admin_headers, rid)

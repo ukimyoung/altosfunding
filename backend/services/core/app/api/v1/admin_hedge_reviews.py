@@ -1,6 +1,6 @@
 """양방향 거래 검토 — 관리자 API (2026-12-04 사용자 결정, 2단계. 화면은 3단계).
 
-    GET  /admin/hedge-reviews                     목록 (status=OPEN,INFO_REQUESTED · mode · q(이메일·MT4 번호·대회) · 생성일 · overdue)
+    GET  /admin/hedge-reviews                     목록 (status=OPEN,INFO_REQUESTED · mode · q(이메일·MT4 번호·대회) · 생성일 · overdue · sort=newest|oldest)
     GET  /admin/hedge-reviews/{id}                상세 (보류 계좌 최종 판정·짝 거래·상대 계좌·연관 근거·이력)
     POST /admin/hedge-reviews/{id}/clear          혐의 없음 {reason} → PASSED 반영·펀디드 발급(상품 설정대로)
     POST /admin/hedge-reviews/{id}/confirm        위반 확정 {reason} → 챌린지 계좌 FAILED (환불 없음)
@@ -37,12 +37,13 @@ async def list_reviews(
     date_from: str | None = None,
     date_to: str | None = None,
     overdue: bool = False,
+    sort: Annotated[str, Query(pattern="^(newest|oldest)$")] = "newest",
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict:
     return await svc.list_reviews(
         session, status=status, mode=mode, q=q, date_from=date_from, date_to=date_to, overdue_only=overdue,
-        page=page, size=size,
+        sort=sort, page=page, size=size,
     )
 
 

@@ -106,7 +106,7 @@ def review_out(review: HedgeReview, account: TradingAccount, user: User | None, 
 async def list_reviews(
     session: AsyncSession, *, status: str | None = None, mode: str | None = None, q: str | None = None,
     date_from: str | None = None, date_to: str | None = None, overdue_only: bool = False,
-    page: int = 1, size: int = 20,
+    sort: str = "newest", page: int = 1, size: int = 20,
 ) -> dict:
     now = _now()
     r, a, u, p = HedgeReview, TradingAccount, User, Product
@@ -138,7 +138,8 @@ async def list_reviews(
         .where(*conds)
     )
     total = await session.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = await session.execute(base.order_by(r.created_at.desc(), r.id).offset((page - 1) * size).limit(size))
+    order = r.created_at.asc() if sort == "oldest" else r.created_at.desc()
+    rows = await session.execute(base.order_by(order, r.id).offset((page - 1) * size).limit(size))
     counts = dict(
         (await session.execute(select(r.status, func.count()).group_by(r.status))).all()
     )
