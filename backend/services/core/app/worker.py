@@ -39,7 +39,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import jobs, mt4_ingest, mt4_monitor, partner_sync, trading_rules
+from app.services import hedge_check, jobs, mt4_ingest, mt4_monitor, partner_sync, trading_rules
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
 from app.services.files import public_base_url
@@ -179,7 +179,7 @@ class Worker:
 
         next_start = state["next_start"]
         logger.info(
-            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
+            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] 양방향점검[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
             "진행 중 대회 %d, 대기 작업 %d",
             result("challenges"),
             result("manual_emails"),
@@ -189,6 +189,7 @@ class Worker:
             result("challenge_ingest"),
             result("trading_rules"),
             result("equity_watch"),
+            result("hedge_check"),
             state["schedules"],
             state["pending_rounds"],
             f"{next_start:%Y-%m-%d %H:%M} UTC" if next_start else "없음",
@@ -226,6 +227,10 @@ class Worker:
             loops.append(
                 self._every("trading_rules", settings.risk_seconds, lambda: trading_rules.run(self.sessionmaker))
             )
+            if settings.hedge_check_seconds > 0:
+                loops.append(
+                    self._every("hedge_check", settings.hedge_check_seconds, lambda: hedge_check.run(self.sessionmaker))
+                )
             if settings.risk_equity_watch_seconds > 0:
                 loops.append(
                     self._every(

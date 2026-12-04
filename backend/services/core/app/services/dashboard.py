@@ -21,7 +21,7 @@ from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.models.contact import ContactMessage
 from app.models.job import Job, WorkerHeartbeat
 from app.models.reward import RewardRecord, TradingBonusRecord
-from app.models.trading import RuleViolation
+from app.models.trading import HedgeReview, RuleViolation
 from app.models.wallet import DepositRequest, PayoutRequest, WithdrawalRequest
 from app.services import trading_query as q
 from app.services.wallet import as_float
@@ -166,6 +166,15 @@ async def _actions(session: AsyncSession) -> dict:
     violations = await session.scalar(
         select(func.count()).select_from(RuleViolation).where(RuleViolation.status == "OPEN")
     )
+    # 양방향 거래 검토 대기(검토 대기·소명 요청)와 그중 처리 목표 기한(3영업일)이 지난 건
+    hedge_open, hedge_overdue = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(HedgeReview.deadline_at < datetime.now(UTC)),
+            ).where(HedgeReview.status.in_(("OPEN", "INFO_REQUESTED")))
+        )
+    ).one()
     return {
         "withdraw_pending_count": withdraw_count or 0,
         "withdraw_pending_amount": as_float(withdraw_amount) or 0.0,
@@ -174,6 +183,8 @@ async def _actions(session: AsyncSession) -> dict:
         "rewards_pending_count": (rewards or 0) + (bonuses or 0),
         "kyc_pending": kyc or 0,
         "rule_violations_open": violations or 0,
+        "hedge_reviews_open": hedge_open or 0,
+        "hedge_reviews_overdue": hedge_overdue or 0,
     }
 
 

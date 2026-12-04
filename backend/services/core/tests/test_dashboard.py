@@ -49,7 +49,8 @@ def test_summary_and_trends(client, admin_headers, buyer, round_, fake_mt4):  # 
     assert body["revenue"]["total"]["amount"] == 160
     assert body["actions"]["kyc_pending"] == 1
     assert set(body["actions"]) >= {"withdraw_pending_count", "deposit_pending_count", "contacts_unanswered",
-                                    "rewards_pending_count", "rule_violations_open", "withdraw_pending_amount"}
+                                    "rewards_pending_count", "rule_violations_open", "withdraw_pending_amount",
+                                    "hedge_reviews_open", "hedge_reviews_overdue"}
     assert body["system"]["worker_alive"] is False and body["system"]["provisioning_accounts"] == 0
     comp = body["competitions"]
     assert [c["challenge_id"] for c in comp["recruiting"]] == [round_["challenge_id"]]

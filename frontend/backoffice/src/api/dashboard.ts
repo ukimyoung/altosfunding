@@ -24,6 +24,9 @@ export interface DashboardActions {
   rewards_pending_count: number;
   kyc_pending: number;
   rule_violations_open: number;
+  // 양방향 거래 검토 대기(검토 대기·소명 요청)와 그중 처리 기한(3영업일) 초과
+  hedge_reviews_open?: number;
+  hedge_reviews_overdue?: number;
 }
 
 export interface DashboardRevenueValue {

@@ -24,6 +24,8 @@ os.environ["EMAIL_BACKEND"] = "console"
 os.environ["COOKIE_SECURE"] = "false"
 # 대부분의 테스트는 추천 코드 없이 회원을 만든다. 추천 코드 필수 검사는 test_signup_referral.py에서 켜고 확인한다.
 os.environ["SIGNUP_REFERRAL_REQUIRED"] = "false"
+# 양방향 거래 점검이 켜져 있으면 최종 판정 PASSED가 점검 뒤로 미뤄진다. 그 동작은 test_hedge_check.py에서 켜고 확인한다.
+os.environ["HEDGE_CHECK_SECONDS"] = "0"
 
 
 def _asyncpg_dsn(url: str) -> str:

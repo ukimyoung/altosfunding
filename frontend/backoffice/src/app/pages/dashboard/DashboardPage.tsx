@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ElementType, type ReactNode } from "
 import { useNavigate } from "react-router";
 import {
   Activity, AlertTriangle, ArrowDownCircle, ArrowUpCircle, BadgeCheck, CalendarClock, CheckCircle2, Clock, Gift,
-  MessageCircle, PlayCircle, Server, Tag, TrendingDown, TrendingUp, Trophy, Users, Wallet, XCircle,
+  MessageCircle, PlayCircle, Server, ShieldAlert, Tag, TrendingDown, TrendingUp, Trophy, Users, Wallet, XCircle,
 } from "lucide-react";
 import type { DashboardCompetition, DashboardRange, DashboardRevenueValue, DashboardSeries } from "@/api/dashboard";
 import { DashboardBarChart } from "../../components/dashboard/DashboardBarChart";
@@ -100,10 +100,10 @@ function ReadyBadge({ t }: { t: Tok }) {
 }
 
 function ActionCard({
-  Icon, count, label, sub, iconBg, iconColor, onClick, disabled, t,
+  Icon, count, label, sub, iconBg, iconColor, onClick, disabled, warn, t,
 }: {
   Icon: ElementType; count: number | null; label: string; sub?: string; iconBg: string; iconColor: string;
-  onClick?: () => void; disabled?: boolean; t: Tok;
+  onClick?: () => void; disabled?: boolean; warn?: boolean; t: Tok;
 }) {
   const [hov, setHov] = useState(false);
   const clickable = !!onClick && !disabled;
@@ -115,7 +115,7 @@ function ActionCard({
       onMouseLeave={() => setHov(false)}
       style={{
         background: t.surface, borderRadius: 12, padding: "16px 18px", cursor: clickable ? "pointer" : "default",
-        border: hov && clickable ? "1px solid #7C6AF7" : `1px solid ${t.border2}`, transition: "border-color 0.15s",
+        border: hov && clickable ? "1px solid #7C6AF7" : warn ? "1px solid #DC2626" : `1px solid ${t.border2}`, transition: "border-color 0.15s",
         display: "flex", alignItems: "center", gap: 14, opacity: disabled ? 0.65 : 1,
       }}
     >
@@ -131,7 +131,7 @@ function ActionCard({
           </div>
         )}
         <div style={{ fontSize: 12, color: t.textSec, marginTop: 3, fontFamily: KR }}>{label}</div>
-        {sub && <div style={{ fontSize: 11, color: "#D97706", marginTop: 2, fontFamily: MONO }}>{sub}</div>}
+        {sub && <div style={{ fontSize: 11, color: warn ? "#DC2626" : "#D97706", marginTop: 2, fontFamily: warn ? KR : MONO, fontWeight: warn ? 600 : 400 }}>{sub}</div>}
       </div>
     </div>
   );
@@ -369,6 +369,10 @@ export function DashboardPage() {
           iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("inquiry")} t={t} />
         <ActionCard Icon={BadgeCheck} count={actions?.kyc_pending ?? null} label="KYC 승인 대기"
           iconBg="rgba(37,99,235,0.12)" iconColor="#2563EB" onClick={() => go("member-list")} t={t} />
+        <ActionCard Icon={ShieldAlert} count={actions ? actions.hedge_reviews_open ?? 0 : null} label="양방향 검토 대기"
+          sub={actions && (actions.hedge_reviews_overdue ?? 0) > 0 ? `기한 초과 ${actions.hedge_reviews_overdue}건` : undefined}
+          warn={(actions?.hedge_reviews_overdue ?? 0) > 0}
+          iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("hedge-review")} t={t} />
         <ActionCard Icon={Gift} count={actions?.rewards_pending_count ?? null} label="리워드 승인 대기"
           iconBg="rgba(124,106,247,0.14)" iconColor="#7C6AF7" onClick={() => go("reward-referral")} t={t} />
         <ActionCard Icon={AlertTriangle} count={actions?.rule_violations_open ?? null} label="미처리 룰 위반"
