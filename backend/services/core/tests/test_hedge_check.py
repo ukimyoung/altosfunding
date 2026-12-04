@@ -327,3 +327,41 @@ def test_deadline_skips_weekend():
     fri = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
     assert hedge_check.deadline(fri) == datetime(2026, 12, 9, 1, 0, tzinfo=UTC)
     assert json  # noqa: B018
+
+
+# ── 4단계: 회원 화면 '결과 확인 중' · 소명 요청·위반 확정 메일 ─────────────
+
+
+def test_member_sees_result_pending_and_gets_mails(client, admin_headers, buyer, round_, active, broker,  # noqa: F811
+                                                  sent_emails):
+    from tests.test_challenge_orders import _work
+
+    acc, ended = _held(round_, active)
+    _run(ended + timedelta(minutes=12))
+    items = {i["account_id"]: i for i in client.get("/api/v1/accounts", headers=buyer).json()["items"]}
+    assert items[acc]["status"] == "CLOSED" and items[acc]["result_pending"] is True
+    assert items[active[B]]["result_pending"] is False
+    assert client.get(f"/api/v1/accounts/{acc}", headers=buyer).json()["result_pending"] is True
+
+    base = "/api/v1/admin/hedge-reviews"
+    rid = client.get(base, headers=admin_headers).json()["items"][0]["id"]
+    sent_emails.clear()
+    assert client.post(f"{base}/{rid}/request-info", headers=admin_headers,
+                       json={"message": "두 계좌 거래 경위를 알려 주세요"}).status_code == 200
+    _work()
+    mails = [m for m in sent_emails if m["purpose"] == "hedge_info_request"]
+    assert len(mails) == 1 and mails[0]["email"] == "buyer@example.com" and str(A) in mails[0]["subject"]
+
+    assert client.post(f"{base}/{rid}/confirm", headers=admin_headers, json={"reason": "내부 판단 사유"}).status_code == 200
+    _work()
+    mails = [m for m in sent_emails if m["purpose"] == "hedge_violation_confirmed"]
+    assert len(mails) == 1 and mails[0]["email"] == "buyer@example.com"
+    assert client.get(f"/api/v1/accounts/{acc}", headers=buyer).json()["result_pending"] is False
+
+    # 되돌린 뒤 늦게 도는 메일 작업은 보내지 않는다
+    assert client.post(f"{base}/{rid}/reopen", headers=admin_headers, json={"reason": "재검토"}).status_code == 200
+    assert client.post(f"{base}/{rid}/confirm", headers=admin_headers, json={"reason": "다시 확정"}).status_code == 200
+    assert client.post(f"{base}/{rid}/reopen", headers=admin_headers, json={"reason": "또 재검토"}).status_code == 200
+    sent_emails.clear()
+    _work()
+    assert not [m for m in sent_emails if m["purpose"] == "hedge_violation_confirmed"]

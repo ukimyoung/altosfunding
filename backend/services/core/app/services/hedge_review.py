@@ -6,8 +6,8 @@
 - 혐의 없음(clear): OPEN·INFO_REQUESTED → CLEARED. 보류 중(CLOSED)이고 최종 판정이 PASSED면 PASSED로 반영
   (결과 메일·상품 설정대로 펀디드 발급, challenge_evaluation.apply_result).
 - 위반 확정(confirm): OPEN·INFO_REQUESTED → CONFIRMED. 챌린지 계좌 FAILED (사유 '양방향 거래 위반'). 환불 없음.
-  이미 발급된 펀디드 계좌는 건드리지 않는다 (기록만 하던 1단계 건). 탈락 메일은 4단계에서 붙인다.
-- 소명 요청(request_info): OPEN·INFO_REQUESTED → INFO_REQUESTED, 요청 내용 기록. 회원 답은 1:1 문의로 받는다 (메일은 4단계).
+  이미 발급된 펀디드 계좌는 건드리지 않는다 (기록만 하던 1단계 건). 회원에게 불합격 메일(hedge_violation_confirmed).
+- 소명 요청(request_info): OPEN·INFO_REQUESTED → INFO_REQUESTED, 요청 내용 기록. 회원에게 요청 내용 메일(hedge_info_request), 답은 1:1 문의로 받는다.
 - 결정 되돌리기(reopen): CLEARED·CONFIRMED → OPEN. 그 계좌에서 발급(대기 포함)된 펀디드 계좌가 있으면 안 된다.
   계좌 상태는 결정 전처럼 CLOSED로 돌린다 (이미 보낸 메일은 그대로).
 - 회원 메모(note): 상대 계좌 회원 조치 등 메모. 정지는 기존 회원 관리에서 직접 한다.
@@ -34,9 +34,12 @@ from app.models import (
     TradingAccountTrade,
     User,
 )
-from app.services import hedge_check, trading_rules
+from app.services import hedge_check, jobs, trading_rules
 
 STATUSES = ("OPEN", "INFO_REQUESTED", "CLEARED", "CONFIRMED")
+# 회원 메일 (4단계): 소명 요청·위반 확정. 처리는 app/jobs/mt4.py
+INFO_REQUEST_MAIL_JOB = "notify.hedge_info_request"
+VIOLATION_MAIL_JOB = "notify.hedge_violation_confirmed"
 KST = hedge_check.KST
 
 
@@ -321,6 +324,13 @@ async def confirm(session: AsyncSession, admin: User, review_id: uuid.UUID, reas
     account = await session.get(TradingAccount, review.account_id, with_for_update=True)
     if account is not None and account.status in ("CLOSED", "PASSED"):
         await trading_rules.change_status(session, account, "FAILED", "HEDGE", f"양방향 거래 위반: {text}", admin.id)
+    if account is not None and account.status == "FAILED":
+        # 회원 안내 메일 (불합격·환불 없음·이의는 1:1 문의). 관리자 사유는 넣지 않는다.
+        await jobs.enqueue(
+            session, VIOLATION_MAIL_JOB, {"account_id": str(account.id), "review_id": str(review.id)},
+            dedupe_key=f"mail:hedge-confirmed:{review.id}:{now.isoformat()}",
+            ref_type="trading_account", ref_id=str(account.id),
+        )
     await session.commit()
     return review.id
 
@@ -335,6 +345,11 @@ async def request_info(session: AsyncSession, admin: User, review_id: uuid.UUID,
     review.status, review.info_requested_at, review.info_request_message = "INFO_REQUESTED", now, text
     review.updated_at = now
     _history(session, review, "INFO_REQUEST", before, text, admin, now)
+    await jobs.enqueue(
+        session, INFO_REQUEST_MAIL_JOB, {"account_id": str(review.account_id), "review_id": str(review.id)},
+        dedupe_key=f"mail:hedge-info:{review.id}:{now.isoformat()}",
+        ref_type="trading_account", ref_id=str(review.account_id),
+    )
     await session.commit()
     return review.id
 

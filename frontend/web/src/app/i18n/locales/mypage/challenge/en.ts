@@ -24,6 +24,7 @@ export const challengeEn: ChallengeTranslations = {
     statusPending: 'Pending',
     statusBanned: 'Banned',
     statusClosed: 'Closed',
+    statusResultPending: 'Under Review',
     statusAll: 'All',
 
     searchAndFilter: 'Search & Filter',

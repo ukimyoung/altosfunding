@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     Challenge,
+    HedgeReview,
     Job,
     Mt4AccountIssuedHistory,
     Product,
@@ -44,7 +45,7 @@ from app.models import (
 )
 from app.security import decrypt_text, encrypt_text
 from app.services import challenge_order as orders
-from app.services import funded, jobs, mt4, notify
+from app.services import funded, hedge_review, jobs, mt4, notify
 from app.services.email import get_email_sender
 
 logger = logging.getLogger(__name__)
@@ -420,6 +421,51 @@ async def send_result_mail(session: AsyncSession, job: Job) -> dict | None:
             "end_date": account.end_at.strftime("%Y-%m-%d %H:%M") if account.end_at else "-",
         },
         meta={"account_id": str(account.id)},
+    )
+    return {"sent": sent}
+
+
+@jobs.handler(hedge_review.INFO_REQUEST_MAIL_JOB)
+async def send_hedge_info_request_mail(session: AsyncSession, job: Job) -> dict | None:
+    """양방향 거래 소명 요청 메일. 그 사이 결정됐으면 보내지 않는다. 요청 내용은 보낼 때의 최신 내용."""
+    review = await session.get(HedgeReview, uuid.UUID(job.payload["review_id"]))
+    account = await session.get(TradingAccount, _account_id(job))
+    if review is None or account is None or review.status != "INFO_REQUESTED":
+        return {"skipped": True}
+    user, challenge = await _mail_context(session, account)
+    if user is None:
+        return {"skipped": True}
+    sent = await notify.to_user(
+        session, get_email_sender(), user, "hedge_info_request",
+        {
+            "challenge_name": challenge.name if challenge else "",
+            "mt4_login": account.mt4_login,
+            "message": review.info_request_message or "",
+        },
+        meta={"account_id": str(account.id), "review_id": str(review.id)},
+    )
+    return {"sent": sent}
+
+
+@jobs.handler(hedge_review.VIOLATION_MAIL_JOB)
+async def send_hedge_violation_mail(session: AsyncSession, job: Job) -> dict | None:
+    """양방향 거래 위반 확정(불합격) 메일. 그 사이 결정을 되돌렸으면 보내지 않는다."""
+    review = await session.get(HedgeReview, uuid.UUID(job.payload["review_id"]))
+    account = await session.get(TradingAccount, _account_id(job))
+    if review is None or account is None or review.status != "CONFIRMED" or account.status != "FAILED":
+        return {"skipped": True}
+    user, challenge = await _mail_context(session, account)
+    if user is None:
+        return {"skipped": True}
+    sent = await notify.to_user(
+        session, get_email_sender(), user, "hedge_violation_confirmed",
+        {
+            "challenge_name": challenge.name if challenge else "",
+            "mt4_login": account.mt4_login,
+            "start_date": account.start_at.strftime("%Y-%m-%d %H:%M") if account.start_at else "-",
+            "end_date": account.end_at.strftime("%Y-%m-%d %H:%M") if account.end_at else "-",
+        },
+        meta={"account_id": str(account.id), "review_id": str(review.id)},
     )
     return {"sent": sent}
 
