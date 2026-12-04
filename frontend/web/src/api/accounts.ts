@@ -71,6 +71,8 @@ export interface AccountListItem {
   promoted_at: string | null;
   failed_reason: string | null;
   reason?: string | null;
+  // 양방향 거래 검토로 합격이 보류 중 (화면 '결과 확인 중')
+  result_pending?: boolean;
   created_at: string;
   challenge_id: string;
   challenge_name: string;
@@ -124,6 +126,8 @@ export interface FundedSummaryResponse {
 }
 
 export interface AccountDetailResponse {
+  // 양방향 거래 검토로 합격이 보류 중 (화면 '결과 확인 중')
+  result_pending?: boolean;
   mt4_login: number | null;
   account_id: string;
   user_id: string;

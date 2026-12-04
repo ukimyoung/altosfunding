@@ -94,6 +94,8 @@ class AccountListItem(BaseModel):
     mt4_password: str | None = None
     leverage_override: int | None = None
     order_id: str | None
+    # 양방향 거래 검토로 합격이 보류 중 (회원 화면 '결과 확인 중')
+    result_pending: bool = False
 
 
 class AccountPage(BaseModel):

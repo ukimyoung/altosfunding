@@ -57,6 +57,8 @@ type Challenge = {
   profit: number;
   status: ChallengeAccountStatus;
   statusLabel: string;
+  // 양방향 거래 검토로 합격 보류 중 → '결과 확인 중'
+  resultPending?: boolean;
   banReason?: string;
   isDepositConfirmed: boolean;
   winRate?: number;
@@ -189,7 +191,7 @@ const toChallengeStatus = (status: string): ChallengeAccountStatus => {
   return CHALLENGE_ACCOUNT_STATUSES.includes(normalizedStatus) ? normalizedStatus : 'INACTIVE';
 };
 
-const mapAccountDetailToModal = (detail: AccountDetailResponse): ChallengeDetail => {
+const mapAccountDetailToModal = (detail: AccountDetailResponse, resultPendingLabel: string): ChallengeDetail => {
   const accountNumber = formatChallengeAccountId(detail.mt4_login);
   const displayDate =
     formatDateTimeByBrowserTimeZone(detail.created_at || detail.start_date || '') || '-';
@@ -202,7 +204,7 @@ const mapAccountDetailToModal = (detail: AccountDetailResponse): ChallengeDetail
     capital: detail.capital ?? 0,
     accountBalance: detail.balance ?? 0,
     totalProfit: detail.total_profit ?? 0,
-    accountStatus: formatStatusDisplay(detail.status || status),
+    accountStatus: detail.result_pending ? resultPendingLabel : formatStatusDisplay(detail.status || status),
     password,
     trades: [
       {
@@ -385,7 +387,10 @@ export function ChallengeAccountPage() {
         balance: item.balance ?? 0,
         profit: item.total_profit ?? 0,
         status: toChallengeStatus(item.status),
-        statusLabel: getChallengeStatusLabel(toChallengeStatus(item.status)),
+        statusLabel: item.result_pending
+          ? text.statusResultPending
+          : getChallengeStatusLabel(toChallengeStatus(item.status)),
+        resultPending: !!item.result_pending,
         banReason: item.reason ?? undefined,
         isDepositConfirmed: !item.is_read_only,
       };
@@ -528,9 +533,9 @@ export function ChallengeAccountPage() {
   useEffect(() => {
     if (selectedAccountId === null || !selectedAccountDetailResponse) return;
 
-    setSelectedDetail(mapAccountDetailToModal(selectedAccountDetailResponse));
+    setSelectedDetail(mapAccountDetailToModal(selectedAccountDetailResponse, text.statusResultPending));
     setShowModal(true);
-  }, [queryClient, selectedAccountId, selectedAccountDetailResponse]);
+  }, [queryClient, selectedAccountId, selectedAccountDetailResponse, text.statusResultPending]);
 
   const canViewDetails = (challenge: Challenge) => !!challenge.account_id;
 
@@ -581,6 +586,12 @@ export function ChallengeAccountPage() {
         return 'bg-gray-500/10 text-gray-400 border-gray-500/30';
     }
   };
+
+  // 결과 확인 중(양방향 검토 보류)은 대기 색으로 보여 준다
+  const getBadgeColor = (challenge: Challenge) =>
+    challenge.resultPending
+      ? 'bg-[#FFB800]/10 text-[#FFB800] border-[#FFB800]/30'
+      : getStatusColor(challenge.status);
 
   const renderBanReasonIcon = (challenge: Challenge) => {
     if (challenge.status !== 'BANNED' || !challenge.banReason) {
@@ -700,7 +711,7 @@ export function ChallengeAccountPage() {
       accessor: (item) => (
         <div className="flex justify-center items-center gap-2">
           <span
-            className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(item.status)}`}
+            className={`px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap ${getBadgeColor(item)}`}
           >
             {item.statusLabel}
           </span>
@@ -1020,7 +1031,7 @@ export function ChallengeAccountPage() {
                   </div>
                   <div className="inline-flex items-center gap-2">
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(challenge.status)}`}
+                      className={`px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap ${getBadgeColor(challenge)}`}
                     >
                       {challenge.statusLabel}
                     </span>

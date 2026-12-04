@@ -13,7 +13,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.security import decrypt_text
 from app.services import challenge_order as orders
-from app.services import mt4, payout, payout_settings
+from app.services import hedge_check, mt4, payout, payout_settings
 from app.services.wallet import as_float, day_range
 
 PAYMENT_METHOD_LABEL = "통합 지갑 (USDT)"
@@ -287,6 +287,8 @@ def account_out(a: TradingAccount, product: Product | None, challenge: Challenge
         "order_id": a.order_id,
         # 데모 계좌는 회원이 고른 레버리지 (기존 서버의 leverage_override와 같은 뜻)
         "leverage_override": a.leverage if a.tier == "DEMO" else None,
+        # 양방향 거래 검토로 합격이 보류된 계좌 (회원 화면 '결과 확인 중'). 목록·상세에서 채운다.
+        "result_pending": False,
     }
 
 
@@ -348,6 +350,9 @@ async def my_accounts(
         session, query.order_by(TradingAccount.created_at.desc(), TradingAccount.id).offset((page - 1) * size).limit(size)
     )
     items = [account_out(a, p, c, user) for a, p, c in rows]
+    pending = await hedge_check.held_accounts(session, [a.id for a, _p, _c in rows])
+    for item, (a, _p, _c) in zip(items, rows, strict=True):
+        item["result_pending"] = a.id in pending
     types = await _account_types(session, rows)
     for item, (a, _p, _c) in zip(items, rows, strict=True):
         item["account_type"] = types.get(a.id)
@@ -401,6 +406,7 @@ async def my_account(session: AsyncSession, user: User, account_id: uuid.UUID) -
         raise AppError(404, "account_not_found", "계좌를 찾을 수 없습니다.")
     a, p, c = rows[0]
     out = account_out(a, p, c, user)
+    out["result_pending"] = a.id in await hedge_check.held_accounts(session, [a.id])
     return {
         **out,
         "leverage": a.leverage,

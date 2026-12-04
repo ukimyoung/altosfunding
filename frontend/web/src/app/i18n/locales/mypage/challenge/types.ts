@@ -25,6 +25,8 @@ export interface ChallengeTranslations {
   statusPending: string;
   statusBanned: string;
   statusClosed: string;
+  // 양방향 거래 검토로 합격이 보류된 계좌
+  statusResultPending: string;
   statusAll: string;
 
   // Search & filter panel

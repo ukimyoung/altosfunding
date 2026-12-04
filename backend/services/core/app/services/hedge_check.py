@@ -82,6 +82,23 @@ def deadline(start: datetime, days: int = DEADLINE_BUSINESS_DAYS) -> datetime:
     return at
 
 
+async def held_accounts(session: AsyncSession, account_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """양방향 검토로 합격이 보류 중인 계좌 (검토 대기·소명 요청 + HOLD + 계좌 CLOSED). 회원 화면 '결과 확인 중'."""
+    if not account_ids:
+        return set()
+    rows = await session.scalars(
+        select(HedgeReview.account_id)
+        .join(TradingAccount, TradingAccount.id == HedgeReview.account_id)
+        .where(
+            HedgeReview.account_id.in_(account_ids),
+            HedgeReview.mode == HOLD,
+            HedgeReview.status.in_(OPEN_STATUSES),
+            TradingAccount.status == "CLOSED",
+        )
+    )
+    return set(rows.all())
+
+
 async def gate(session: AsyncSession, account_id: uuid.UUID) -> str:
     """PASSED를 계좌에 반영해도 되는가. OK · WAIT(아직 점검 전) · HOLD(검토 중이거나 위반 확정)."""
     if not enabled():
