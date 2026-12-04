@@ -48,6 +48,7 @@ export const myAssetKo: MyAssetTranslations = {
   typeReward: '리워드',
   typeExternalWallet: '외부 지갑',
   typeBankTransfer: '계좌 입금',
+  typeBankWithdrawal: '계좌 출금',
   typePayout: '수익 배분',
   typeLiveTrading: '라이브 트레이딩 계정',
   typeChallengePurchase: '챌린지 구매',

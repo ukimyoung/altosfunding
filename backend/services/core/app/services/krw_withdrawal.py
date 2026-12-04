@@ -294,7 +294,18 @@ async def member_config(session: AsyncSession, user: User) -> dict:
         "daily_remaining_usdt": None if remaining is None else float(remaining),
         "notice": [line.strip() for line in current["notice"].splitlines() if line.strip()],
         "saved_account": await saved_account(session, user.id),
+        "open_requests": [request_out(req) for req in await _open_requests(session, user.id)],
     }
+
+
+async def _open_requests(session: AsyncSession, user_id) -> list[WithdrawalRequest]:
+    """관리자 처리 전(REQUESTED) 원화 출금 신청 — 웹 원화 탭에서 확인·취소한다."""
+    stmt = (
+        select(WithdrawalRequest)
+        .where(WithdrawalRequest.user_id == user_id, WithdrawalRequest.method == KRW, WithdrawalRequest.status == "REQUESTED")
+        .order_by(WithdrawalRequest.created_at.desc(), WithdrawalRequest.id.desc())
+    )
+    return list((await session.scalars(stmt)).all())
 
 
 async def _context(session: AsyncSession, user: User) -> tuple[dict, dict]:

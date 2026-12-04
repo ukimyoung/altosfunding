@@ -51,6 +51,7 @@ export interface MyAssetTranslations {
   typeReward: string;
   typeExternalWallet: string;
   typeBankTransfer: string;
+  typeBankWithdrawal: string;
   typePayout: string;
   typeLiveTrading: string;
   typeChallengePurchase: string;
