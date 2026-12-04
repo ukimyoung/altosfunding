@@ -670,6 +670,10 @@ function HedgeReviewDetailModal({
   };
 
   const isOpen = data?.status === 'OPEN' || data?.status === 'INFO_REQUESTED';
+  // 한 주문이 여러 짝에 잡힐 수 있으니 주문별로 한 번만 더한다
+  const heldPairProfit = Array.from(
+    new Map((data?.pairs ?? []).map((p) => [p.mt4_order, num(p.profit) ?? 0])).values(),
+  ).reduce((acc, v) => acc + v, 0);
   const buttons: HedgeReviewAction[] = data
     ? isOpen
       ? ['clear', 'confirm', 'request-info', 'note']
@@ -818,6 +822,112 @@ function HedgeReviewDetailModal({
                   ),
                 )}
               </div>
+
+              {section(
+                '보류 계좌',
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr>
+                        <th style={th}>MT4 계좌</th>
+                        <th style={th}>회원</th>
+                        <th style={th}>대회</th>
+                        <th style={th}>계좌 상태</th>
+                        <th style={th}>연관 근거</th>
+                        <th style={th}>짝 거래</th>
+                        <th style={{ ...th, textAlign: 'right' }}>짝 거래 손익 합계</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style={td}>{data.mt4_login ?? '—'}</td>
+                        <td style={{ ...td, fontFamily: 'inherit' }}>
+                          {data.user_id ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(getMemberDetailRoute(data.user_id as string))}
+                              style={{ border: 'none', background: 'none', padding: 0, color: t.accent, cursor: 'pointer', fontSize: 12 }}
+                            >
+                              {data.user_email ?? '—'}
+                            </button>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td style={td}>{data.challenge_id ?? '—'}</td>
+                        <td style={{ ...td, fontFamily: 'inherit' }}>{ACCOUNT_STATUS_LABEL[data.account_status] ?? data.account_status}</td>
+                        <td style={{ ...td, fontFamily: 'inherit', whiteSpace: 'normal' }}>
+                          <EvidenceBadges sameUser={data.same_user} sameIp={data.same_ip} referral={data.referral} t={t} />
+                        </td>
+                        <td style={td}>{data.pairs.length}</td>
+                        <td style={{ ...td, textAlign: 'right', color: pnlColor(heldPairProfit) ?? t.text }}>{money(heldPairProfit)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>,
+              )}
+
+              {section(
+                `보류 계좌 거래 내역 (${data.trades.length}${data.trades.length >= data.trades_limit ? '+' : ''}) · 평가 기간 · 짝 거래는 노란색`,
+                data.trades.length === 0 ? (
+                  <div style={{ fontSize: 12, color: t.textHint, padding: '6px 0' }}>평가 기간 거래가 없습니다.</div>
+                ) : (
+                  <div style={{ overflowX: 'auto', maxHeight: 420, overflowY: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                      <thead style={{ position: 'sticky', top: 0, background: t.surface2 }}>
+                        <tr>
+                          <th style={th}>심볼 · 수량</th>
+                          <th style={th}>이 계좌 주문</th>
+                          <th style={th}>진입 / 청산 (KST)</th>
+                          <th style={th}>진입가 / 청산가</th>
+                          <th style={{ ...th, textAlign: 'right' }}>손익</th>
+                          <th style={th}>짝 상대 계좌 · 주문</th>
+                          <th style={th}>진입 차이</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.trades.map((x) => {
+                          const paired = x.pairs.length > 0;
+                          const rowBg = paired ? 'rgba(217,119,6,0.10)' : undefined;
+                          return (
+                            <tr key={x.mt4_order} style={{ background: rowBg }}>
+                              <td style={td}>
+                                {x.symbol ?? '—'} · {num(x.volume) ?? '—'}
+                              </td>
+                              <td style={td}>
+                                <Side action={x.action} /> #{x.mt4_order}
+                              </td>
+                              <td style={td}>
+                                {secondsTime(x.open_time)}
+                                <div style={{ color: t.textHint }}>{x.is_open ? '미결 (보유 중)' : secondsTime(x.close_time)}</div>
+                              </td>
+                              <td style={td}>
+                                {num(x.open_price) ?? '—'}
+                                <div style={{ color: t.textHint }}>{num(x.close_price) ?? '—'}</div>
+                              </td>
+                              <td style={{ ...td, textAlign: 'right', color: pnlColor(x.profit) ?? t.text }}>{money(x.profit)}</td>
+                              <td style={td}>
+                                {paired
+                                  ? x.pairs.map((p) => (
+                                      <div key={`${p.mt4_login}-${p.mt4_order}`}>
+                                        {p.mt4_login ?? '—'} · #{p.mt4_order}
+                                      </div>
+                                    ))
+                                  : <span style={{ color: t.textHint }}>—</span>}
+                              </td>
+                              <td style={td}>
+                                {paired
+                                  ? x.pairs.map((p) => <div key={`${p.mt4_login}-${p.mt4_order}`}>{sec(p.open_diff_seconds)}</div>)
+                                  : <span style={{ color: t.textHint }}>—</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ),
+              )}
 
               {section(
                 `상대 계좌 (${data.counterparts.length})`,

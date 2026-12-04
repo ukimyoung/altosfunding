@@ -269,6 +269,9 @@ def test_admin_review_list_detail_and_decisions(client, admin_headers, round_, a
     assert d["evaluation"]["result"] == "PASSED" and d["account_status"] == "CLOSED"
     assert len(d["pairs"]) == 1 and d["pairs"][0]["counter_mt4_login"] == B
     assert d["counterparts"][0]["same_user"] is True and d["counterparts"][0]["pairs_count"] == 1
+    # 보류 계좌 거래 내역 (평가 기간) + 짝이면 상대 주문
+    assert [x["mt4_order"] for x in d["trades"]] == [11]
+    assert d["trades"][0]["pairs"][0]["mt4_login"] == B and d["trades"][0]["pairs"][0]["mt4_order"] == 21
 
     # 사유 필수
     assert client.post(f"{base}/{rid}/confirm", headers=admin_headers, json={"reason": "  "}).status_code == 422

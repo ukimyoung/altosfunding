@@ -31,6 +31,7 @@ from app.models import (
     HedgeReviewPair,
     Product,
     TradingAccount,
+    TradingAccountTrade,
     User,
 )
 from app.services import hedge_check, trading_rules
@@ -229,6 +230,10 @@ async def detail(session: AsyncSession, review_id: uuid.UUID) -> dict:
     out["pairs"] = pairs
     out["counterparts"] = list(counterparts.values())
 
+    # 보류 계좌의 평가 기간 거래 전체 (짝 거래와 비교용). 짝이면 상대 계좌·주문을 붙인다.
+    out["trades"] = await _account_trades(session, account, out["evaluation"], challenge, pairs)
+    out["trades_limit"] = TRADES_LIMIT
+
     h, hu = HedgeReviewHistory, aliased(User)
     hist = await session.execute(
         select(h, hu.email).outerjoin(hu, hu.id == h.admin_id).where(h.review_id == review.id).order_by(h.id)
@@ -239,6 +244,37 @@ async def detail(session: AsyncSession, review_id: uuid.UUID) -> dict:
         for x, email in hist.all()
     ]
     return out
+
+
+TRADES_LIMIT = 500
+
+
+async def _account_trades(session: AsyncSession, account: TradingAccount | None, evaluation: dict | None,
+                          challenge: Challenge | None, pairs: list[dict]) -> list[dict]:
+    if account is None:
+        return []
+    start = evaluation["period_start"] if evaluation else (challenge.started_at or challenge.start_at if challenge else None)
+    end = evaluation["period_end"] if evaluation else (challenge.closed_at if challenge else None)
+    t = TradingAccountTrade
+    conds = [t.account_id == account.id, t.action.in_(("BUY", "SELL"))]
+    if end is not None:
+        conds.append(t.open_time < end)
+    if start is not None:
+        conds.append(or_(t.close_time.is_(None), t.close_time >= start))
+    rows = await session.scalars(select(t).where(*conds).order_by(t.open_time, t.mt4_order).limit(TRADES_LIMIT))
+    matched: dict[int, list[dict]] = {}
+    for p in pairs:
+        matched.setdefault(p["mt4_order"], []).append(
+            {"mt4_login": p["counter_mt4_login"], "mt4_order": p["counter_mt4_order"],
+             "open_diff_seconds": p["open_diff_seconds"]}
+        )
+    return [
+        {"mt4_order": x.mt4_order, "symbol": x.symbol, "volume": x.volume, "action": x.action, "is_open": x.is_open,
+         "open_time": x.open_time, "close_time": x.close_time, "open_price": x.open_price,
+         "close_price": x.close_price, "profit": x.profit, "commission": x.commission, "swap": x.swap,
+         "pairs": matched.get(x.mt4_order, [])}
+        for x in rows
+    ]
 
 
 def _history(session: AsyncSession, review: HedgeReview, action: str, from_status: str | None, reason: str,

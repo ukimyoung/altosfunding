@@ -94,6 +94,28 @@ class HedgeCounterpartOut(BaseModel):
     profit: float
 
 
+class HedgeTradePairRef(BaseModel):
+    mt4_login: int | None = None
+    mt4_order: int
+    open_diff_seconds: Decimal
+
+
+class HedgeTradeOut(BaseModel):
+    mt4_order: int
+    symbol: str | None = None
+    volume: Decimal | None = None
+    action: str
+    is_open: bool = False
+    open_time: datetime | None = None
+    close_time: datetime | None = None
+    open_price: Decimal | None = None
+    close_price: Decimal | None = None
+    profit: Decimal | None = None
+    commission: Decimal | None = None
+    swap: Decimal | None = None
+    pairs: list[HedgeTradePairRef] = []
+
+
 class HedgeHistoryOut(BaseModel):
     action: str
     from_status: str | None = None
@@ -108,6 +130,8 @@ class HedgeReviewDetail(HedgeReviewOut):
     evaluation: HedgeEvaluationOut | None = None
     pairs: list[HedgePairOut] = []
     counterparts: list[HedgeCounterpartOut] = []
+    trades: list[HedgeTradeOut] = []
+    trades_limit: int = 500
     history: list[HedgeHistoryOut] = []
 
 

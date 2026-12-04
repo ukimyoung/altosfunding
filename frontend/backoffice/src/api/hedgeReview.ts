@@ -100,6 +100,23 @@ export interface HedgeCounterpart {
   profit: number;
 }
 
+export interface HedgeTrade {
+  mt4_order: number;
+  symbol: string | null;
+  volume: number | string | null;
+  action: string;
+  is_open: boolean;
+  open_time: string | null;
+  close_time: string | null;
+  open_price: number | string | null;
+  close_price: number | string | null;
+  profit: number | string | null;
+  commission: number | string | null;
+  swap: number | string | null;
+  // 짝으로 잡힌 상대 계좌 주문 (없으면 빈 배열)
+  pairs: { mt4_login: number | null; mt4_order: number; open_diff_seconds: number | string }[];
+}
+
 export interface HedgeHistory {
   action: string;
   from_status: string | null;
@@ -114,6 +131,8 @@ export interface HedgeReviewDetail extends HedgeReview {
   evaluation: HedgeEvaluation | null;
   pairs: HedgePair[];
   counterparts: HedgeCounterpart[];
+  trades: HedgeTrade[];
+  trades_limit: number;
   history: HedgeHistory[];
 }
 
