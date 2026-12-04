@@ -369,6 +369,13 @@ async def apply_result(session: AsyncSession, account: TradingAccount, result: s
 
     if not settings.risk_enforce or account.status not in RESULT_STATUSES or account.status == result:
         return False
+    if result == "PASSED":
+        # 양방향 거래 점검(app.services.hedge_check)이 끝나기 전, 또는 검토 중·위반 확정이면 PASSED로 바꾸지 않는다.
+        # 점검이 끝나면 hedge_check가, '혐의 없음'이면 관리자 처리가 다시 부른다.
+        from app.services import hedge_check
+
+        if await hedge_check.gate(session, account.id) != "OK":
+            return False
     first = account.status == "CLOSED"
     await trading_rules.change_status(
         session, account, result, "EVALUATION", f"챌린지 최종 판정 {result}" + ("" if admin_id else " (자동)"), admin_id

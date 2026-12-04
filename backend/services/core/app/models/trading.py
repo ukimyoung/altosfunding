@@ -341,6 +341,9 @@ class HedgeReview(Base):
     decided_at: Mapped[datetime | None]
     decision_reason: Mapped[str | None]
     member_note: Mapped[str | None]
+    deadline_at: Mapped[datetime | None]
+    info_requested_at: Mapped[datetime | None]
+    info_request_message: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -373,4 +376,19 @@ class HedgeReviewPair(Base):
     close_match: Mapped[bool] = mapped_column(server_default="false")
     pnl_match: Mapped[bool] = mapped_column(server_default="false")
     evidence: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class HedgeReviewHistory(Base):
+    """양방향 거래 검토 처리 이력 (20261204020000)."""
+
+    __tablename__ = "hedge_review_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.hedge_reviews.id"))
+    action: Mapped[str]
+    from_status: Mapped[str | None]
+    to_status: Mapped[str | None]
+    reason: Mapped[str | None]
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

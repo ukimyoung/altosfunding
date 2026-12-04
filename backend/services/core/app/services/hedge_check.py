@@ -19,8 +19,15 @@
    서로 직접 추천인·피추천인). 출금·입금 지갑 주소는 쓰지 않는다 (사용자 결정).
 5. 기록: core.hedge_checks에 계좌당 한 줄. 짝이 1건 이상이면 core.hedge_reviews(검토 건)와 hedge_review_pairs(짝)를 만든다.
 
-1단계(지금): 기록만 한다 (hedge_reviews.mode = SHADOW). 계좌 상태·결과 메일·펀디드 발급은 그대로다.
-양방향 규칙만으로 시스템이 통과·탈락을 정하지 않는다. 결정은 관리자가 백오피스에서 한다 (3단계 화면).
+6. 합격 보류 (2단계, 2026-12-04 사용자 승인): 최종 판정 PASSED는 점검이 끝나야 계좌에 반영된다
+   (challenge_evaluation.apply_result가 gate()를 본다). 점검 때 계좌가 아직 CLOSED이면
+   - 짝 없음 → 바로 PASSED 반영 (결과 메일·펀디드 발급은 지금과 같음)
+   - 짝 있음 → 검토 건 mode = HOLD. 계좌는 CLOSED, 결과 메일·펀디드 발급 없음. 처리 목표 기한 = 3영업일(주말 제외, KST).
+   이미 PASSED였던 계좌(2단계 배포 전 판정)는 mode = SHADOW로 기록만 한다.
+   검토 건이 열려 있거나(OPEN·INFO_REQUESTED) 위반 확정(CONFIRMED)이면 관리자 '확인하기'로도 PASSED가 되지 않는다.
+
+양방향 규칙만으로 시스템이 통과·탈락을 정하지 않는다. 결정은 관리자가 한다 (app.services.hedge_review).
+HEDGE_CHECK_SECONDS = 0이면 점검도 보류도 하지 않는다 (지금까지처럼 바로 PASSED).
 """
 
 import logging
@@ -28,6 +35,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -38,6 +46,7 @@ from app.models import (
     ChallengeEvaluation,
     HedgeCheck,
     HedgeReview,
+    HedgeReviewHistory,
     HedgeReviewPair,
     MemberRelation,
     TradingAccount,
@@ -51,6 +60,39 @@ CHALLENGE = "CHALLENGE"
 LOOKBACK = timedelta(days=7)
 # 한 번에 점검할 계좌 수
 BATCH = 200
+# 관리자 결정을 기다리는 검토 상태
+OPEN_STATUSES = ("OPEN", "INFO_REQUESTED")
+SHADOW, HOLD = "SHADOW", "HOLD"
+# 처리 목표 기한 (영업일, 주말 제외 KST)
+DEADLINE_BUSINESS_DAYS = 3
+KST = ZoneInfo("Asia/Seoul")
+
+
+def enabled() -> bool:
+    return settings.hedge_check_seconds > 0
+
+
+def deadline(start: datetime, days: int = DEADLINE_BUSINESS_DAYS) -> datetime:
+    """start부터 영업일(월~금, KST) days일 뒤 같은 시각."""
+    at, added = start, 0
+    while added < days:
+        at += timedelta(days=1)
+        if at.astimezone(KST).weekday() < 5:
+            added += 1
+    return at
+
+
+async def gate(session: AsyncSession, account_id: uuid.UUID) -> str:
+    """PASSED를 계좌에 반영해도 되는가. OK · WAIT(아직 점검 전) · HOLD(검토 중이거나 위반 확정)."""
+    if not enabled():
+        return "OK"
+    checked = await session.get(HedgeCheck, account_id)
+    if checked is None:
+        return "WAIT"
+    review = await session.scalar(select(HedgeReview).where(HedgeReview.account_id == account_id))
+    if review is not None and (review.status in OPEN_STATUSES or review.status == "CONFIRMED"):
+        return "HOLD"
+    return "OK"
 
 
 @dataclass
@@ -240,7 +282,9 @@ async def evidence(session: AsyncSession, user_id: uuid.UUID, others: set[uuid.U
 
 
 async def check(session: AsyncSession, item: Item, now: datetime, refreshed: tuple[int, int] = (0, 0)) -> HedgeCheck:
-    """계좌 하나를 점검하고 기록한다. 커밋은 부르는 쪽이 한다."""
+    """계좌 하나를 점검하고 기록한다. 계좌가 아직 CLOSED이면 짝이 있을 때 보류, 없을 때 PASSED 반영. 커밋은 부르는 쪽이 한다."""
+    account = await session.get(TradingAccount, item.account_id)
+    hold = account is not None and account.status == "CLOSED"
     pairs = await find_pairs(session, item)
     counter_accounts = {p.counter_account_id for p in pairs}
     record = HedgeCheck(
@@ -255,7 +299,8 @@ async def check(session: AsyncSession, item: Item, now: datetime, refreshed: tup
         empty = {"same_user": False, "same_ips": [], "referral": None}
         review = HedgeReview(
             account_id=item.account_id, challenge_id=item.challenge_id, user_id=item.user_id,
-            status="OPEN", mode="SHADOW",
+            status="OPEN", mode=HOLD if hold else SHADOW,
+            deadline_at=deadline(now) if hold else None,
             pairs_count=len(pairs), counterpart_accounts=len(counter_accounts),
             same_user=any(e["same_user"] for e in found.values()),
             same_ip=any(e["same_ips"] for e in found.values()),
@@ -281,19 +326,58 @@ async def check(session: AsyncSession, item: Item, now: datetime, refreshed: tup
                 )
             )
         record.review_id = review.id
+        session.add(
+            HedgeReviewHistory(
+                review_id=review.id, action="HOLD" if hold else "RECORD", to_status="OPEN",
+                reason=f"짝 {len(pairs)}건 (상대 계좌 {len(counter_accounts)}개)" + ("" if hold else ", 이미 합격한 계좌라 기록만"),
+                created_at=now,
+            )
+        )
         logger.warning(
-            "양방향 거래 의심: 계좌 %s 짝 %d건 (상대 계좌 %d개, 같은 회원 %s, 같은 IP %s, 추천 관계 %s)",
-            item.account_id, len(pairs), len(counter_accounts), review.same_user, review.same_ip, review.referral,
+            "양방향 거래 의심(%s): 계좌 %s 짝 %d건 (상대 계좌 %d개, 같은 회원 %s, 같은 IP %s, 추천 관계 %s)",
+            review.mode, item.account_id, len(pairs), len(counter_accounts), review.same_user, review.same_ip,
+            review.referral,
         )
     session.add(record)
     await session.flush()
+    if hold and not pairs:
+        await apply_passed(session, account)
     return record
+
+
+async def apply_passed(session: AsyncSession, account: TradingAccount, admin_id: uuid.UUID | None = None) -> bool:
+    """점검이 끝났거나 관리자가 '혐의 없음'을 고른 계좌: 마지막 최종 판정이 PASSED면 계좌에 반영한다 (메일·펀디드 발급)."""
+    from app.services import challenge_evaluation
+
+    if account.status != "CLOSED":
+        return False
+    challenge = await session.get(Challenge, account.challenge_id) if account.challenge_id else None
+    if challenge is None:
+        return False
+    ev = ChallengeEvaluation
+    last = await session.scalar(
+        select(ev)
+        .where(ev.account_id == account.id, ev.period_end >= _cutoff(challenge))
+        .order_by(ev.created_at.desc(), ev.id.desc())
+        .limit(1)
+    )
+    if last is None or last.result != "PASSED":
+        return False
+    return await challenge_evaluation.apply_result(session, account, "PASSED", admin_id)
+
+
+def _cutoff(challenge: Challenge) -> datetime:
+    if challenge.closed_at is not None and challenge.closed_at < challenge.end_at:
+        return challenge.closed_at
+    return challenge.end_at
 
 
 async def run(sessionmaker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> dict[str, int]:
     """Worker 주기 작업 한 번: 점검할 계좌가 있으면 상대 후보를 새로 받고 계좌마다 짝을 찾아 기록한다."""
     now = now or datetime.now(UTC)
     counts = {"checked": 0, "suspected": 0, "failed": 0}
+    if not enabled():
+        return counts
     async with sessionmaker() as session:
         items = await pending(session, now)
     if not items:
