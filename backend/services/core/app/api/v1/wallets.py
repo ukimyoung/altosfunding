@@ -232,10 +232,17 @@ async def approve_deposit(
     body = body or DepositApproveBody()
     req = await svc.approve_deposit(session, admin, request_id, body.received_krw, body.received_at)
     logger.info("입금 승인 #%s (%s) by %s amount=%s", req.id, req.method, admin.id, req.amount)
-    await _notify(session, sender, req.user_id, "deposit_confirmed", {
-        "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
-        "tx_id": req.tx_hash or f"원화 입금 #{req.id}",
-    })
+    if req.method == "KRW":
+        await _notify(session, sender, req.user_id, "krw_deposit_confirmed", {
+            "request_no": f"#{req.id}", "received_krw": f"{req.received_krw:,}",
+            "rate": notify.amount_text(req.settled_rate), "fee": notify.amount_text(req.fee_usdt),
+            "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
+        })
+    else:
+        await _notify(session, sender, req.user_id, "deposit_confirmed", {
+            "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
+            "tx_id": req.tx_hash,
+        })
     return RequestProcessed(id=req.id, status=req.status, amount=as_float(req.amount), tx_hash=req.tx_hash)
 
 
@@ -245,10 +252,17 @@ async def reject_deposit(
 ) -> RequestProcessed:
     req = await svc.reject_deposit(session, admin, request_id, body.reason)
     logger.info("입금 반려 #%s by %s", req.id, admin.id)
-    await _notify(session, sender, req.user_id, "deposit_rejected", {
-        "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
-        "tx_id": req.tx_hash or f"원화 입금 #{req.id}", "reason": req.reject_reason,
-    })
+    if req.method == "KRW":
+        await _notify(session, sender, req.user_id, "krw_deposit_rejected", {
+            "request_no": f"#{req.id}", "amount": notify.amount_text(req.requested_usdt),
+            "krw_amount": f"{req.krw_amount:,}", "processed_at": notify.time_text(req.processed_at),
+            "reason": req.reject_reason,
+        })
+    else:
+        await _notify(session, sender, req.user_id, "deposit_rejected", {
+            "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
+            "tx_id": req.tx_hash, "reason": req.reject_reason,
+        })
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), tx_hash=req.tx_hash, reject_reason=req.reject_reason
     )

@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { X, Copy } from 'lucide-react';
-import type { WalletTransaction } from '../../../api/wallet';
+import type { KrwApproval, WalletTransaction } from '../../../api/wallet';
 import { REJECT_REASONS } from '../../constants/status';
 import { Toast } from '../shared/Toast';
 import { copyTextToClipboard, formatKstDateTime, formatUsdMoney } from '../../utils/utils';
-import { getWalletStatusBadge } from '../../utils/walletDisplay';
+import { getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit } from '../../utils/walletDisplay';
+import { KrwDepositSection, type KrwApprovalState } from './KrwDepositSection';
 
 interface TransactionDetailModalProps {
   transfer: WalletTransaction;
   dark: boolean;
   mode: 'readonly' | 'approval';
   onClose: () => void;
-  onApprove?: (requestId: string | number, txHash?: string) => void | Promise<void>;
+  onApprove?: (
+    requestId: string | number,
+    txHash?: string,
+    krw?: KrwApproval,
+  ) => void | Promise<void>;
   onReject?: (requestId: string | number, reason: string) => void | Promise<void>;
 }
 
@@ -30,6 +35,11 @@ export function TransactionDetailModal({
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [txHashInput, setTxHashInput] = useState(transfer.tx_hash ?? '');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
+  // 원화 입금: 받은 원화·입금 시각·미리 계산 결과
+  const isKrw = isKrwDeposit(transfer);
+  const [krwApproval, setKrwApproval] = useState<KrwApprovalState | null>(null);
+  const krwEditable =
+    mode === 'approval' && isKrw && (transfer.status === 'PENDING' || transfer.status === 'EXPIRED');
 
   const t = {
     surface: dark ? '#0F1829' : '#ffffff',
@@ -54,7 +64,8 @@ export function TransactionDetailModal({
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
-  }[transfer.display_tx_type] || {
+    KRW: { bg: 'rgba(37,99,235,0.1)', color: '#2563EB', border: 'rgba(37,99,235,0.2)' },
+  }[isKrw ? 'KRW' : transfer.display_tx_type] || {
     bg: 'rgba(255,255,255,0.08)',
     color: '#8B8FA8',
     border: 'rgba(255,255,255,0.08)',
@@ -69,7 +80,7 @@ export function TransactionDetailModal({
   const withdrawalAmount = Math.abs(transfer.amount);
   const withdrawalFee = Math.abs(transfer.fee);
   const withdrawalNetAmount = withdrawalAmount - withdrawalFee;
-  const shouldShowTxHash = transfer.source !== 'PAYOUT_REQ';
+  const shouldShowTxHash = transfer.source !== 'PAYOUT_REQ' && !isKrw;
   const requiresTxHash = isWithdrawal && transfer.source !== 'PAYOUT_REQ';
   const txHashValue = requiresTxHash ? txHashInput : (transfer.tx_hash ?? '');
   const txHashBadge = requiresTxHash
@@ -115,11 +126,18 @@ export function TransactionDetailModal({
   const isRejectConfirmDisabled =
     !rejectReason || (rejectReason === '직접 입력' && !customReason.trim());
 
-  const isApproveConfirmDisabled = mode === 'approval' && requiresTxHash && !txHashInput.trim();
+  const isApproveConfirmDisabled =
+    mode === 'approval' && ((requiresTxHash && !txHashInput.trim()) || (krwEditable && !krwApproval));
 
   const handleConfirmApprove = () => {
     setShowApproveConfirm(false);
-    void onApprove?.(transfer.id, requiresTxHash ? txHashInput.trim() : undefined);
+    void onApprove?.(
+      transfer.id,
+      requiresTxHash ? txHashInput.trim() : undefined,
+      krwEditable && krwApproval
+        ? { received_krw: krwApproval.received_krw, received_at: krwApproval.received_at }
+        : undefined,
+    );
   };
 
   const handleConfirmReject = () => {
@@ -161,7 +179,17 @@ export function TransactionDetailModal({
             입출금 승인
           </div>
           <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.6, marginBottom: 24 }}>
-            해당 입출금 요청을 승인하시겠습니까?
+            {krwEditable && krwApproval?.preview ? (
+              <>
+                받은 금액 ₩{krwApproval.received_krw.toLocaleString('ko-KR')}으로{' '}
+                <strong style={{ color: '#16A34A' }}>
+                  {formatUsdMoney(krwApproval.preview.credited_usdt)}
+                </strong>
+                를 회원 지갑에 적립합니다. 승인하시겠습니까?
+              </>
+            ) : (
+              '해당 입출금 요청을 승인하시겠습니까?'
+            )}
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button
@@ -461,9 +489,18 @@ export function TransactionDetailModal({
             </div>
           </div>
 
+          {isKrw && (
+            <KrwDepositSection
+              transfer={transfer}
+              t={t}
+              editable={krwEditable}
+              onChange={setKrwApproval}
+            />
+          )}
+
           {/* Detail Fields */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-            <DetailField label="유형" value={transfer.display_tx_type} badge={typeBadge} t={t} />
+            <DetailField label="유형" value={getWalletTypeLabel(transfer)} badge={typeBadge} t={t} />
             <DetailField label="출처 계좌" value={transfer.source_account || '—'} t={t} />
             {shouldShowTxHash && (
               <div>
@@ -560,8 +597,12 @@ export function TransactionDetailModal({
             {transfer.reject_reason && (
               <DetailField label="반려 사유" value={transfer.reject_reason} t={t} />
             )}
-            <DetailField label="네트워크" value={transfer.network || '—'} t={t} />
-            <DetailField label="지갑 주소" value={transfer.wallet_address || '—'} t={t} mono />
+            {!isKrw && (
+              <>
+                <DetailField label="네트워크" value={transfer.network || '—'} t={t} />
+                <DetailField label="지갑 주소" value={transfer.wallet_address || '—'} t={t} mono />
+              </>
+            )}
             <DetailField label="일시" value={formatKstDateTime(transfer.created_at)} t={t} />
           </div>
 

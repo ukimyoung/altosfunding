@@ -80,3 +80,22 @@ export const listKrwDepositSettingsHistory = async (page = 1, size = 20): Promis
 
 export const refreshKrwRate = async (): Promise<KrwDepositOverview> =>
   (await api.post<KrwDepositOverview>(`${BASE}/rate/refresh`)).data;
+
+// 원화 입금 승인 전 미리 계산 — 받은 원화·입금 시각으로 적립할 USDT
+export interface KrwSettlementPreview {
+  received_krw: number;
+  received_at: string;
+  on_time: boolean;
+  rate: number;
+  rate_basis: 'QUOTE' | 'CURRENT';
+  credited_usdt: number;
+  fee_usdt: number;
+  requested_usdt: number;
+  difference_krw: number;
+}
+
+export const previewKrwSettlement = async (
+  requestId: string | number,
+  body: { received_krw: number; received_at?: string },
+): Promise<KrwSettlementPreview> =>
+  (await api.post<KrwSettlementPreview>(`${BASE}/requests/${requestId}/preview`, body)).data;

@@ -244,3 +244,21 @@ def test_usdt_deposit_unchanged(client, admin_headers, trader):  # noqa: F811
     assert _approve(client, admin_headers, rid).json()["amount"] == 50
     assert client.post("/api/v1/admin/krw-deposit/requests/%d/preview" % rid, headers=admin_headers,
                        json={"received_krw": 1}).json()["error_code"] == "request_not_found"
+
+
+def test_krw_mails(client, krw_on, trader, sent_emails):  # noqa: F811
+    run_sql("update core.users set locale = 'ko' where email = 'target@example.com'")
+    rid = _request(client, trader).json()["request_id"]
+    sent_emails.clear()
+    assert _approve(client, krw_on, rid, received_krw=150000).status_code == 200
+    (mail,) = sent_emails
+    assert mail["purpose"] == "krw_deposit_confirmed"
+    assert mail["subject"] == "[Altos Funding] 원화 입금 98.86 USDT 충전이 완료되었습니다"
+    assert "150,000원" in mail["html"] and "1,487.40원" in mail["html"] and "1.98 USDT" in mail["html"]
+
+    rid = _request(client, trader, amount=50).json()["request_id"]
+    sent_emails.clear()
+    client.post(f"/api/v1/admin/wallets/deposits/{rid}/reject", headers=krw_on, json={"reason": "입금 확인 안 됨"})
+    (mail,) = sent_emails
+    assert mail["purpose"] == "krw_deposit_rejected" and "입금 확인 안 됨" in mail["html"]
+    assert "75,858원" in mail["html"] and "50.00 USDT" in mail["html"]
