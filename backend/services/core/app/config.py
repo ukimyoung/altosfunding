@@ -138,6 +138,13 @@ class Settings(BaseSettings):
     # 2단계 조치: Max Drawdown 위반 → 전량 청산·ReadOnly·FAILED, 펀디드 Daily Loss → 그날 청산·정지,
     # 대회 종료 → 전량 청산, 최종 판정 → 계좌 상태 PASSED/FAILED. false면 1단계처럼 기록만 한다.
     risk_enforce: bool = True
+    # 계좌 간 양방향(반대 방향) 거래 점검 (Worker, 2026-12-04 사용자 결정). 대회가 끝나 기존 룰로 합격한 챌린지 계좌를
+    # 같은 시기 다른 챌린지 계좌 거래와 비교해 짝을 기록한다. 결정은 관리자가 한다 (시스템이 상태를 바꾸지 않음). 0이면 끔.
+    hedge_check_seconds: float = 60
+    # 짝 기준: 진입 시각 차이(초). 가산점: 청산 시각 차이(초), 손익 크기 비율(작은 쪽 ÷ 큰 쪽) 이상
+    hedge_open_window_seconds: float = 5
+    hedge_close_window_seconds: float = 5
+    hedge_pnl_match_ratio: float = 0.8
 
     # Sumsub KYC. 비어 있으면 본인 인증 시작(토큰 발급)과 웹훅을 막는다. 상태 조회는 된다.
     sumsub_app_token: str = ""
