@@ -586,7 +586,7 @@ const ACTIONS: Record<HedgeReviewAction, ActionSpec> = {
     field: '위반 판단 사유 (필수)',
     required: true,
     description: () =>
-      '챌린지 계좌가 탈락(FAILED)으로 바뀝니다. 참가비 환불은 없습니다. 상대 계좌 회원은 자동으로 조치되지 않으니 필요하면 회원 관리에서 직접 처리하고 회원 메모에 남겨 주세요.',
+      '챌린지 계좌가 탈락(FAILED)으로 바뀌고 회원에게 불합격 메일(규정 위반·환불 없음·이의는 1:1 문의)이 발송됩니다. 아래 사유는 내부 기록용이며 메일에 들어가지 않습니다. 상대 계좌 회원은 자동으로 조치되지 않으니 필요하면 회원 관리에서 직접 처리하고 회원 메모에 남겨 주세요.',
   },
   'request-info': {
     action: 'request-info',
@@ -596,7 +596,7 @@ const ACTIONS: Record<HedgeReviewAction, ActionSpec> = {
     field: '회원에게 요청할 내용 (필수)',
     required: true,
     description: () =>
-      '상태가 소명 요청으로 바뀌고 요청 내용이 기록됩니다. 회원 답변은 1:1 문의로 받습니다. 회원 안내 메일은 다음 단계(회원 화면·메일)에서 연결됩니다.',
+      '상태가 소명 요청으로 바뀌고, 아래 요청 내용이 회원에게 메일로 그대로 발송됩니다. 회원 답변은 1:1 문의로 받습니다.',
   },
   reopen: {
     action: 'reopen',
