@@ -14,10 +14,10 @@
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -25,7 +25,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Mt4AccountIssuedHistory, Product, TradingAccount, User
 from app.security import generate_human_code
 from app.services import ib_commission, jobs, mt4, reward_admin
-from app.services.wallet import USER_WALLET, Line, _change_balance, _post_journal, get_wallet
+from app.services.wallet import KST, USER_WALLET, Line, _change_balance, _post_journal, get_wallet
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,9 @@ ORDER_PENDING = "LIABILITY:ORDER_PENDING"
 CHALLENGE_SALES = "REVENUE:CHALLENGE_SALES"
 
 MAX_QUANTITY = 10
+# 회원 1명이 하루(한국 시간 0시~24시)에 살 수 있는 챌린지 계좌 수.
+# 발급 실패로 자동 환불된 계좌는 세지 않는다. 웹 StartNewChallengePage의 DAILY_PURCHASE_LIMIT와 같게 둔다.
+DAILY_PURCHASE_LIMIT = 10
 
 # 주문 상태
 PENDING, COMPLETED, REFUNDED, FAILED = "PENDING", "COMPLETED", "REFUNDED", "FAILED"
@@ -70,6 +73,40 @@ async def _new_order_id(session: AsyncSession, now: datetime) -> str:
     raise AppError(500, "id_generation_failed", "주문 번호를 만들지 못했습니다.")
 
 
+# ── 하루 구매 한도 ──────────────────────────────────────────
+
+
+def kst_day_range(now: datetime) -> tuple[datetime, datetime]:
+    """now가 속한 한국 시간 하루 [0시, 다음날 0시)."""
+    start = datetime.combine(now.astimezone(KST).date(), time(0, 0), tzinfo=KST)
+    return start, start + timedelta(days=1)
+
+
+async def daily_purchased(session: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> int:
+    """오늘(한국 시간) 산 챌린지 계좌 수. 발급 실패로 환불된 수량과 실패 주문은 빼고 센다."""
+    start, end = kst_day_range(now or _now())
+    used = await session.scalar(
+        select(func.coalesce(func.sum(ChallengeOrder.quantity - ChallengeOrder.refunded_quantity), 0)).where(
+            ChallengeOrder.user_id == user_id,
+            ChallengeOrder.status != FAILED,
+            ChallengeOrder.created_at >= start,
+            ChallengeOrder.created_at < end,
+        )
+    )
+    return int(used or 0)
+
+
+async def daily_limit_status(session: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> dict:
+    now = now or _now()
+    used = await daily_purchased(session, user_id, now)
+    return {
+        "limit": DAILY_PURCHASE_LIMIT,
+        "used": used,
+        "remaining": max(DAILY_PURCHASE_LIMIT - used, 0),
+        "resets_at": kst_day_range(now)[1],
+    }
+
+
 # ── 결제 ────────────────────────────────────────────────────
 
 
@@ -96,6 +133,19 @@ async def purchase(
     if challenge.group_size is not None and challenge.current_participants + quantity > challenge.group_size:
         remaining = max(challenge.group_size - challenge.current_participants, 0)
         raise AppError(409, "challenge_full", f"대회 정원이 부족합니다 (남은 자리 {remaining}개).")
+
+    # 하루 구매 한도: 같은 회원의 동시 결제가 함께 한도를 넘지 않게 회원 단위로 잠근 뒤 센다
+    await session.execute(
+        text("select pg_advisory_xact_lock(hashtext('core.challenge_daily_limit:' || :uid))"), {"uid": str(user.id)}
+    )
+    used_today = await daily_purchased(session, user.id, now)
+    if used_today + quantity > DAILY_PURCHASE_LIMIT:
+        remaining = max(DAILY_PURCHASE_LIMIT - used_today, 0)
+        raise AppError(
+            400, "daily_purchase_limit",
+            f"챌린지는 하루(한국 시간 기준)에 {DAILY_PURCHASE_LIMIT}개까지만 구매할 수 있습니다 (오늘 남은 수량 {remaining}개).",
+            data={"limit": DAILY_PURCHASE_LIMIT, "used": used_today, "remaining": remaining},
+        )
 
     unit = unit_price_of(product)
     total = unit * quantity

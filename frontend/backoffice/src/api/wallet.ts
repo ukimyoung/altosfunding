@@ -23,6 +23,14 @@ export interface WalletTransaction {
   description: string | null;
   reject_reason: string | null;
   created_at: string;
+  processed_at?: string | null;
+  // 원화(KRW) 입금 (method === 'KRW')
+  method?: 'USDT' | 'KRW';
+  krw_amount?: number | null;
+  received_krw?: number | null;
+  requested_usdt?: number | null;
+  sender_name?: string | null;
+  quote_expires_at?: string | null;
 }
 
 export interface ListWalletRequestsResponse {
@@ -121,8 +129,17 @@ export interface RejectPayoutRequestParams {
   note: string;
 }
 
-export const approveDepositRequest = async (requestId: string | number): Promise<void> => {
-  await api.post(`/v1/admin/wallets/deposits/${requestId}/approve`);
+// 원화 입금 승인 때 실제 받은 원화와 입금 시각 (USDT 입금은 비움)
+export interface KrwApproval {
+  received_krw: number;
+  received_at?: string;
+}
+
+export const approveDepositRequest = async (
+  requestId: string | number,
+  krw?: KrwApproval,
+): Promise<void> => {
+  await api.post(`/v1/admin/wallets/deposits/${requestId}/approve`, krw);
 };
 
 export const rejectDepositRequest = async (

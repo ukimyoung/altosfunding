@@ -15,6 +15,9 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
   MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
+- 원화 입금 기준 환율: 1분마다(FX_RATE_SECONDS) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다
+  (app.services.krw_deposit.collect). 실패해도 다른 작업에는 영향 없고, 오래된 환율로는 견적을 내지 않는다.
+- 원화 입금 신청 만료: 1분마다 송금 기한(quote_expires_at)이 지난 PENDING 신청을 EXPIRED로 바꾼다 (krw_deposit.expire_due).
 - 생존 기록: core.worker_heartbeats에 마지막 실행 시각과 결과를 남긴다 (GET /api/v1/admin/system/worker).
 
 주기 작업은 각자 따로 돈다. 수동 메일을 오래 보내는 중에도 챌린지 회차는 제때 바뀐다.
@@ -39,7 +42,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import hedge_check, jobs, mt4_ingest, mt4_monitor, partner_sync, trading_rules
+from app.services import hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, trading_rules
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
 from app.services.files import public_base_url
@@ -113,6 +116,9 @@ class Worker:
                 # MT4 연결 확인은 1분마다라 정상이면 남기지 않는다 (실패는 mt4_monitor가 ERROR로 남기고 상태 줄에도 나온다).
                 elif name == "mt4" and all(v in ("OK", "미설정") for v in result.values()):
                     pass
+                # 환율은 1분마다 값이 나와서 상태 줄에만 보인다 (실패는 아래 except에서 남긴다).
+                elif name == "fx_rate":
+                    pass
                 elif any(result.values()):
                     logger.info("%s: %s", name, result)
             except Exception as exc:
@@ -179,7 +185,7 @@ class Worker:
 
         next_start = state["next_start"]
         logger.info(
-            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] 양방향점검[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
+            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] 양방향점검[%s] 환율[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
             "진행 중 대회 %d, 대기 작업 %d",
             result("challenges"),
             result("manual_emails"),
@@ -190,6 +196,7 @@ class Worker:
             result("trading_rules"),
             result("equity_watch"),
             result("hedge_check"),
+            result("fx_rate"),
             state["schedules"],
             state["pending_rounds"],
             f"{next_start:%Y-%m-%d %H:%M} UTC" if next_start else "없음",
@@ -204,6 +211,8 @@ class Worker:
         loops = [
             self._every("challenges", tick, lambda: self._session_task(run_challenges)),
             self._every("manual_emails", tick, lambda: self._session_task(run_manual_emails)),
+            # 원화 입금 신청 송금 기한 지나면 EXPIRED (늦게 들어온 입금은 관리자가 그 뒤에도 승인할 수 있다)
+            self._every("krw_expire", tick, lambda: self._session_task(krw_deposit.expire_due)),
             self._every("job_queue", settings.worker_poll_seconds, lambda: run_job_queue(self.sessionmaker)),
             self._every("heartbeat", tick, self.heartbeat),
             self._every("mt4", settings.mt4_check_seconds, lambda: mt4_monitor.check(self.sessionmaker)),
@@ -216,6 +225,8 @@ class Worker:
                     lambda: mt4_ingest.run_challenge(self.sessionmaker),
                 )
             )
+        if settings.fx_rate_seconds > 0:
+            loops.append(self._every("fx_rate", settings.fx_rate_seconds, lambda: krw_deposit.collect(self.sessionmaker)))
         if settings.partner_sync_interval_minutes > 0:
             loops.append(
                 self._every(
@@ -261,12 +272,12 @@ async def main() -> None:
 
 
 class _QuietBalances(logging.Filter):
-    """5초마다 부르는 잔고 일괄 조회와 1분마다 부르는 MT4 연결 확인의 정상 응답(httpx INFO)은 로그에 남기지 않는다.
+    """5초마다 부르는 잔고 일괄 조회, 1분마다 부르는 MT4 연결 확인·환율 조회의 정상 응답(httpx INFO)은 로그에 남기지 않는다.
     실패 응답은 그대로 남긴다."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        quiet = "/api/mt4/accounts/balances" in message or "/api/mt4/server/time" in message
+        quiet = any(path in message for path in ("/api/mt4/accounts/balances", "/api/mt4/server/time", "/v1/ticker"))
         return not (quiet and " 200 " in message)
 
 

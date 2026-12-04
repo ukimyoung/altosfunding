@@ -371,6 +371,73 @@ DEFAULT_TEMPLATES.update(
     }
 )
 
+# 원화(KRW) 입금 승인·거절 (2026-12-05 4단계). 금액이 다르거나 기한이 지나 다시 계산한 경우도 실제 적립 값으로 안내한다.
+DEFAULT_TEMPLATES.update(
+    {
+        "krw_deposit_confirmed": {
+            "name": "원화 입금 승인",
+            "description": "관리자가 원화(KRW) 입금을 확인·승인해 USDT를 충전했을 때",
+            "variables": ["user_name", "request_no", "received_krw", "rate", "fee", "amount", "processed_at"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Your KRW deposit is complete ({{ amount }} USDT)",
+                    "html": _H2 + "KRW Deposit Successful</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>We have confirmed your KRW transfer and credited USDT to your wallet.</p>\n"
+                    + _rows(
+                        ("Request No", "{{ request_no }}"), ("KRW Received", "₩{{ received_krw }}"),
+                        ("Exchange Rate", "1 USDT = ₩{{ rate }}"), ("Fee", "{{ fee }} USDT"),
+                        ("Credited Amount", "{{ amount }} USDT"), ("Date", "{{ processed_at }}"),
+                    )
+                    + "\n<p>If the amount received was different from the amount shown, or the transfer arrived after the deadline, "
+                    "the USDT was recalculated from the amount received and the exchange rate at the time we checked it.</p>\n"
+                    "<p>You can check your deposit history in My Profile &gt; My Asset.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 원화 입금 {{ amount }} USDT 충전이 완료되었습니다",
+                    "html": _H2 + "원화 입금 완료</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>보내 주신 원화 입금이 확인되어 USDT가 충전되었습니다.</p>\n"
+                    + _rows(
+                        ("신청 번호", "{{ request_no }}"), ("받은 금액", "{{ received_krw }}원"),
+                        ("적용 환율", "1 USDT = {{ rate }}원"), ("수수료", "{{ fee }} USDT"),
+                        ("충전 금액", "{{ amount }} USDT"), ("처리 일시", "{{ processed_at }}"),
+                    )
+                    + "\n<p>안내한 금액과 다르게 입금되었거나 송금 기한이 지나 입금된 경우, 실제 받은 금액과 확인 시점 환율로 다시 계산해 충전했습니다.</p>\n"
+                    "<p>입금 내역은 My Profile &gt; My Asset에서 확인할 수 있습니다.</p>",
+                },
+            },
+        },
+        "krw_deposit_rejected": {
+            "name": "원화 입금 거절",
+            "description": "관리자가 원화(KRW) 입금 신청을 거절했을 때",
+            "variables": ["user_name", "request_no", "amount", "krw_amount", "processed_at", "reason"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Your KRW deposit request was rejected",
+                    "html": _H2 + "KRW Deposit Rejected</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>Your KRW deposit request has been rejected.</p>\n"
+                    + _rows(
+                        ("Request No", "{{ request_no }}"), ("Requested Amount", "{{ amount }} USDT"),
+                        ("Amount to Send", "₩{{ krw_amount }}"), ("Date", "{{ processed_at }}"),
+                        ("Rejected Reason", "{{ reason }}"),
+                    )
+                    + "\n<p>If you have already sent the money, please contact us through <strong>1:1 Inquiry</strong> on our website.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 원화 입금 신청이 거절되었습니다",
+                    "html": _H2 + "원화 입금 거절</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>원화 입금 신청이 거절되었습니다.</p>\n"
+                    + _rows(
+                        ("신청 번호", "{{ request_no }}"), ("신청 금액", "{{ amount }} USDT"),
+                        ("입금 안내 금액", "{{ krw_amount }}원"), ("처리 일시", "{{ processed_at }}"),
+                        ("거절 사유", "{{ reason }}"),
+                    )
+                    + "\n<p>이미 송금하셨다면 웹사이트의 <strong>1:1 문의</strong>로 연락해 주세요.</p>",
+                },
+            },
+        },
+    }
+)
+
 # 기존 서버에서 옮겨 온 템플릿(입출금·챌린지·KYC 등). 각 기능을 Core로 옮길 때 연결한다.
 DEFAULT_TEMPLATES.update(LEGACY_TEMPLATES)
 

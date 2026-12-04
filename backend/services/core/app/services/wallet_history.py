@@ -3,15 +3,19 @@
 입금 요청과 출금 요청을 한 목록으로 합친다. 두 테이블은 번호 시퀀스를 같이 써서 id가 겹치지 않는다.
 상태 표시: 입금 PENDING/APPROVED/REJECTED, 출금 REQUESTED/APPROVED/REJECTED → Pending / Completed / Failed
 
+원화(KRW) 입금(method='KRW')도 입금 요청이다. 송금 기한이 지난 신청(EXPIRED)은 늦게 들어온 입금을 승인할 수 있게
+백오피스에서는 기한 뒤 KRW_EXPIRED_PENDING_HOURS 동안 승인 대기(Pending)에 남기고, 그 뒤와 웹에서는 Failed로 보여 준다.
+회원이 취소한 신청(CANCELLED)은 Failed.
+
 백오피스 목록에는 펀디드 수익 출금 신청(Payout, source PAYOUT_REQ)도 합친다 (같은 번호 시퀀스).
   REQUESTED·FAILED → Pending(승인 대기 — FAILED는 다시 승인하거나 거절), APPROVED → Processing(Worker 지급 중),
   EXECUTED → Completed, REJECTED → Failed. 기존 화면과 같이 방향은 OUT(펀디드 계좌에서 나가는 돈)으로 보여 준다.
 """
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import String, case, cast, func, literal, null, or_, select, union_all
+from sqlalchemy import BigInteger, DateTime, String, case, cast, func, literal, null, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import DepositRequest, PayoutRequest, User, WithdrawalRequest
@@ -19,6 +23,7 @@ from app.services.wallet import as_float, day_range
 
 EXTERNAL_WALLET = "External Wallet"
 PAYOUT = "Payout"
+KRW_EXPIRED_PENDING_HOURS = 72
 REFERENCE_TYPES = {"DEPOSIT_REQ": "deposit_request", "WITHDRAW_REQ": "withdrawal_request", "PAYOUT_REQ": "payout_request"}
 
 
@@ -28,6 +33,18 @@ def _display_status(status_col):
         (status_col == "APPROVED", literal("Completed")),
         else_=literal("Failed"),
     )
+
+
+def _deposit_display_status(admin: bool):
+    whens = [(DepositRequest.status == "PENDING", literal("Pending"))]
+    if admin:
+        whens.append((
+            (DepositRequest.status == "EXPIRED")
+            & (DepositRequest.quote_expires_at > func.now() - timedelta(hours=KRW_EXPIRED_PENDING_HOURS)),
+            literal("Pending"),
+        ))
+    whens.append((DepositRequest.status == "APPROVED", literal("Completed")))
+    return case(*whens, else_=literal("Failed"))
 
 
 def _payout_display_status(status_col):
@@ -54,16 +71,24 @@ def _requests_union(*, payouts: str | None = None):
         DepositRequest.amount.label("amount"),
         cast(literal(0), DepositRequest.amount.type).label("fee"),
         DepositRequest.status.label("status"),
-        _display_status(DepositRequest.status).label("display_status"),
+        _deposit_display_status(payouts == "admin").label("display_status"),
         DepositRequest.tx_hash.label("tx_hash"),
         DepositRequest.network.label("network"),
         cast(null(), String).label("wallet_address"),
         DepositRequest.reject_reason.label("reject_reason"),
-        literal("입금 요청").label("description"),
+        case(
+            (DepositRequest.method == "KRW", literal("원화 입금 요청")), else_=literal("입금 요청")
+        ).label("description"),
         DepositRequest.processed_at.label("processed_at"),
         DepositRequest.created_at.label("created_at"),
         literal(EXTERNAL_WALLET).label("display_tx_type"),
         cast(null(), String).label("source_account"),
+        DepositRequest.method.label("method"),
+        DepositRequest.krw_amount.label("krw_amount"),
+        DepositRequest.received_krw.label("received_krw"),
+        DepositRequest.requested_usdt.label("requested_usdt"),
+        DepositRequest.sender_name.label("sender_name"),
+        DepositRequest.quote_expires_at.label("quote_expires_at"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -84,6 +109,12 @@ def _requests_union(*, payouts: str | None = None):
         WithdrawalRequest.created_at,
         literal(EXTERNAL_WALLET),
         cast(null(), String),
+        literal("USDT"),
+        cast(null(), BigInteger),
+        cast(null(), BigInteger),
+        cast(null(), DepositRequest.amount.type),
+        cast(null(), String),
+        cast(null(), DateTime(timezone=True)),
     )
     parts = [deposits, withdrawals]
     if payouts:
@@ -111,6 +142,12 @@ def _requests_union(*, payouts: str | None = None):
                 PayoutRequest.executed_at if wallet_view else PayoutRequest.created_at,
                 literal(PAYOUT),
                 cast(PayoutRequest.mt4_login, String),
+                literal("USDT"),
+                cast(null(), BigInteger),
+                cast(null(), BigInteger),
+                cast(null(), DepositRequest.amount.type),
+                cast(null(), String),
+                cast(null(), DateTime(timezone=True)),
             )
         if wallet_view:
             stmt = stmt.where(PayoutRequest.status == "EXECUTED")
@@ -133,6 +170,20 @@ def _iso(value: datetime | None) -> str | None:
 
 def _page(items: list, total: int, page: int, size: int) -> dict:
     return {"items": items, "total": total, "page": page, "size": size, "pages": math.ceil(total / size) if size else 0}
+
+
+def _krw_fields(row) -> dict:
+    """원화 입금이면 원화 금액·송금인 명 등을 붙인다 (USDT 입금·출금은 method만)."""
+    if row.method != "KRW":
+        return {"method": row.method}
+    return {
+        "method": "KRW",
+        "krw_amount": row.krw_amount,
+        "received_krw": row.received_krw,
+        "requested_usdt": as_float(row.requested_usdt),
+        "sender_name": row.sender_name,
+        "quote_expires_at": _iso(row.quote_expires_at),
+    }
 
 
 # ── 웹: 내 거래 내역 ────────────────────────────────────────
@@ -185,6 +236,7 @@ async def list_my_transactions(
                 "description": row.description,
                 "balance_after": None,
                 "reject_reason": row.reject_reason,
+                **_krw_fields(row),
             }
         )
     return _page(items, total, page, size)
@@ -207,7 +259,7 @@ def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: s
         stmt = stmt.where(
             or_(
                 User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), r.c.tx_hash.ilike(kw),
-                r.c.wallet_address.ilike(kw), r.c.source_account.ilike(kw),
+                r.c.wallet_address.ilike(kw), r.c.source_account.ilike(kw), r.c.sender_name.ilike(kw),
             )
         )
     if display_tx_type and display_tx_type.lower() != "all":
@@ -242,6 +294,7 @@ def _admin_item(row) -> dict:
         "fee": as_float(row.fee),
         "processed_at": _iso(row.processed_at),
         "created_at": _iso(row.created_at),
+        **_krw_fields(row),
     }
 
 
@@ -330,6 +383,8 @@ async def admin_totals(
         stmt = select(func.coalesce(func.sum(model.amount), 0)).where(model.status == "APPROVED")
         if kw:
             conds = [User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), model.tx_hash.ilike(kw)]
+            if model is DepositRequest:
+                conds.append(model.sender_name.ilike(kw))
             if address_col is not None:
                 conds.append(address_col.ilike(kw))
             stmt = stmt.join(User, User.id == model.user_id).where(or_(*conds))

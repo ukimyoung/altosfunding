@@ -35,7 +35,7 @@ class ConsoleEmailSender:
         self.sent: list[dict[str, str]] = []
 
     async def send(self, to: str, mail: RenderedEmail, kind: str, meta: dict[str, str] | None = None) -> str | None:
-        record = {"email": to, "purpose": kind, "subject": mail.subject, **(meta or {})}
+        record = {"email": to, "purpose": kind, "subject": mail.subject, "html": mail.html, **(meta or {})}
         self.sent.append(record)
         extra = " ".join(f"{k}={v}" for k, v in (meta or {}).items())
         logger.warning("[console email] %s → %s: %s %s", kind, to, mail.subject, extra)

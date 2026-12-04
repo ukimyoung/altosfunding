@@ -55,6 +55,12 @@ export const startNewChallengeEn: StartNewChallengeTranslations = {
   quantityLabel: 'Quantity',
   account: 'Account',
   accounts: 'Accounts',
+  dailyLimitInfo: 'Daily limit: {limit} accounts (resets at 00:00 KST) · {remaining} left today',
+  dailyLimitReachedTitle: 'Daily Purchase Limit',
+  dailyLimitReached:
+    'You can purchase up to {limit} challenge accounts per day. You have reached today\'s limit. Please try again after 00:00 KST.',
+  dailyLimitExceeded:
+    'You can purchase up to {limit} challenge accounts per day. You can buy {remaining} more today.',
 
   orderSummary: 'Order Summary',
   challengeAccountType: 'Challenge Account Type',

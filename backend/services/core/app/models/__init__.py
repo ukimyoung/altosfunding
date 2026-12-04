@@ -53,6 +53,7 @@ from app.models.user import (
 )
 from app.models.wallet import (
     DepositRequest,
+    FxRate,
     JournalEntry,
     JournalLine,
     LedgerAccount,
@@ -65,6 +66,7 @@ from app.models.wallet import (
 )
 
 __all__ = [
+    "FxRate",
     "AccountDailyStat",
     "AccountRiskState",
     "RuleViolation",

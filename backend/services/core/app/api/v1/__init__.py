@@ -2,8 +2,8 @@ from fastapi import APIRouter
 
 from app.api.v1.account import router as account_router
 from app.api.v1.admin_accounts import router as admin_accounts_router
-from app.api.v1.admin_hedge_reviews import router as admin_hedge_reviews_router
 from app.api.v1.admin_affiliate import router as admin_affiliate_router
+from app.api.v1.admin_hedge_reviews import router as admin_hedge_reviews_router
 from app.api.v1.admin_partner_members import router as admin_partner_members_router
 from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.affiliate import router as affiliate_router
@@ -21,6 +21,8 @@ from app.api.v1.faq import admin_router as admin_faq_router
 from app.api.v1.faq import public_router as faq_router
 from app.api.v1.files import router as files_router
 from app.api.v1.google import router as google_router
+from app.api.v1.krw_deposit import admin_router as admin_krw_deposit_router
+from app.api.v1.krw_deposit import router as krw_deposit_router
 from app.api.v1.kyc import router as kyc_router
 from app.api.v1.manual_email import router as admin_manual_email_router
 from app.api.v1.mt4_account_issued_history import (
@@ -71,3 +73,5 @@ router.include_router(affiliate_router)
 router.include_router(admin_accounts_router)
 router.include_router(payouts_router)
 router.include_router(admin_hedge_reviews_router)
+router.include_router(admin_krw_deposit_router)
+router.include_router(krw_deposit_router)

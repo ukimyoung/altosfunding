@@ -61,6 +61,10 @@ export interface StartNewChallengeTranslations {
   quantityLabel: string;
   account: string;
   accounts: string;
+  dailyLimitInfo: string;
+  dailyLimitReachedTitle: string;
+  dailyLimitReached: string;
+  dailyLimitExceeded: string;
 
   // Order summary
   orderSummary: string;

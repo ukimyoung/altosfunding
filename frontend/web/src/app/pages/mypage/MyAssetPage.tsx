@@ -49,6 +49,8 @@ import { getKycStatus } from '@/api/kyc';
 import { sendVerificationEmail } from '@/api/signup';
 import { applyScopedSearchParams, createScopedSearchParams } from '@/app/utils/url/queryParams';
 import { useLocale } from '@/app/i18n/LocaleContext';
+import { krwDepositTranslations } from '@/app/i18n/locales/mypage/krwDeposit';
+import { KrwDepositPanel, useKrwDepositConfig } from '@/app/components/mypage/KrwDepositPanel';
 import type { MyAssetTranslations } from '@/app/i18n/translations';
 
 type TransactionStatus = 'Completed' | 'Pending' | 'Failed';
@@ -70,9 +72,15 @@ interface UnifiedTransaction {
   status: TransactionStatus;
   rejectReason?: string;
   transactionCategory?: 'deposit' | 'withdraw';
+  // 원화 입금: 안내한(또는 실제 받은) 원화 금액
+  krwAmount?: number;
 }
 
 type UnifiedTransactionRow = UnifiedTransaction;
+
+const BANK_TRANSFER = 'Bank Transfer';
+// 네트워크 칸을 보여 주는 유형 (외부 지갑 = USDT 네트워크, 계좌 입금 = KRW)
+const hasNetworkColumn = (type: string) => type === 'External Wallet' || type === BANK_TRANSFER;
 
 const ASSET_QUERY_KEYS = {
   start: 'start',
@@ -266,7 +274,7 @@ const getStatusFilterLabel = (
 
 export function MyAssetPage() {
   const navigate = useNavigate();
-  const { T } = useLocale();
+  const { T, locale } = useLocale();
   const text = T.myAsset;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -283,6 +291,17 @@ export function MyAssetPage() {
 
   // Modal states
   const [showDepositModal, setShowDepositModal] = useState(false);
+  // 입금 팝업 탭: USDT 송금 / 원화(KRW) 계좌 송금. 원화 탭은 관리자가 원화 입금을 켰을 때만 보인다.
+  const [depositTab, setDepositTab] = useState<'USDT' | 'KRW'>('USDT');
+  const krwConfigQuery = useKrwDepositConfig(showDepositModal);
+  const krwText = krwDepositTranslations[locale] ?? krwDepositTranslations.en;
+  const krwTabVisible = Boolean(krwConfigQuery.data?.enabled);
+  const krwOpenRequestId = krwConfigQuery.data?.open_request?.request_id;
+  useEffect(() => {
+    // 진행 중인 원화 신청이 있으면 팝업을 열 때 바로 송금 안내를 보여 준다
+    if (showDepositModal && krwOpenRequestId) setDepositTab('KRW');
+  }, [showDepositModal, krwOpenRequestId]);
+  const activeDepositTab = krwTabVisible ? depositTab : 'USDT';
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [isCheckingKycStatus, setIsCheckingKycStatus] = useState(false);
   const [kycActionModal, setKycActionModal] = useState<{
@@ -500,12 +519,17 @@ export function MyAssetPage() {
                   : 'deposit',
           date: formatWalletTransactionDate(item.date),
           txType: item.tx_type,
-          displayTxType: item.display_tx_type,
+          // 원화 입금은 유형을 '계좌 입금'으로 보여 준다 (서버 값은 External Wallet)
+          displayTxType: item.method === 'KRW' ? BANK_TRANSFER : item.display_tx_type,
           depositAmount: item.deposit ?? undefined,
           withdrawAmount: item.withdraw ?? undefined,
           fee: item.fee ?? undefined,
           amount: item.deposit ?? item.withdraw ?? undefined,
-          network: item.network ?? '-',
+          network: item.method === 'KRW' ? 'KRW' : (item.network ?? '-'),
+          krwAmount:
+            item.method === 'KRW'
+              ? ((item.received_krw as number | null | undefined) ?? (item.krw_amount as number | null | undefined) ?? undefined)
+              : undefined,
           address: item.address ?? '-',
           txid: item.txid ?? '-',
           status: item.display_status, // 기존 status -> display_status로 변경. 값 이상할 경우 확인 필요함.
@@ -759,6 +783,7 @@ export function MyAssetPage() {
   };
 
   const resetDepositForm = () => {
+    setDepositTab('USDT');
     setDepositAmount('');
     setDepositAmountError('');
     setDepositTxId('');
@@ -1295,6 +1320,8 @@ export function MyAssetPage() {
           return 'bg-[#4ECDC4]/10 border-[#4ECDC4]/30 text-[#4ECDC4]';
         case 'External Wallet':
           return 'bg-[#00D4AA]/10 border-[#00D4AA]/30 text-[#00D4AA]';
+        case BANK_TRANSFER:
+          return 'bg-[#0052FF]/10 border-[#0052FF]/30 text-[#4D8BFF]';
         case 'Live Trading Account':
           return 'bg-[#00BFA6]/10 border-[#00BFA6]/30 text-[#00BFA6]';
         default:
@@ -1319,6 +1346,8 @@ export function MyAssetPage() {
         return text.typeReward;
       case 'External Wallet':
         return text.typeExternalWallet;
+      case BANK_TRANSFER:
+        return text.typeBankTransfer;
       case 'Payout':
         return text.typePayout;
       case 'Live Trading Account':
@@ -1380,7 +1409,11 @@ export function MyAssetPage() {
                   minimumFractionDigits: 2,
                 })}
               </p>
-              <p className="text-gray-500 text-xs">USDT</p>
+              <p className="text-gray-500 text-xs">
+                {transaction.krwAmount !== undefined
+                  ? `USDT (₩${transaction.krwAmount.toLocaleString('ko-KR')})`
+                  : 'USDT'}
+              </p>
             </div>
           ) : (
             <span className="text-gray-600">-</span>
@@ -1471,7 +1504,7 @@ export function MyAssetPage() {
       header: text.colNetwork,
       accessor: (transaction) => {
         const hasNetwork =
-          transaction.displayTxType === 'External Wallet' && transaction.network !== '-';
+          hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-';
 
         return hasNetwork ? (
           <span className="inline-flex items-center px-2.5 py-1 bg-[#1a1a24] border border-[#2a2a3a] rounded-md text-white text-xs font-medium">
@@ -1633,9 +1666,11 @@ export function MyAssetPage() {
             {(() => {
               const depositAmount = getDepositDisplayAmount(transaction);
 
-              return depositAmount !== undefined
-                ? `+$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
-                : '-';
+              if (depositAmount === undefined) return '-';
+              const usdtText = `+$${depositAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+              return transaction.krwAmount !== undefined
+                ? `${usdtText} (₩${transaction.krwAmount.toLocaleString('ko-KR')})`
+                : usdtText;
             })()}
           </p>
         </div>
@@ -1680,12 +1715,12 @@ export function MyAssetPage() {
           <span className="text-gray-500">{text.colNetwork}</span>
           <span
             className={
-              transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+              hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
                 ? 'text-gray-300'
                 : 'text-gray-600'
             }
           >
-            {transaction.displayTxType === 'External Wallet' && transaction.network !== '-'
+            {hasNetworkColumn(transaction.displayTxType) && transaction.network !== '-'
               ? transaction.network
               : '-'}
           </span>
@@ -2082,22 +2117,26 @@ export function MyAssetPage() {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
                 transition={{ duration: 0.3, ease: 'easeOut' }}
-                className="bg-[#0f0f17] border border-[#1a1a24] rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                className="bg-[#0f0f17] border border-[#1a1a24] rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Header */}
-                <div className="sticky top-0 bg-[#0f0f17] border-b border-[#1a1a24] px-8 py-6 flex items-center justify-between z-10">
+                <div className="sticky top-0 bg-[#0f0f17] border-b border-[#1a1a24] px-6 py-4 flex items-center justify-between z-10">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#0052FF]/10 flex items-center justify-center">
-                      <ArrowDownLeft size={24} className="text-[#0052FF]" />
+                    <div className="w-10 h-10 rounded-xl bg-[#0052FF]/10 flex items-center justify-center">
+                      <ArrowDownLeft size={20} className="text-[#0052FF]" />
                     </div>
                     <div>
-                      <h2 className="text-white text-2xl font-semibold">{text.depositUsdt}</h2>
-                      <p className="text-gray-400 text-sm">{text.depositUsdtSub}</p>
+                      <h2 className="text-white text-xl font-semibold">
+                        {activeDepositTab === 'KRW' ? krwText.titleKrw : text.depositUsdt}
+                      </h2>
+                      <p className="text-gray-400 text-sm">
+                        {activeDepositTab === 'KRW' ? krwText.subtitleKrw : text.depositUsdtSub}
+                      </p>
                     </div>
                   </div>
                   <button
-                    className="w-10 h-10 rounded-lg bg-[#1a1a24] hover:bg-[#2a2a3a] text-gray-400 hover:text-white transition-colors flex items-center justify-center"
+                    className="w-9 h-9 rounded-lg bg-[#1a1a24] hover:bg-[#2a2a3a] text-gray-400 hover:text-white transition-colors flex items-center justify-center"
                     onClick={() => {
                       setShowDepositModal(false);
                       resetDepositForm();
@@ -2107,126 +2146,158 @@ export function MyAssetPage() {
                   </button>
                 </div>
 
-                {/* Content */}
-                <div className="px-8 py-6">
-                  {/* Deposit Amount */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
-                      {text.depositAmount} <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={depositAmount}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          // Only allow numbers and one decimal point
-                          if (value === '' || /^\d*\.?\d*$/.test(value)) {
-                            setDepositAmount(value);
-                            setDepositAmountError('');
-                            setDepositRequestError('');
-                          }
-                        }}
-                        onBlur={() => validateDepositAmount(depositAmount)}
-                        placeholder={text.depositAmountPlaceholder}
-                        className={`w-full px-4 py-4 pr-16 bg-[#1a1a24] text-white rounded-xl border ${
-                          depositAmountError ? 'border-red-500' : 'border-[#2a2a3a]'
-                        } text-sm focus:outline-none focus:border-[#0052FF] transition-colors placeholder:text-gray-500`}
-                      />
-                      <div className="absolute right-4 top-1/2 -translate-y-1/2 px-2.5 py-1 bg-[#0052FF]/10 border border-[#0052FF]/30 rounded-md">
-                        <span className="text-[#0052FF] text-xs font-semibold">USDT</span>
-                      </div>
-                    </div>
-                    {depositAmountError ? (
-                      <div className="flex items-center gap-1 text-red-400 text-xs mt-2">
-                        <AlertCircle size={12} />
-                        <span>{depositAmountError}</span>
-                      </div>
-                    ) : (
-                      <p className="text-gray-500 text-xs mt-2">{text.depositMinimum}</p>
-                    )}
-                  </div>
-
-                  {/* Network Selection */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
-                      {text.selectNetwork}
-                    </label>
-                    <select
-                      value={depositNetwork}
-                      disabled={networkOptions.length === 0}
-                      onChange={(e) => {
-                        setDepositNetwork(e.target.value);
-                        setDepositRequestError('');
-                      }}
-                      className="w-full bg-[#1a1a24] border border-[#2a2a3a] rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#0052FF] transition-colors appearance-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-                      style={{
-                        backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                        backgroundRepeat: 'no-repeat',
-                        backgroundPosition: 'right 0.75rem center',
-                        backgroundSize: '12px',
-                      }}
-                    >
-                      {networkOptions.length === 0 && (
-                        <option value="">{networkAvailabilityMessage}</option>
-                      )}
-                      {networkOptions.map((network) => (
-                        <option key={network.value} value={network.value}>
-                          {network.label}
-                        </option>
+                {/* 입금 방법 탭 (원화 입금을 켰을 때만) */}
+                {krwTabVisible && (
+                  <div className="px-6 pt-4">
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#1a1a24] p-1">
+                      {(['USDT', 'KRW'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setDepositTab(tab)}
+                          className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                            activeDepositTab === tab
+                              ? 'bg-[#0052FF] text-white'
+                              : 'text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          {tab === 'USDT' ? krwText.tabUsdt : krwText.tabKrw}
+                        </button>
                       ))}
-                    </select>
+                    </div>
                   </div>
+                )}
 
-                  {/* QR Code */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
-                      {text.scanQrCode}
-                    </label>
-                    <div className="flex justify-center p-8 bg-white rounded-xl">
-                      {depositQrCode ? (
-                        <img
-                          src={depositQrCode}
-                          alt={formatAssetTranslation(text.depositQrAlt, { network: depositNetwork })}
-                          className="h-[220px] w-[220px]"
+                {activeDepositTab === 'KRW' ? (
+                  <KrwDepositPanel
+                    onClose={() => {
+                      setShowDepositModal(false);
+                      resetDepositForm();
+                    }}
+                    onGoToKyc={() => {
+                      setShowDepositModal(false);
+                      resetDepositForm();
+                      navigate('/my-page/security#kyc');
+                    }}
+                  />
+                ) : (
+                <>
+                {/* Content */}
+                <div className="px-6 py-4">
+                  {/* Deposit Amount + Network */}
+                  <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-white text-sm font-semibold mb-2">
+                        {text.depositAmount} <span className="text-red-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={depositAmount}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            // Only allow numbers and one decimal point
+                            if (value === '' || /^\d*\.?\d*$/.test(value)) {
+                              setDepositAmount(value);
+                              setDepositAmountError('');
+                              setDepositRequestError('');
+                            }
+                          }}
+                          onBlur={() => validateDepositAmount(depositAmount)}
+                          placeholder={text.depositAmountPlaceholder}
+                          className={`w-full px-4 py-2.5 pr-16 bg-[#1a1a24] text-white rounded-lg border ${
+                            depositAmountError ? 'border-red-500' : 'border-[#2a2a3a]'
+                          } text-sm focus:outline-none focus:border-[#0052FF] transition-colors placeholder:text-gray-500`}
                         />
-                      ) : (
-                        <div className="flex h-[220px] w-[220px] items-center justify-center rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500">
-                          {text.selectSupportedNetworkQr}
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 bg-[#0052FF]/10 border border-[#0052FF]/30 rounded-md">
+                          <span className="text-[#0052FF] text-xs font-semibold">USDT</span>
                         </div>
+                      </div>
+                      {depositAmountError ? (
+                        <div className="flex items-center gap-1 text-red-400 text-xs mt-1.5">
+                          <AlertCircle size={12} />
+                          <span>{depositAmountError}</span>
+                        </div>
+                      ) : (
+                        <p className="text-gray-500 text-xs mt-1.5">{text.depositMinimum}</p>
                       )}
+                    </div>
+
+                    <div>
+                      <label className="block text-white text-sm font-semibold mb-2">
+                        {text.selectNetwork}
+                      </label>
+                      <select
+                        value={depositNetwork}
+                        disabled={networkOptions.length === 0}
+                        onChange={(e) => {
+                          setDepositNetwork(e.target.value);
+                          setDepositRequestError('');
+                        }}
+                        className="w-full bg-[#1a1a24] border border-[#2a2a3a] rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#0052FF] transition-colors appearance-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                        style={{
+                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
+                          backgroundRepeat: 'no-repeat',
+                          backgroundPosition: 'right 0.75rem center',
+                          backgroundSize: '12px',
+                        }}
+                      >
+                        {networkOptions.length === 0 && (
+                          <option value="">{networkAvailabilityMessage}</option>
+                        )}
+                        {networkOptions.map((network) => (
+                          <option key={network.value} value={network.value}>
+                            {network.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
-                  {/* Deposit Address */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
+                  {/* QR Code + Deposit Address */}
+                  <div className="mb-4">
+                    <label className="block text-white text-sm font-semibold mb-2">
                       {text.depositAddress}
                     </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={depositAddress}
-                        readOnly
-                        className="w-full px-4 py-4 bg-[#1a1a24] text-white rounded-xl border border-[#2a2a3a] text-sm focus:outline-none pr-12 font-mono"
-                      />
-                      <button
-                        onClick={() => handleCopy(depositAddress, 'deposit-address')}
-                        disabled={!depositAddress}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#0052FF] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {copiedField === 'deposit-address' ? (
-                          <Check size={18} className="text-[#00FF94]" />
+                    <div className="flex items-center gap-3">
+                      <div className="flex-shrink-0 rounded-lg bg-white p-2">
+                        {depositQrCode ? (
+                          <img
+                            src={depositQrCode}
+                            alt={formatAssetTranslation(text.depositQrAlt, { network: depositNetwork })}
+                            className="h-[104px] w-[104px]"
+                          />
                         ) : (
-                          <Copy size={18} />
+                          <div className="flex h-[104px] w-[104px] items-center justify-center rounded border border-dashed border-gray-300 p-2 text-center text-[11px] leading-tight text-gray-500">
+                            {text.selectSupportedNetworkQr}
+                          </div>
                         )}
-                      </button>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2 rounded-lg border border-[#2a2a3a] bg-[#1a1a24] px-3 py-2.5">
+                          <span className="min-w-0 flex-1 break-all font-mono text-xs leading-5 text-white">
+                            {depositAddress}
+                          </span>
+                          <button
+                            onClick={() => handleCopy(depositAddress, 'deposit-address')}
+                            disabled={!depositAddress}
+                            className="flex-shrink-0 pt-0.5 text-gray-400 hover:text-[#0052FF] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {copiedField === 'deposit-address' ? (
+                              <Check size={16} className="text-[#00FF94]" />
+                            ) : (
+                              <Copy size={16} />
+                            )}
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-gray-500 text-xs">{text.scanQrCode}</p>
+                      </div>
                     </div>
                   </div>
 
                   {/* Transaction ID (TxID) - Mandatory */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
+                  <div className="mb-4">
+                    <label className="block text-white text-sm font-semibold mb-2">
                       {text.transactionId} <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
@@ -2239,7 +2310,7 @@ export function MyAssetPage() {
                           setDepositRequestError('');
                         }}
                         placeholder={text.txidPlaceholder}
-                        className={`w-full px-4 py-4 bg-[#1a1a24] text-white rounded-xl border ${
+                        className={`w-full px-4 py-2.5 bg-[#1a1a24] text-white rounded-lg border ${
                           depositTxIdError ? 'border-red-500' : 'border-[#2a2a3a]'
                         } text-sm focus:outline-none focus:border-[#0052FF] transition-colors font-mono placeholder:text-gray-500`}
                       />
@@ -2257,7 +2328,7 @@ export function MyAssetPage() {
                   </div>
 
                   {/* Warning Alert */}
-                  <div className="bg-[#FFB800]/5 border border-[#FFB800]/20 rounded-xl p-4">
+                  <div className="bg-[#FFB800]/5 border border-[#FFB800]/20 rounded-xl p-3">
                     <div className="flex gap-3">
                       <AlertCircle size={20} className="text-[#FFB800] flex-shrink-0 mt-0.5" />
                       <div>
@@ -2287,9 +2358,9 @@ export function MyAssetPage() {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="sticky bottom-0 bg-[#0f0f17] border-t border-[#1a1a24] px-8 py-6 flex items-center gap-4">
+                <div className="sticky bottom-0 bg-[#0f0f17] border-t border-[#1a1a24] px-6 py-4 flex items-center gap-3">
                   <button
-                    className="flex-1 px-6 py-4 bg-[#1a1a24] text-white rounded-xl font-medium hover:bg-[#2a2a3a] transition-colors"
+                    className="flex-1 px-6 py-3 bg-[#1a1a24] text-white rounded-xl font-medium hover:bg-[#2a2a3a] transition-colors"
                     onClick={() => {
                       setShowDepositModal(false);
                       resetDepositForm();
@@ -2298,7 +2369,7 @@ export function MyAssetPage() {
                     {text.cancel}
                   </button>
                   <button
-                    className={`flex-1 px-6 py-4 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${
+                    className={`flex-1 px-6 py-3 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${
                       !depositAmount ||
                       parseFloat(depositAmount) < 10 ||
                       depositMutation.isPending ||
@@ -2320,6 +2391,8 @@ export function MyAssetPage() {
                     {depositMutation.isPending ? text.submitting : text.deposit}
                   </button>
                 </div>
+                </>
+                )}
               </motion.div>
             </div>
           </>
