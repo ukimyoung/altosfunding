@@ -1,9 +1,13 @@
-"""계좌 간 양방향 거래 점검 1단계 (기록만): 짝 기준·연관 근거·상대 후보 새로 받기·계좌 상태 불변을 확인한다."""
+"""계좌 간 양방향 거래 점검: 짝 기준·연관 근거·상대 후보 새로 받기(1단계), 합격 보류·관리자 처리(2단계)."""
 
 import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
+from app.config import settings
 from app.services import hedge_check
 from tests.conftest import run_sql
 from tests.test_admin_users import _create, admin_headers  # noqa: F401
@@ -12,6 +16,11 @@ from tests.test_login import member  # noqa: F401
 from tests.test_mt4_ingest import _order, active, broker  # noqa: F401
 
 A, B = POOL_START, POOL_START + 1
+
+
+@pytest.fixture(autouse=True)
+def _hedge_on(monkeypatch):
+    monkeypatch.setattr(settings, "hedge_check_seconds", 60)
 
 
 def _run(now):
@@ -38,10 +47,9 @@ def _close_round(round_, ended):  # noqa: F811
     return row[0]["s"]
 
 
-def _passed(account_id, challenge_id, start, end):
-    run_sql(
-        "update core.trading_accounts set status = 'PASSED' where id = $1", uuid.UUID(account_id)
-    )
+def _passed(account_id, challenge_id, start, end, status="PASSED"):
+    """최종 판정 PASSED 한 줄. status=PASSED면 2단계 전에 이미 합격 반영된 계좌, CLOSED면 점검을 기다리는 계좌."""
+    run_sql("update core.trading_accounts set status = $2 where id = $1", uuid.UUID(account_id), status)
     run_sql(
         "insert into core.challenge_evaluations (account_id, challenge_id, result, period_start, period_end, capital, "
         "equity, profit, profit_rate, source) values ($1, $2, 'PASSED', $3, $4, 100000, 110000, 10000, 10, 'AUTO')",
@@ -148,7 +156,167 @@ def test_other_member_evidence_and_counterpart_refresh(client, admin_headers, ro
     pair = run_sql("select * from core.hedge_review_pairs where review_id = $1", review["id"])[0]
     assert pair["counter_mt4_order"] == 31 and pair["counter_user_id"] == friend
     assert pair["close_match"] is False and pair["pnl_match"] is False  # 상대가 아직 열린 포지션
-    import json
-
     ev = pair["evidence"] if isinstance(pair["evidence"], dict) else json.loads(pair["evidence"])
     assert ev == {"same_user": False, "same_ips": ["198.51.100.9"], "referral": "SPONSORED"}
+
+
+# ── 2단계: 합격 보류·관리자 처리 ─────────────────────────────────
+
+
+def _apply_passed(account_id):
+    """최종 판정 반영(자동 판정·관리자 확인하기 공통 함수)을 직접 부른다."""
+    from app import db
+    from app.models import TradingAccount
+    from app.services import challenge_evaluation
+
+    async def go():
+        async with db._sessionmaker() as session:
+            account = await session.get(TradingAccount, uuid.UUID(account_id))
+            done = await challenge_evaluation.apply_result(session, account, "PASSED", None)
+            await session.commit()
+            return done
+
+    db.get_engine()
+    return asyncio.run(go())
+
+
+def _status(account_id):
+    return run_sql("select status from core.trading_accounts where id = $1", uuid.UUID(account_id))[0]["status"]
+
+
+def _result_mails(account_id):
+    return run_sql("select 1 from core.jobs where kind = 'notify.challenge_result' and ref_id = $1", account_id)
+
+
+def _held(round_, active):  # noqa: F811
+    """A: 기존 룰 PASSED(아직 CLOSED), B와 반대 방향 짝 1건 → 점검이 보류한다."""
+    ended = datetime.now(UTC).replace(microsecond=0)
+    start = _close_round(round_, ended)
+    t0 = ended - timedelta(hours=3)
+    acc, other = active[A], active[B]
+    run_sql("update core.trading_accounts set status = 'CLOSED' where id = $1", uuid.UUID(other))
+    _trade(acc, A, 11, "BUY", t0, t0 + timedelta(minutes=30), profit=5000)
+    _trade(other, B, 21, "SELL", t0 + timedelta(seconds=2), t0 + timedelta(minutes=30), profit=-5000)
+    _passed(acc, round_["challenge_id"], start, ended, status="CLOSED")
+    _final_synced(acc, ended)
+    _final_synced(other, ended)
+    return acc, ended
+
+
+def test_passed_waits_for_check_and_suspect_is_held(round_, active, broker):  # noqa: F811
+    acc, ended = _held(round_, active)
+    # 점검 전에는 PASSED로 바꾸지 않는다 (자동 판정·관리자 확인하기 공통)
+    assert _apply_passed(acc) is False and _status(acc) == "CLOSED"
+
+    out = _run(ended + timedelta(minutes=12))
+    assert out["suspected"] == 1
+    review = run_sql("select * from core.hedge_reviews where account_id = $1", uuid.UUID(acc))[0]
+    assert review["mode"] == "HOLD" and review["status"] == "OPEN"
+    assert review["deadline_at"] is not None and review["deadline_at"] > ended + timedelta(days=2)
+    assert _status(acc) == "CLOSED" and not _result_mails(acc)
+    assert not run_sql("select 1 from core.trading_accounts where source_account_id = $1", uuid.UUID(acc))
+    # 검토 중에는 확인하기로도 PASSED가 되지 않는다
+    assert _apply_passed(acc) is False and _status(acc) == "CLOSED"
+    hist = run_sql("select action from core.hedge_review_history where review_id = $1", review["id"])
+    assert [h["action"] for h in hist] == ["HOLD"]
+
+
+def test_clean_closed_account_passes_after_check(round_, active, broker):  # noqa: F811
+    ended = datetime.now(UTC).replace(microsecond=0)
+    start = _close_round(round_, ended)
+    acc = active[A]
+    _trade(acc, A, 11, "BUY", ended - timedelta(hours=2), ended - timedelta(hours=1), profit=5000)
+    _passed(acc, round_["challenge_id"], start, ended, status="CLOSED")
+    _final_synced(acc, ended)
+    _final_synced(active[B], ended)
+    assert _run(ended + timedelta(minutes=12))["checked"] == 1
+    assert _status(acc) == "PASSED" and _result_mails(acc)
+    assert not run_sql("select 1 from core.hedge_reviews")
+
+
+def test_disabled_check_passes_immediately(round_, active, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "hedge_check_seconds", 0)
+    ended = datetime.now(UTC).replace(microsecond=0)
+    start = _close_round(round_, ended)
+    _passed(active[A], round_["challenge_id"], start, ended, status="CLOSED")
+    assert _apply_passed(active[A]) is True and _status(active[A]) == "PASSED"
+
+
+def _detail(client, headers, review_id):
+    res = client.get(f"/api/v1/admin/hedge-reviews/{review_id}", headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def test_admin_review_list_detail_and_decisions(client, admin_headers, round_, active, broker):  # noqa: F811
+    acc, ended = _held(round_, active)
+    _run(ended + timedelta(minutes=12))
+    base = "/api/v1/admin/hedge-reviews"
+
+    page = client.get(base, headers=admin_headers, params={"status": "OPEN,INFO_REQUESTED"}).json()
+    assert page["total"] == 1 and page["counts"]["OPEN"] == 1 and page["overdue"] == 0
+    item = page["items"][0]
+    assert item["mt4_login"] == A and item["user_email"] == "buyer@example.com" and item["same_user"] is True
+    assert client.get(base, headers=admin_headers, params={"q": str(A)}).json()["total"] == 1
+    assert client.get(base, headers=admin_headers, params={"q": "nobody"}).json()["total"] == 0
+    rid = item["id"]
+
+    d = _detail(client, admin_headers, rid)
+    assert d["evaluation"]["result"] == "PASSED" and d["account_status"] == "CLOSED"
+    assert len(d["pairs"]) == 1 and d["pairs"][0]["counter_mt4_login"] == B
+    assert d["counterparts"][0]["same_user"] is True and d["counterparts"][0]["pairs_count"] == 1
+
+    # 사유 필수
+    assert client.post(f"{base}/{rid}/confirm", headers=admin_headers, json={"reason": "  "}).status_code == 422
+    # 소명 요청 → 메모 → 위반 확정
+    res = client.post(f"{base}/{rid}/request-info", headers=admin_headers, json={"message": "두 계좌 거래 경위를 알려 주세요"})
+    assert res.status_code == 200 and res.json()["status"] == "INFO_REQUESTED"
+    assert client.put(f"{base}/{rid}/note", headers=admin_headers, json={"note": "상대 계좌도 같은 회원"}).json()[
+        "member_note"] == "상대 계좌도 같은 회원"
+    res = client.post(f"{base}/{rid}/confirm", headers=admin_headers, json={"reason": "같은 회원 두 계좌 반대 방향"})
+    assert res.status_code == 200, res.text
+    d = res.json()
+    assert d["status"] == "CONFIRMED" and d["account_status"] == "FAILED" and d["decided_by"] == "admin@example.com"
+    assert _status(acc) == "FAILED" and not _result_mails(acc)
+    hist = run_sql("select * from core.trading_account_status_history where account_id = $1 and action = 'HEDGE'",
+                   uuid.UUID(acc))
+    assert hist and hist[0]["to_status"] == "FAILED"
+    # 이미 결정됨
+    assert client.post(f"{base}/{rid}/clear", headers=admin_headers, json={"reason": "x"}).status_code == 409
+    # 위반 확정이면 확인하기로도 PASSED가 되지 않는다
+    run_sql("update core.trading_accounts set status = 'CLOSED' where id = $1", uuid.UUID(acc))
+    assert _apply_passed(acc) is False
+    run_sql("update core.trading_accounts set status = 'FAILED' where id = $1", uuid.UUID(acc))
+
+    # 결정 되돌리기 → 보류 상태(CLOSED)로, 다시 혐의 없음 → PASSED·결과 메일
+    res = client.post(f"{base}/{rid}/reopen", headers=admin_headers, json={"reason": "증거 재검토"})
+    assert res.status_code == 200 and res.json()["status"] == "OPEN" and _status(acc) == "CLOSED"
+    res = client.post(f"{base}/{rid}/clear", headers=admin_headers, json={"reason": "같은 가족 계좌 아님 확인"})
+    assert res.status_code == 200 and res.json()["status"] == "CLEARED"
+    assert _status(acc) == "PASSED" and _result_mails(acc)
+    actions = [h["action"] for h in res.json()["history"]]
+    assert actions == ["HOLD", "INFO_REQUEST", "NOTE", "CONFIRM", "REOPEN", "CLEAR"]
+
+
+def test_reopen_blocked_after_funded_issued(client, admin_headers, round_, active, broker):  # noqa: F811
+    acc, ended = _held(round_, active)
+    _run(ended + timedelta(minutes=12))
+    rid = run_sql("select id from core.hedge_reviews where account_id = $1", uuid.UUID(acc))[0]["id"]
+    base = f"/api/v1/admin/hedge-reviews/{rid}"
+    assert client.post(f"{base}/clear", headers=admin_headers, json={"reason": "정상"}).status_code == 200
+    # 펀디드 계좌가 이 계좌에서 발급(대기)됐다고 가정
+    row = run_sql("select * from core.trading_accounts where id = $1", uuid.UUID(acc))[0]
+    run_sql(
+        "insert into core.trading_accounts (user_id, product_id, tier, mt4_server, mt4_group, status, provision_status, "
+        "source_account_id, capital) values ($1, $2, 'FUNDED', $3, $4, 'PENDING', 'QUEUED', $5, 100000)",
+        row["user_id"], row["product_id"], row["mt4_server"], row["mt4_group"], uuid.UUID(acc),
+    )
+    res = client.post(f"{base}/reopen", headers=admin_headers, json={"reason": "다시 볼 것"})
+    assert res.status_code == 409 and res.json()["error_code"] == "funded_already_issued"
+
+
+def test_deadline_skips_weekend():
+    # 2026-12-04(금) 10:00 KST → 3영업일 뒤 = 12-09(수) 10:00 KST
+    fri = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
+    assert hedge_check.deadline(fri) == datetime(2026, 12, 9, 1, 0, tzinfo=UTC)
+    assert json  # noqa: B018
