@@ -91,13 +91,36 @@ class DepositRequest(Base):
     id: Mapped[int] = mapped_column(BigInteger, REQUEST_ID_SEQ, primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     amount: Mapped[Decimal] = mapped_column(Money)
-    tx_hash: Mapped[str]
+    # USDT | KRW (20261205020000_core_krw_deposit_requests.sql). 원화 입금은 tx_hash·network가 없다.
+    method: Mapped[str] = mapped_column(server_default="USDT")
+    tx_hash: Mapped[str | None]
     network: Mapped[str | None]
+    # PENDING | APPROVED | REJECTED | EXPIRED(원화 견적 기한 지남) | CANCELLED(회원 취소)
     status: Mapped[str] = mapped_column(server_default="PENDING")
     reject_reason: Mapped[str | None]
     processed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     processed_at: Mapped[datetime | None]
     wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
+    # ── 원화 입금 견적 (신청 때 고정) ──
+    requested_usdt: Mapped[Decimal | None] = mapped_column(Money)
+    krw_amount: Mapped[int | None] = mapped_column(BigInteger)
+    krw_converted: Mapped[int | None] = mapped_column(BigInteger)
+    krw_fee: Mapped[int | None] = mapped_column(BigInteger)
+    base_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    applied_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    rate_source: Mapped[str | None]
+    markup_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    fee_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    sender_name: Mapped[str | None]
+    bank_snapshot: Mapped[dict | None] = mapped_column(JSONB)
+    quote_expires_at: Mapped[datetime | None]
+    # ── 원화 입금 승인 (관리자 확인값과 정산 결과) ──
+    received_krw: Mapped[int | None] = mapped_column(BigInteger)
+    received_at: Mapped[datetime | None]
+    settled_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    settled_rate_basis: Mapped[str | None]
+    fee_usdt: Mapped[Decimal | None] = mapped_column(Money)
+    cancelled_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

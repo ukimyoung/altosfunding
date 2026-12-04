@@ -18,16 +18,24 @@
 import logging
 import math
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings as app_settings
 from app.errors import AppError
-from app.models import FxRate, PlatformConfig, PlatformConfigHistory, User
+from app.models import (
+    DepositRequest,
+    FxRate,
+    PlatformConfig,
+    PlatformConfigHistory,
+    User,
+)
+from app.services.wallet import money
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +84,9 @@ FIELD_LABELS = {
 }
 
 CENT = Decimal("0.01")
+KST = ZoneInfo("Asia/Seoul")
+BANK_KRW = "ASSET:BANK_KRW"
+KRW_DEPOSIT_FEE = "REVENUE:KRW_DEPOSIT_FEE"
 
 
 # ── 설정 ────────────────────────────────────────────────────
@@ -348,3 +359,385 @@ async def collect(sessionmaker: async_sessionmaker[AsyncSession]) -> dict:
     if deleted:
         result["deleted"] = deleted
     return result
+
+
+# ── 2단계: 회원 신청·취소, 관리자 승인, 만료 ───────────────────
+# 신청은 core.deposit_requests(method='KRW')에 저장한다. 상태와 정산 규칙은
+# supabase/migrations/20261205020000_core_krw_deposit_requests.sql 머리말 참고.
+
+KRW = "KRW"
+SENDER_NAME_MAX = 20
+OPEN_STATUSES = ("PENDING", "APPROVED")  # 하루 한도에 넣는 상태 (만료·취소·반려는 빼고)
+
+
+def _floor_cent(value: Decimal) -> Decimal:
+    return value.quantize(CENT, ROUND_DOWN)
+
+
+def _kst_day_start(now: datetime) -> datetime:
+    local = now.astimezone(KST)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def _clean_sender_name(value: str | None) -> str:
+    name = " ".join((value or "").split())
+    if not name:
+        raise AppError(422, "sender_name_required", "송금인 명을 입력해 주세요.")
+    if len(name) > SENDER_NAME_MAX:
+        raise AppError(422, "invalid_sender_name", f"송금인 명은 {SENDER_NAME_MAX}자 이하로 입력해 주세요.")
+    return name
+
+
+def _unavailable_reason(current: dict, user: User, rate: dict) -> str | None:
+    if not current["enabled"]:
+        return "disabled"
+    if current["eligibility"] == "KYC_APPROVED" and user.kyc_status != "APPROVED":
+        return "kyc_required"
+    if not rate["available"]:
+        return "rate_unavailable"
+    return None
+
+
+UNAVAILABLE = {
+    "disabled": (403, "krw_deposit_disabled", "지금은 원화 입금을 이용할 수 없습니다."),
+    "kyc_required": (403, "kyc_required", "원화 입금은 본인 인증(KYC)을 마친 회원만 이용할 수 있습니다."),
+    "rate_unavailable": (503, "fx_rate_unavailable", "환율 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."),
+}
+
+
+async def _used_today(session: AsyncSession, user_id, now: datetime) -> Decimal:
+    value = await session.scalar(
+        select(func.coalesce(func.sum(DepositRequest.requested_usdt), 0)).where(
+            DepositRequest.user_id == user_id,
+            DepositRequest.method == KRW,
+            DepositRequest.status.in_(OPEN_STATUSES),
+            DepositRequest.created_at >= _kst_day_start(now),
+        )
+    )
+    return Decimal(value or 0)
+
+
+async def open_request(session: AsyncSession, user_id, now: datetime | None = None) -> DepositRequest | None:
+    """회원의 진행 중인 원화 신청 (기한 안의 PENDING). 한 번에 하나만 둘 수 있다."""
+    now = now or datetime.now(UTC)
+    return await session.scalar(
+        select(DepositRequest)
+        .where(
+            DepositRequest.user_id == user_id,
+            DepositRequest.method == KRW,
+            DepositRequest.status == "PENDING",
+            DepositRequest.quote_expires_at > now,
+        )
+        .order_by(DepositRequest.created_at.desc())
+        .limit(1)
+    )
+
+
+async def member_config(session: AsyncSession, user: User) -> dict:
+    """웹 원화 입금 탭에 필요한 값. 계좌 정보는 신청한 뒤에만 보여 준다."""
+    now = datetime.now(UTC)
+    current = await get_settings(session)
+    rate = await rate_status(session, current, now)
+    reason = _unavailable_reason(current, user, rate)
+    used = await _used_today(session, user.id, now)
+    daily_max = current["daily_max_usdt"]
+    pending = await open_request(session, user.id, now)
+    return {
+        "enabled": current["enabled"],
+        "available": reason is None,
+        "unavailable_reason": reason,
+        "applied_rate": rate["applied_rate"],
+        "rate_at": rate["base_rate_at"],
+        "fee_pct": current["fee_pct"],
+        "round_unit": current["round_unit"],
+        "quote_minutes": current["quote_minutes"],
+        "min_usdt": current["min_usdt"],
+        "max_usdt": current["max_usdt"],
+        "daily_max_usdt": daily_max,
+        "daily_remaining_usdt": None if daily_max is None else float(max(Decimal(str(daily_max)) - used, Decimal(0))),
+        "notice": [line.strip() for line in current["notice"].splitlines() if line.strip()],
+        "open_request": request_out(pending) if pending else None,
+    }
+
+
+def _check_amount(current: dict, amount: object) -> Decimal:
+    value = money(amount, "충전 금액")
+    minimum = Decimal(str(current["min_usdt"]))
+    if value < minimum:
+        raise AppError(400, "amount_below_minimum", f"최소 충전 금액은 {minimum:g} USDT입니다.", {"min_usdt": float(minimum)})
+    if current["max_usdt"] is not None and value > Decimal(str(current["max_usdt"])):
+        raise AppError(
+            400, "amount_above_maximum", f"1회 최대 충전 금액은 {current['max_usdt']:g} USDT입니다.",
+            {"max_usdt": current["max_usdt"]},
+        )
+    return value
+
+
+async def _quote_context(session: AsyncSession, user: User, now: datetime) -> tuple[dict, dict]:
+    current = await get_settings(session)
+    rate = await rate_status(session, current, now)
+    reason = _unavailable_reason(current, user, rate)
+    if reason:
+        status, code, message = UNAVAILABLE[reason]
+        raise AppError(status, code, message)
+    return current, rate
+
+
+def _quote_out(usdt: Decimal, rate: dict, current: dict) -> dict:
+    quote = calc_quote(usdt, Decimal(str(rate["applied_rate"])), current["fee_pct"], current["round_unit"])
+    return {
+        "usdt": float(usdt),
+        "applied_rate": rate["applied_rate"],
+        "rate_at": rate["base_rate_at"],
+        "fee_pct": current["fee_pct"],
+        **quote,
+        "quote_minutes": current["quote_minutes"],
+    }
+
+
+async def quote(session: AsyncSession, user: User, amount: object) -> dict:
+    """화면 미리보기용 계산 (저장하지 않음)."""
+    now = datetime.now(UTC)
+    current, rate = await _quote_context(session, user, now)
+    return _quote_out(_check_amount(current, amount), rate, current)
+
+
+async def create_request(
+    session: AsyncSession, user: User, amount: object, sender_name: str | None, expected_total_krw: int | None
+) -> DepositRequest:
+    now = datetime.now(UTC)
+    name = _clean_sender_name(sender_name)
+    current, rate = await _quote_context(session, user, now)
+    usdt = _check_amount(current, amount)
+
+    # 같은 회원이 동시에 신청해도 하루 한도·진행 중 신청 검사가 어긋나지 않게 회원별로 줄 세운다
+    await session.execute(
+        text("select pg_advisory_xact_lock(hashtext('core.krw_deposit:' || :uid))"), {"uid": str(user.id)}
+    )
+    pending = await open_request(session, user.id, now)
+    if pending is not None:
+        raise AppError(
+            409, "krw_deposit_in_progress", "진행 중인 원화 입금 신청이 있습니다. 송금을 마치거나 신청을 취소한 뒤 다시 신청해 주세요.",
+            {"request_id": pending.id},
+        )
+    if current["daily_max_usdt"] is not None:
+        remaining = Decimal(str(current["daily_max_usdt"])) - await _used_today(session, user.id, now)
+        if usdt > remaining:
+            raise AppError(
+                400, "daily_limit_exceeded", f"오늘 원화로 충전할 수 있는 금액은 {max(remaining, Decimal(0)):f} USDT 남았습니다.",
+                {"daily_remaining_usdt": float(max(remaining, Decimal(0)))},
+            )
+
+    q = _quote_out(usdt, rate, current)
+    if expected_total_krw is not None and expected_total_krw != q["total_krw"]:
+        # 화면에 보여 준 금액과 달라졌으면(환율·설정 변경) 새 금액을 보여 주고 다시 확인받는다
+        raise AppError(409, "quote_changed", "환율이 바뀌어 입금할 금액이 달라졌습니다. 새 금액을 확인해 주세요.", {"quote": q})
+
+    req = DepositRequest(
+        user_id=user.id,
+        method=KRW,
+        amount=usdt,
+        requested_usdt=usdt,
+        status="PENDING",
+        krw_amount=q["total_krw"],
+        krw_converted=q["converted_krw"],
+        krw_fee=q["fee_krw"],
+        base_rate=Decimal(str(rate["base_rate"])),
+        applied_rate=Decimal(str(rate["applied_rate"])),
+        rate_source=current["rate_source"] if current["rate_mode"] == "AUTO" else "MANUAL",
+        markup_pct=Decimal(str(current["markup_pct"])),
+        fee_pct=Decimal(str(current["fee_pct"])),
+        sender_name=name,
+        bank_snapshot=dict(current["bank"]),
+        quote_expires_at=now + timedelta(minutes=current["quote_minutes"]),
+    )
+    session.add(req)
+    await session.commit()
+    await session.refresh(req)
+    return req
+
+
+async def get_my_request(session: AsyncSession, user: User, request_id: int) -> DepositRequest:
+    req = await session.scalar(
+        select(DepositRequest).where(
+            DepositRequest.id == request_id, DepositRequest.user_id == user.id, DepositRequest.method == KRW
+        )
+    )
+    if req is None:
+        raise AppError(404, "request_not_found", "원화 입금 신청을 찾을 수 없습니다.")
+    return req
+
+
+async def get_request(session: AsyncSession, request_id: int) -> DepositRequest:
+    req = await session.get(DepositRequest, request_id)
+    if req is None or req.method != KRW:
+        raise AppError(404, "request_not_found", "원화 입금 신청을 찾을 수 없습니다.")
+    return req
+
+
+async def cancel_request(session: AsyncSession, user: User, request_id: int) -> DepositRequest:
+    req = await session.scalar(
+        select(DepositRequest)
+        .where(DepositRequest.id == request_id, DepositRequest.user_id == user.id, DepositRequest.method == KRW)
+        .with_for_update()
+    )
+    if req is None:
+        raise AppError(404, "request_not_found", "원화 입금 신청을 찾을 수 없습니다.")
+    if req.status != "PENDING":
+        raise AppError(409, "invalid_status", "이미 처리되었거나 만료된 신청은 취소할 수 없습니다.")
+    req.status = "CANCELLED"
+    req.cancelled_at = datetime.now(UTC)
+    await session.commit()
+    return req
+
+
+def request_out(req: DepositRequest) -> dict:
+    """회원에게 보여 주는 원화 신청 (송금 안내 화면을 다시 열 때도 쓴다)."""
+    return {
+        "request_id": req.id,
+        "status": req.status,
+        "usdt": float(req.requested_usdt),
+        "credited_usdt": float(req.amount) if req.status == "APPROVED" else None,
+        "total_krw": req.krw_amount,
+        "converted_krw": req.krw_converted,
+        "fee_krw": req.krw_fee,
+        "fee_pct": float(req.fee_pct) if req.fee_pct is not None else 0.0,
+        "applied_rate": float(req.applied_rate),
+        "sender_name": req.sender_name,
+        "bank": req.bank_snapshot or {},
+        "expires_at": req.quote_expires_at,
+        "created_at": req.created_at,
+        "reject_reason": req.reject_reason,
+    }
+
+
+async def expire_due(session: AsyncSession, now: datetime | None = None) -> dict:
+    """Worker 주기 작업: 기한이 지난 PENDING 원화 신청을 EXPIRED로 바꾼다."""
+    now = now or datetime.now(UTC)
+    result = await session.execute(
+        update(DepositRequest)
+        .where(DepositRequest.method == KRW, DepositRequest.status == "PENDING", DepositRequest.quote_expires_at <= now)
+        .values(status="EXPIRED", updated_at=func.now())
+    )
+    await session.commit()
+    return {"expired": result.rowcount} if result.rowcount else {}
+
+
+# ── 관리자 승인 정산 ────────────────────────────────────────
+
+
+async def settle(
+    session: AsyncSession, req: DepositRequest, received_krw: int, received_at: datetime | None, now: datetime | None = None
+) -> dict:
+    """실제 받은 원화로 적립할 USDT를 계산한다 (저장하지 않음).
+
+    - 기한 안에 들어옴: 신청 때 적용 환율. 금액까지 같으면 신청한 USDT 그대로.
+    - 기한 지나 들어옴: 지금(승인 시점) 적용 환율로 다시 계산 (2026-12-05 사용자 결정).
+    - 금액이 다름: 받은 원화 ÷ (환율 × (1 + 수수료율)), 소수 둘째 자리 내림.
+    수수료율은 신청 때 값을 쓴다.
+    """
+    now = now or datetime.now(UTC)
+    if req.method != KRW:
+        raise AppError(400, "not_krw_deposit", "원화 입금 신청이 아닙니다.")
+    try:
+        krw = int(received_krw)
+    except (TypeError, ValueError) as exc:
+        raise AppError(422, "invalid_received_krw", "실제 입금 금액(원)을 입력해 주세요.") from exc
+    if krw <= 0 or krw != received_krw:
+        raise AppError(422, "invalid_received_krw", "실제 입금 금액은 1원 이상 정수로 입력해 주세요.")
+    at = received_at or now
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    if at > now + timedelta(minutes=5):
+        raise AppError(422, "invalid_received_at", "입금 시각이 현재보다 늦을 수 없습니다.")
+
+    on_time = at <= req.quote_expires_at
+    if on_time:
+        rate, basis = req.applied_rate, "QUOTE"
+    else:
+        current = await get_settings(session)
+        status = await rate_status(session, current, now)
+        if not status["available"]:
+            raise AppError(
+                409, "fx_rate_unavailable",
+                "기한이 지난 입금은 지금 환율로 계산해야 하는데, 현재 환율을 쓸 수 없습니다. 환율을 확인하거나 수동 환율을 입력해 주세요.",
+            )
+        rate, basis = Decimal(str(status["applied_rate"])), "CURRENT"
+    fee_ratio = (req.fee_pct or Decimal(0)) / 100
+
+    if on_time and krw == req.krw_amount:
+        credited = req.requested_usdt
+        fee_usdt = (Decimal(req.krw_fee or 0) / rate).quantize(CENT, ROUND_HALF_UP)
+    else:
+        gross = _floor_cent(Decimal(krw) / rate)
+        credited = _floor_cent(Decimal(krw) / (rate * (1 + fee_ratio)))
+        fee_usdt = gross - credited
+    if credited < CENT:
+        raise AppError(422, "amount_too_small", "입금 금액이 너무 적어 적립할 USDT가 없습니다.")
+    return {
+        "received_krw": krw,
+        "received_at": at,
+        "on_time": on_time,
+        "rate": float(rate),
+        "rate_basis": basis,
+        "credited_usdt": float(credited),
+        "fee_usdt": float(fee_usdt),
+        "requested_usdt": float(req.requested_usdt),
+        "difference_krw": krw - req.krw_amount,
+        "_credited": credited,
+        "_fee": fee_usdt,
+        "_rate": rate,
+    }
+
+
+def public_settlement(result: dict) -> dict:
+    return {k: v for k, v in result.items() if not k.startswith("_")}
+
+
+async def approve(
+    session: AsyncSession, admin: User, req: DepositRequest, received_krw: int | None, received_at: datetime | None
+) -> DepositRequest:
+    """원화 입금 승인. req는 with_for_update로 잠근 상태여야 한다 (wallet.approve_deposit에서 부른다)."""
+    from app.services import wallet as wallet_svc
+
+    if req.status not in ("PENDING", "EXPIRED"):
+        raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
+    if received_krw is None:
+        raise AppError(422, "invalid_received_krw", "실제 입금 금액(원)을 입력해 주세요.")
+    result = await settle(session, req, received_krw, received_at)
+    credited, fee = result["_credited"], result["_fee"]
+
+    wallet = await wallet_svc.get_wallet(session, req.user_id, lock=True)
+    journal = await wallet_svc._post_journal(
+        session,
+        entry_type="DEPOSIT_APPROVED",
+        description=(
+            f"원화 입금 승인 — {result['received_krw']:,}원 → {credited} USDT "
+            f"(환율 {result['rate']:,.2f}, {'신청 환율' if result['rate_basis'] == 'QUOTE' else '승인 시점 환율'}, 수수료 {fee} USDT)"
+        ),
+        lines=[
+            wallet_svc.Line(BANK_KRW, debit=credited + fee),
+            wallet_svc.Line(wallet_svc.USER_WALLET, credit=credited, user_id=req.user_id),
+            wallet_svc.Line(KRW_DEPOSIT_FEE, credit=fee),
+        ],
+        reference_type="deposit_request",
+        reference_id=req.id,
+        created_by=admin.id,
+    )
+    tx = await wallet_svc._change_balance(
+        session, wallet, tx_type="DEPOSIT", direction="IN", amount=credited,
+        description=f"원화 입금 승인 (요청 #{req.id}, {result['received_krw']:,}원)", journal=journal,
+        reference_type="deposit_request", reference_id=req.id,
+    )
+    req.amount = credited
+    req.received_krw = result["received_krw"]
+    req.received_at = result["received_at"]
+    req.settled_rate = result["_rate"]
+    req.settled_rate_basis = result["rate_basis"]
+    req.fee_usdt = fee
+    req.status = "APPROVED"
+    req.processed_by = admin.id
+    req.processed_at = datetime.now(UTC)
+    req.wallet_tx_id = tx.id
+    await session.commit()
+    return req

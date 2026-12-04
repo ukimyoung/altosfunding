@@ -17,6 +17,7 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
 - 원화 입금 기준 환율: 1분마다(FX_RATE_SECONDS) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다
   (app.services.krw_deposit.collect). 실패해도 다른 작업에는 영향 없고, 오래된 환율로는 견적을 내지 않는다.
+- 원화 입금 신청 만료: 1분마다 송금 기한(quote_expires_at)이 지난 PENDING 신청을 EXPIRED로 바꾼다 (krw_deposit.expire_due).
 - 생존 기록: core.worker_heartbeats에 마지막 실행 시각과 결과를 남긴다 (GET /api/v1/admin/system/worker).
 
 주기 작업은 각자 따로 돈다. 수동 메일을 오래 보내는 중에도 챌린지 회차는 제때 바뀐다.
@@ -210,6 +211,8 @@ class Worker:
         loops = [
             self._every("challenges", tick, lambda: self._session_task(run_challenges)),
             self._every("manual_emails", tick, lambda: self._session_task(run_manual_emails)),
+            # 원화 입금 신청 송금 기한 지나면 EXPIRED (늦게 들어온 입금은 관리자가 그 뒤에도 승인할 수 있다)
+            self._every("krw_expire", tick, lambda: self._session_task(krw_deposit.expire_due)),
             self._every("job_queue", settings.worker_poll_seconds, lambda: run_job_queue(self.sessionmaker)),
             self._every("heartbeat", tick, self.heartbeat),
             self._every("mt4", settings.mt4_check_seconds, lambda: mt4_monitor.check(self.sessionmaker)),

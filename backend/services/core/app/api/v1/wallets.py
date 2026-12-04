@@ -24,6 +24,7 @@ from app.deps import AdminUser, CurrentUser, Sender, Session
 from app.models import User
 from app.schemas.wallet import (
     DepositCreate,
+    DepositApproveBody,
     DepositCreated,
     DepositRejectBody,
     MyAssetOut,
@@ -224,11 +225,16 @@ async def admin_summary(
 
 
 @admin_router.post("/admin/wallets/deposits/{request_id}/approve", response_model=RequestProcessed, summary="입금 승인 (지갑 잔고 반영)")
-async def approve_deposit(request_id: int, admin: AdminUser, session: Session, sender: Sender) -> RequestProcessed:
-    req = await svc.approve_deposit(session, admin, request_id)
-    logger.info("입금 승인 #%s by %s amount=%s", req.id, admin.id, req.amount)
+async def approve_deposit(
+    request_id: int, admin: AdminUser, session: Session, sender: Sender, body: DepositApproveBody | None = None
+) -> RequestProcessed:
+    """원화 입금은 실제 받은 원화(received_krw)와 입금 시각(received_at)이 필요하다."""
+    body = body or DepositApproveBody()
+    req = await svc.approve_deposit(session, admin, request_id, body.received_krw, body.received_at)
+    logger.info("입금 승인 #%s (%s) by %s amount=%s", req.id, req.method, admin.id, req.amount)
     await _notify(session, sender, req.user_id, "deposit_confirmed", {
-        "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at), "tx_id": req.tx_hash,
+        "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
+        "tx_id": req.tx_hash or f"원화 입금 #{req.id}",
     })
     return RequestProcessed(id=req.id, status=req.status, amount=as_float(req.amount), tx_hash=req.tx_hash)
 
@@ -241,7 +247,7 @@ async def reject_deposit(
     logger.info("입금 반려 #%s by %s", req.id, admin.id)
     await _notify(session, sender, req.user_id, "deposit_rejected", {
         "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
-        "tx_id": req.tx_hash, "reason": req.reject_reason,
+        "tx_id": req.tx_hash or f"원화 입금 #{req.id}", "reason": req.reject_reason,
     })
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), tx_hash=req.tx_hash, reject_reason=req.reject_reason

@@ -98,6 +98,13 @@ class ProfitSplitHistoryPage(BaseModel):
     pages: int
 
 
+class DepositApproveBody(BaseModel):
+    """원화(KRW) 입금 승인 때만 쓴다. USDT 입금은 본문 없이 승인."""
+
+    received_krw: int | None = Field(default=None, gt=0, description="실제 통장에 들어온 원화")
+    received_at: datetime | None = Field(default=None, description="통장 입금 시각 (비우면 지금)")
+
+
 class DepositRejectBody(BaseModel):
     reason: str = Field(max_length=500)
 
