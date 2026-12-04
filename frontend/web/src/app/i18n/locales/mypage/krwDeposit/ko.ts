@@ -33,7 +33,7 @@ export const krwDepositKo: KrwDepositTranslations = {
   quoteHint: '신청하면 이 금액이 {minutes}분 동안 고정됩니다.',
   senderLabel: '송금인 명',
   senderPlaceholder: '예: 홍길동',
-  senderHint: '통장에 찍히는 보내는 사람 이름과 똑같이 입력해 주세요.',
+  senderHint: '반드시 Altos Funding의 회원 이름으로 입력해주세요.',
   errSenderRequired: '송금인 명을 입력해 주세요.',
   noticeTitle: '꼭 확인해 주세요',
   noticeDefault: [
