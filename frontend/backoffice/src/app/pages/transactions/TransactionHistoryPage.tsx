@@ -23,7 +23,7 @@ import {
   useWalletRequestHistoryTotalsQuery,
 } from '../../queries/wallet';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
-import { getWalletStatusBadge } from '../../utils/walletDisplay';
+import { getWalletStatusBadge, formatKrw, getWalletTypeLabel, isKrwDeposit } from '../../utils/walletDisplay';
 
 const PAGE_SIZE = 20;
 const toDateParam = (value: string) => value || undefined;
@@ -374,7 +374,9 @@ export function TransactionHistoryPage() {
                 <div style={{ fontSize: 12, color: t.textHint }}>{transfer.user_email}</div>
               </td>
               <td style={{ padding: '16px' }}>
-                <span style={{ fontSize: 13, color: t.textSec }}>{transfer.display_tx_type}</span>
+                <span style={{ fontSize: 13, color: isKrwDeposit(transfer) ? '#2563EB' : t.textSec }}>
+                  {getWalletTypeLabel(transfer)}
+                </span>
               </td>
               <td style={{ padding: '16px' }}>
                 <span
@@ -387,6 +389,13 @@ export function TransactionHistoryPage() {
                 >
                   {transfer.direction === 'IN' ? formatUsdMoney(transfer.amount) : '—'}
                 </span>
+                {isKrwDeposit(transfer) && (
+                  <div
+                    style={{ marginTop: 3, fontSize: 11, color: t.textHint, fontFamily: "'DM Mono', monospace" }}
+                  >
+                    {formatKrw(transfer.received_krw ?? transfer.krw_amount)}
+                  </div>
+                )}
               </td>
               <td style={{ padding: '16px' }}>
                 {transfer.direction === 'OUT' ? (

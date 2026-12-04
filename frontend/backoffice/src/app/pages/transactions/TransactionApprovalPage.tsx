@@ -29,7 +29,7 @@ import {
   TableFilterBar,
 } from '../../components/shared/TableFilters';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
-import { getWalletStatusBadge } from '../../utils/walletDisplay';
+import { formatKrw, getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit, isKrwOverdue } from '../../utils/walletDisplay';
 
 const toDateParam = (value: string) => value || undefined;
 const PAGE_SIZE = 20;
@@ -373,9 +373,14 @@ export function TransactionApprovalPage() {
                     <div style={{ fontSize: 12, color: t.textHint }}>{transfer.user_email}</div>
                   </td>
                   <td style={{ padding: '16px' }}>
-                    <span style={{ fontSize: 13, color: t.textSec }}>
-                      {transfer.display_tx_type}
+                    <span style={{ fontSize: 13, color: isKrwDeposit(transfer) ? '#2563EB' : t.textSec }}>
+                      {getWalletTypeLabel(transfer)}
                     </span>
+                    {isKrwDeposit(transfer) && (
+                      <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
+                        송금인 {transfer.sender_name || '—'}
+                      </div>
+                    )}
                   </td>
                   <td style={{ padding: '16px' }}>
                     <span
@@ -388,6 +393,13 @@ export function TransactionApprovalPage() {
                     >
                       {transfer.direction === 'IN' ? formatUsdMoney(transfer.amount) : '—'}
                     </span>
+                    {isKrwDeposit(transfer) && (
+                      <div
+                        style={{ marginTop: 3, fontSize: 11, color: t.textHint, fontFamily: "'DM Mono', monospace" }}
+                      >
+                        {formatKrw(transfer.krw_amount)}
+                      </div>
+                    )}
                   </td>
                   <td style={{ padding: '16px' }}>
                     {transfer.direction === 'OUT' ? (() => {
@@ -468,6 +480,9 @@ export function TransactionApprovalPage() {
                     >
                       {statusLabel}
                     </span>
+                    {isKrwDeposit(transfer) && isKrwOverdue(transfer) && (
+                      <div style={{ marginTop: 4, fontSize: 11, color: '#DC2626' }}>송금 기한 지남</div>
+                    )}
                   </td>
                 </>
               );
@@ -481,7 +496,7 @@ export function TransactionApprovalPage() {
           dark={dark}
           mode="approval"
           onClose={() => setSelectedTransfer(null)}
-          onApprove={async (requestId, txHash) => {
+          onApprove={async (requestId, txHash, krw) => {
             try {
               if (selectedTransfer.direction === 'OUT') {
                 const requiresTxHash = selectedTransfer.source !== 'PAYOUT_REQ';
@@ -500,7 +515,7 @@ export function TransactionApprovalPage() {
                   });
                 }
               } else {
-                await approveDepositMutation.mutateAsync(requestId);
+                await approveDepositMutation.mutateAsync({ requestId, krw });
               }
               setSelectedTransfer(null);
               setToast({ message: '승인이 완료되었습니다.', type: 'success' });

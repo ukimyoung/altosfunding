@@ -12,6 +12,7 @@ import {
   rejectWithdrawalRequest,
 } from '@/api/wallet';
 import type {
+  KrwApproval,
   ListPendingWalletRequestsParams,
   ListWalletRequestHistoryParams,
   WalletRequestHistoryTotalsParams,
@@ -93,8 +94,9 @@ const useWalletRequestActionMutation = <TVariables,>(
 };
 
 export function useApproveDepositRequestMutation() {
-  return useWalletRequestActionMutation((requestId: string | number) =>
-    approveDepositRequest(requestId),
+  return useWalletRequestActionMutation(
+    ({ requestId, krw }: { requestId: string | number; krw?: KrwApproval }) =>
+      approveDepositRequest(requestId, krw),
   );
 }
 

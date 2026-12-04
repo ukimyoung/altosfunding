@@ -33,7 +33,7 @@ export const krwDepositEn: KrwDepositTranslations = {
   quoteHint: 'Once you submit, this amount is locked for {minutes} minutes.',
   senderLabel: 'Sender name',
   senderPlaceholder: 'e.g. Hong Gil-dong',
-  senderHint: 'Enter exactly the sender name that will appear on the bank transfer.',
+  senderHint: 'Please enter your Altos Funding member name.',
   errSenderRequired: 'Please enter the sender name.',
   noticeTitle: 'Please check',
   noticeDefault: [
