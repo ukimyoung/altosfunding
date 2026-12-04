@@ -4,6 +4,7 @@ import asyncio
 import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from app.services import trading_rules
 from tests.conftest import run_sql
@@ -197,7 +198,7 @@ def test_monitor_daily_close_and_auto_final_evaluation(client, admin_headers, bu
     assert len(ev) == 1 and ev[0]["source"] == "AUTO" and ev[0]["evaluated_by"] is None
     assert ev[0]["result"] == "FAILED"
     checks = {c["key"]: c["passed"] for c in __import__("json").loads(ev[0]["checks"])}
-    assert checks == {"profit_target": False, "min_trading_days": False, "max_drawdown": False, "consistency": True}
+    assert checks == {"profit_target": False, "min_trading_days": False, "max_drawdown": False, "consistency": False}
     # 최종 판정이 계좌 상태에 반영된다: 이미 FAILED인 계좌는 그대로, CLOSED였던 계좌는 결과로 (결과 메일 1통)
     assert _status(acc) == "FAILED" and _status(active[B]) == "FAILED"
     result_mails = _jobs("notify.challenge_result")
@@ -462,3 +463,115 @@ def test_funded_drawdown_minute_monitor(round_, active):  # noqa: F811
     _equity(active[B], 94000, now + timedelta(minutes=1))
     assert _run(now + timedelta(minutes=1))["violations"] == 1
     assert _status(active[B]) == "FAILED"
+
+
+def _final_day_drop(round_, active):  # noqa: F811
+    """첫날 마감 103,000 (기준선 98,000) → 마지막 날 장중 90,000에서 대회가 마감 전에 끝난다."""
+    _ruleset(round_["product_id"])
+    acc = active[A]
+    now0 = datetime.now(UTC)
+    _equity(acc, 100000, now0)
+    _run(now0)
+    _, day_end = trading_rules.day_bounds(trading_rules.trading_date(now0))
+    _trade(acc, 1, max(now0, day_end - timedelta(minutes=30)))
+    _snapshot(acc, 103000, day_end - timedelta(minutes=1), balance=100000)
+    _equity(acc, 103000, day_end - timedelta(minutes=1), balance=100000)
+    _synced(list(active.values()), day_end + timedelta(minutes=1))
+    _run(day_end + timedelta(minutes=6))
+    t1 = day_end + timedelta(hours=2)
+    _trade(acc, 2, t1 - timedelta(minutes=30), t1 - timedelta(minutes=5), profit=-13000)
+    _snapshot(acc, 90000, t1, balance=90000)
+    _equity(acc, 90000, t1)
+    assert _run(t1)["violations"] == 0  # 챌린지는 장중 판정 없음
+    ended = t1 + timedelta(minutes=1)
+    run_sql("update core.challenges set status = 'CLOSED', closed_at = $2 where id = $1", round_["challenge_id"], ended)
+    run_sql("update core.trading_accounts set status = 'CLOSED' where challenge_id = $1 and status = 'ACTIVE'",
+            round_["challenge_id"])
+    _synced(list(active.values()), ended + timedelta(minutes=2), final=True)
+    return acc, ended
+
+
+def _checks(row):
+    return {c["key"]: c for c in json.loads(row["checks"])}
+
+
+def test_final_day_drawdown_counts_in_auto_evaluation(client, admin_headers, buyer, round_, active, broker):  # noqa: F811
+    """대회 마지막 날(마감 전 종료) 위반은 종료 뒤 결산이 기록한다 → 기록 시각이 종료보다 늦어도 최종 판정에 들어간다."""
+    acc, ended = _final_day_drop(round_, active)
+    _run(ended + timedelta(minutes=11))
+    v = run_sql("select * from core.rule_violations where account_id = $1 and rule_key = 'MAX_DRAWDOWN'", uuid.UUID(acc))
+    assert len(v) == 1 and v[0]["detected_at"] > ended
+    ev = run_sql("select * from core.challenge_evaluations where account_id = $1 and source = 'AUTO'", uuid.UUID(acc))[0]
+    checks = _checks(ev)
+    assert ev["result"] == "FAILED" and checks["max_drawdown"]["passed"] is False
+    assert checks["max_drawdown"]["values"]["equity"] == 90000 and checks["max_drawdown"]["values"]["floor"] == 98000
+    assert checks["max_drawdown"]["values"]["violated_at"] == ended.isoformat()
+    # 순수익이 0 이하이면 Consistency도 위반 (2026-12-04 결정)
+    assert checks["consistency"]["passed"] is False and checks["consistency"]["values"]["skipped"] is True
+
+
+def test_final_day_drawdown_counts_in_manual_check_before_auto(client, admin_headers, buyer, round_, active, broker):  # noqa: F811
+    """자동 판정(결산) 전에 관리자가 '확인하기'를 눌러도 마지막 날 종료 평가금액을 기준선과 비교한다."""
+    acc, ended = _final_day_drop(round_, active)
+    from app import db
+    from app.services import challenge_evaluation
+
+    async def manual():  # 관리자 '확인하기'와 같은 함수 (테스트 시각이 미래라 now를 넘긴다)
+        async with db._sessionmaker() as session:
+            ev = await challenge_evaluation.evaluate(session, uuid.UUID(acc), None, ended + timedelta(minutes=3))
+            await session.commit()
+            return ev.checks
+
+    db.get_engine()
+    checks = {c["key"]: c for c in asyncio.run(manual())}
+    assert checks["max_drawdown"]["passed"] is False
+    assert checks["max_drawdown"]["values"]["equity"] == 90000 and checks["max_drawdown"]["values"]["floor"] == 98000
+    assert not run_sql("select 1 from core.rule_violations where account_id = $1 and rule_key = 'MAX_DRAWDOWN'",
+                       uuid.UUID(acc))
+
+
+def test_funded_payout_across_close_does_not_raise_floor(round_, active, monkeypatch):  # noqa: F811
+    """출금 신청(PENDING_PAYOUT)~지급 사이에 거래일 마감이 끼어도, 지급 뒤 밀린 날을 출금 전 평가금액으로
+    결산해 기준선·시작 잔고를 다시 올리지 않는다 (잘못된 Max Drawdown·Daily Loss 방지)."""
+    from app import db
+    from app.models import TradingAccount
+    from app.services import payout
+
+    _ruleset(round_["product_id"])  # DD 5,000 / Daily Loss 2,000
+    run_sql("update core.trading_accounts set tier = 'FUNDED' where mt4_login = $1", B)
+    acc = active[B]
+    now = datetime.now(UTC)
+    _equity(acc, 100000, now)
+    _run(now)
+    day = trading_rules.trading_date(now)
+    _, day_end = trading_rules.day_bounds(day)
+    # 수익 8,000에서 출금 신청 → 마감을 넘겨 다음 날 지급
+    _snapshot(acc, 108000, day_end - timedelta(minutes=20))
+    _equity(acc, 108000, day_end - timedelta(minutes=20))
+    run_sql("update core.trading_accounts set status = 'PENDING_PAYOUT' where id = $1", uuid.UUID(acc))
+    _snapshot(acc, 108000, day_end - timedelta(minutes=2))
+    t1 = day_end + timedelta(hours=3)
+    monkeypatch.setattr(payout, "_now", lambda: t1)
+
+    async def paid():
+        async with db._sessionmaker() as session:
+            account = await session.get(TradingAccount, uuid.UUID(acc))
+            account.status = "ACTIVE"
+            await payout._reset_risk_baseline(session, account, Decimal(100000))
+            await session.commit()
+
+    db.get_engine()
+    asyncio.run(paid())
+    result = _run(t1 + timedelta(minutes=1))
+    assert result["violations"] == 0 and _status(acc) == "ACTIVE"
+    state = run_sql("select * from core.account_risk_state where account_id = $1", uuid.UUID(acc))[0]
+    assert float(state["dd_floor"]) == 95000 and float(state["day_start_balance"]) == 100000
+    assert state["current_trading_date"] == trading_rules.trading_date(t1)
+    assert not run_sql("select 1 from core.rule_violations where account_id = $1", uuid.UUID(acc))
+    # 지급한 날부터는 평소대로: 마감 101,000 → 다음 날 기준선 96,000
+    _, end2 = trading_rules.day_bounds(trading_rules.trading_date(t1))
+    _snapshot(acc, 101000, end2 - timedelta(minutes=1))
+    _equity(acc, 101000, end2 + timedelta(minutes=6))
+    _run(end2 + timedelta(minutes=6))
+    state = run_sql("select * from core.account_risk_state where account_id = $1", uuid.UUID(acc))[0]
+    assert float(state["dd_floor"]) == 96000

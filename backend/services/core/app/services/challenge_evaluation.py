@@ -13,10 +13,13 @@
 - 수익 목표: 종료 시각 평가금액 − 자본금 ≥ 목표 (profit_target_amt, 없으면 profit_target_pct × 자본금).
 - 최소 거래일: 진입 또는 청산 체결이 1건이라도 있는 거래일(MT4 서버 날짜) 수 ≥ min_trading_days.
 - Max Drawdown: 기간 중 Max Drawdown 위반 기록(core.rule_violations, 취소되지 않은 것)이 없어야 한다.
-  위반 감시는 Worker의 trading_rules가 1분마다 한다.
+  위반 감시는 Worker의 trading_rules가 한다 (챌린지는 거래일 마감 판정). 위반은 기록 시각이 아니라 거래일로 읽는다:
+  대회 마지막 날(마감 전에 끝난 날)은 종료 뒤 최종 판정 결산이 위반을 기록하므로 기록 시각이 종료 시각보다 늦다.
+  최종 판정인데 마지막 날이 아직 결산되지 않았으면(관리자 '확인하기'가 자동 판정보다 먼저인 경우)
+  종료 시각 평가금액 ≤ 감시 상태의 기준선이면 위반으로 본다.
 - Consistency: 하루 최대 수익 ÷ 전체 순수익 ≤ consistency_pct. 하루 수익은 일일 결산(core.account_daily_stats)의
   하루 손익(미실현 포함). 결산이 없으면 청산 거래의 실현 손익을 청산일별로 합친 값. 전체 순수익이 0 이하이면
-  비율을 따지지 않는다 (수익 목표에서 이미 불합격).
+  비율은 계산하지 않고 위반으로 본다 (2026-12-04 사용자 결정).
 
 관리자 '확인하기'(source=MANUAL)와 대회 종료 후 Worker 자동 판정(source=AUTO)이 같은 룰을 쓴다.
 대회가 끝난 뒤 종료 시각까지 본 판정(최종 판정)이면 계좌 상태를 PASSED/FAILED로 바꾸고 결과 메일을 보낸다
@@ -28,7 +31,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import and_, or_, select
@@ -37,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import AppError
 from app.models import (
     AccountDailyStat,
+    AccountRiskState,
     Challenge,
     ChallengeEvaluation,
     Product,
@@ -70,6 +74,8 @@ class EvaluationContext:
     # 기간 안의 일일 결산과 룰 위반 기록 (Worker trading_rules)
     daily_stats: list[AccountDailyStat] = field(default_factory=list)
     violations: list[RuleViolation] = field(default_factory=list)
+    # Worker 감시 상태 (기준선). 마지막 날이 결산되기 전 최종 판정에 쓴다.
+    risk_state: AccountRiskState | None = None
 
     @property
     def closed_trades(self) -> list[TradingAccountTrade]:
@@ -151,18 +157,42 @@ def check_max_drawdown(ctx: EvaluationContext) -> RuleResult | None:
         return None
     hits = [v for v in ctx.violations if v.rule_key == tr.MAX_DRAWDOWN and v.status != "DISMISSED"]
     values: dict = {"dd": _num(dd)}
+    violated = bool(hits)
     if hits:
         first = hits[0]
-        detail = f"{first.detected_at:%Y-%m-%d %H:%M} UTC 위반: {first.detail}"
+        # 마지막 날 위반은 종료 뒤 결산이 기록하므로 위반 시각은 종료 시각을 넘지 않게 보여 준다
+        at = min(first.detected_at, ctx.period_end)
+        detail = f"{at:%Y-%m-%d %H:%M} UTC 위반: {first.detail}"
         values |= {
-            "violated_at": first.detected_at.isoformat(),
+            "violated_at": at.isoformat(),
             "equity": _num(first.observed_value), "floor": _num(first.limit_value),
         }
+    elif (floor := _unsettled_end_violation(ctx)) is not None:
+        violated = True
+        detail = (
+            f"{ctx.period_end:%Y-%m-%d %H:%M} UTC 위반: 종료 평가금액 {_money(ctx.equity)} ≤ 기준선 {_money(floor)}"
+            f" (DD {_money(dd)})"
+        )
+        values |= {"violated_at": ctx.period_end.isoformat(), "equity": _num(ctx.equity), "floor": _num(floor)}
     else:
         floors = [s.dd_floor_after for s in ctx.daily_stats if s.dd_floor_after is not None]
         detail = f"위반 없음 (DD {_money(dd)}" + (f", 마지막 기준선 {_money(floors[-1])})" if floors else ")")
         values["floor"] = _num(floors[-1]) if floors else None
-    return RuleResult("max_drawdown", "최대 손실 한도 (Max Drawdown)", not hits, detail, values)
+    return RuleResult("max_drawdown", "최대 손실 한도 (Max Drawdown)", not violated, detail, values)
+
+
+def _unsettled_end_violation(ctx: EvaluationContext) -> Decimal | None:
+    """최종 판정인데 대회 마지막 거래일이 아직 결산되지 않았고, 종료 시각 평가금액 ≤ 기준선이면 그 기준선."""
+    from app.services import trading_rules as tr
+
+    state = ctx.risk_state
+    if not is_final(ctx) or state is None or state.dd_floor is None:
+        return None
+    end_day = tr.trading_date(ctx.period_end - timedelta(microseconds=1))
+    if any(s.trading_date == end_day for s in ctx.daily_stats):
+        return None  # 결산이 판정해 위반을 기록했다 (위반 기록으로 본다)
+    floor = Decimal(state.dd_floor)
+    return floor if ctx.equity <= floor else None
 
 
 def daily_profits(ctx: EvaluationContext) -> dict:
@@ -187,7 +217,7 @@ def check_consistency(ctx: EvaluationContext) -> RuleResult | None:
     total = ctx.profit
     if total <= 0:
         return RuleResult(
-            "consistency", "일관성 (Consistency)", True, f"전체 순수익 {_money(total)} — 비율 계산 안 함",
+            "consistency", "일관성 (Consistency)", False, f"전체 순수익 {_money(total)} — 비율 계산 안 함",
             {"total": _num(total), "limit": _num(pct), "skipped": True},
         )
     profits = daily_profits(ctx)
@@ -266,9 +296,12 @@ async def build_context(session: AsyncSession, account_id: uuid.UUID, now: datet
         .where(AccountDailyStat.account_id == account.id, AccountDailyStat.period_start < end)
         .order_by(AccountDailyStat.trading_date)
     )
+    from app.services import trading_rules as tr
+
+    # 기록 시각이 아니라 거래일로: 마지막 날 위반은 종료 뒤 결산이 기록한다 (detected_at > 종료 시각)
     violations = await session.scalars(
         select(RuleViolation)
-        .where(RuleViolation.account_id == account.id, RuleViolation.detected_at <= end)
+        .where(RuleViolation.account_id == account.id, RuleViolation.trading_date <= tr.trading_date(end))
         .order_by(RuleViolation.detected_at, RuleViolation.id)
     )
     return EvaluationContext(
@@ -276,6 +309,7 @@ async def build_context(session: AsyncSession, account_id: uuid.UUID, now: datet
         period_start=start, period_end=end, capital=capital, equity=equity, profit=profit,
         profit_rate=rate, trades=await _trades(session, account.id, start, end),
         daily_stats=list(stats), violations=list(violations),
+        risk_state=await session.get(AccountRiskState, account.id),
     )
 
 

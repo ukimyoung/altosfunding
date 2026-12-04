@@ -516,12 +516,20 @@ async def deduct_from_mt4(session: AsyncSession, req: PayoutRequest, account: Tr
 
 
 async def _reset_risk_baseline(session: AsyncSession, account: TradingAccount, balance: Decimal) -> None:
-    """지급 뒤 MDD·Daily Loss 기준선을 다시 잡는다 (잔고가 자본금 근처로 돌아오므로 위반으로 보지 않게)."""
+    """지급 뒤 MDD·Daily Loss 기준선을 다시 잡는다 (잔고가 자본금 근처로 돌아오므로 위반으로 보지 않게).
+
+    출금 대기(PENDING_PAYOUT) 중에는 감시가 계좌를 건너뛰어 그동안의 거래일 결산이 밀려 있다. 밀린 날을
+    나중에 결산하면 출금 전 평가금액으로 기준선·시작 잔고를 다시 올려 잘못된 위반이 나므로, 밀린 날은
+    건너뛰고 오늘(지급 시각의 거래일)부터 새 기준으로 감시한다.
+    """
     from app.models import AccountRiskState
+    from app.services import trading_rules
 
     state = await session.get(AccountRiskState, account.id, with_for_update=True)
     if state is None:
         return
+    state.current_trading_date = max(state.current_trading_date, trading_rules.trading_date(_now()))
+    state.close_checked_date = state.close_balance = state.close_equity = None
     if state.dd_amount is not None:
         state.dd_floor = balance - Decimal(state.dd_amount)
     state.peak_close_equity = None
