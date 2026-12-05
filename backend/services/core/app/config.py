@@ -146,9 +146,12 @@ class Settings(BaseSettings):
     hedge_close_window_seconds: float = 5
     hedge_pnl_match_ratio: float = 0.8
     # 원화(KRW) 입금 기준 환율 수집 (Worker, 2026-12-05 사용자 결정: 업비트 USDT/KRW 자동 + 관리자 수동 덮어쓰기). 0이면 끔.
-    fx_rate_seconds: float = 60
-    # 자동 환율이 이보다 오래되면 '오래된 환율'로 보고 원화 견적을 막는다
-    fx_rate_stale_seconds: int = 300
+    # 2026-12-05 사용자 결정: 1분 → 30분 (환율이 자주 바뀌지 않음). 백오피스 '업비트 환율 지금 받기'는 그대로 즉시 받는다.
+    fx_rate_seconds: float = 1800
+    # 받기에 실패하면 다음 주기(30분)까지 기다리지 않고 이 간격으로 다시 시도한다
+    fx_rate_retry_seconds: float = 60
+    # 자동 환율이 이보다 오래되면 '오래된 환율'로 보고 원화 견적을 막는다 (주기 30분 + 여유 10분)
+    fx_rate_stale_seconds: int = 2400
     # 이보다 오래된 환율 이력은 지운다 (일)
     fx_rate_retention_days: int = 30
     upbit_api_url: str = "https://api.upbit.com"

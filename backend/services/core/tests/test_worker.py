@@ -233,3 +233,28 @@ def test_worker_creates_rounds_without_admin(client, admin, challenge_product, m
 
 def test_system_api_requires_admin(client, member):  # noqa: F811
     assert client.get("/api/v1/admin/system/worker").status_code == 401
+
+
+def test_every_retries_sooner_after_failure():
+    """환율처럼 주기가 긴 작업은 실패하면 retry_seconds 뒤 다시 시도하고, 성공하면 원래 주기를 쉰다."""
+    from app.worker import Worker
+
+    worker = Worker(None)  # type: ignore[arg-type]
+    waits: list[float] = []
+    results = iter([RuntimeError("upbit down"), {"rate": 1470.0}])
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 2:
+            worker.stop.set()
+
+    async def fn() -> dict:
+        r = next(results)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    worker._sleep = fake_sleep  # type: ignore[method-assign]
+    asyncio.run(worker._every("fx_rate", 1800, fn, retry_seconds=60))
+    assert 55 <= waits[0] <= 60 and 1795 <= waits[1] <= 1800
+    assert worker.last["fx_rate"]["ok"] is True

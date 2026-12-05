@@ -10,8 +10,8 @@
     수수료    = USDT × 적용 환율 × 수수료율%          (1원 반올림), 환산 금액 = 입금 원화 − 수수료
 
 기준 환율
-    AUTO  : Worker가 FX_RATE_SECONDS(기본 60초)마다 업비트 KRW-USDT 현재가를 받아 저장한 가장 최근 값.
-            FX_RATE_STALE_SECONDS(기본 5분)보다 오래되면 견적을 막는다 (잘못된 환율로 고정되지 않게).
+    AUTO  : Worker가 FX_RATE_SECONDS(기본 30분, 실패 시 1분 뒤 재시도)마다 업비트 KRW-USDT 현재가를 받아 저장한 가장 최근 값.
+            백오피스 '업비트 환율 지금 받기'는 즉시 받는다. FX_RATE_STALE_SECONDS(기본 40분)보다 오래되면 견적을 막는다 (잘못된 환율로 고정되지 않게).
     MANUAL: 관리자가 설정 화면에서 입력한 값.
 """
 

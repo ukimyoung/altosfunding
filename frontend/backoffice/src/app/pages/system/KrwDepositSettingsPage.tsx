@@ -355,7 +355,7 @@ export function KrwDepositSettingsPage() {
               <div>
                 <div style={labelStyle}>환율 방식</div>
                 {segmented(draft?.rate_mode ?? 'AUTO', [{ value: 'AUTO', label: '자동 (업비트 USDT/KRW)' }, { value: 'MANUAL', label: '수동 입력' }], (v) => set('rate_mode', v))}
-                <div style={hint}>자동은 1분마다 업비트 현재가를 받습니다. 5분 넘게 못 받으면 원화 입금 신청을 막습니다.</div>
+                <div style={hint}>자동은 30분마다 업비트 현재가를 받습니다(실패하면 1분 뒤 다시 시도). 40분 넘게 못 받으면 원화 입금 신청을 막습니다. 오른쪽 버튼으로 바로 받을 수도 있습니다.</div>
               </div>
               <div>
                 <div style={labelStyle}>수동 환율 (1 USDT당){draft?.rate_mode === 'MANUAL' && <span style={{ color: t.red }}> *</span>}</div>
