@@ -1,9 +1,9 @@
 // 운영 관리 > 원화 입출금 설정 > 출금 탭 — 원화(KRW) 출금 사용 여부, 이용 대상, 차감율·수수료, 한도, 변경 이력.
 // Core: GET/PUT /api/v1/admin/krw-withdrawal/settings, GET .../settings/history
-// 기준 환율(자동 업비트·수동)은 입금 탭 설정을 같이 쓴다.
+// 기준 환율(자동 업비트·수동)은 입금 탭 설정(KRW_DEPOSIT)을 같이 쓴다. 이 탭에서 바꿔도 입금 설정에 저장된다.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Banknote, Check, History, Settings2, TrendingDown } from 'lucide-react';
+import { Banknote, Check, History, RefreshCw, Settings2, TrendingDown } from 'lucide-react';
 import { useAppShell } from '../../layouts/AppShell';
 import { Toast } from '../../components/shared/Toast';
 import { apiErrorMessage, formatKst } from '../../../api/affiliate';
@@ -12,6 +12,8 @@ import {
   listKrwWithdrawalSettingsHistory,
   updateKrwWithdrawalSettings,
 } from '../../../api/krwWithdrawal';
+import { getKrwDepositSettings, refreshKrwRate, updateKrwDepositSettings } from '../../../api/krwDeposit';
+import type { KrwDepositSettings, KrwRateMode } from '../../../api/krwDeposit';
 import type {
   KrwWithdrawalHistoryItem,
   KrwWithdrawalOverview,
@@ -21,6 +23,8 @@ import type {
 type ToastType = 'success' | 'warning';
 
 type Draft = {
+  rate_mode: KrwRateMode;
+  manual_rate: string;
   enabled: boolean;
   eligibility: KrwWithdrawalSettings['eligibility'];
   markdown_pct: string;
@@ -34,7 +38,9 @@ type Draft = {
 
 const numText = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
-const toDraft = (s: KrwWithdrawalSettings): Draft => ({
+const toDraft = (s: KrwWithdrawalSettings, base: KrwDepositSettings | null): Draft => ({
+  rate_mode: base?.rate_mode ?? 'AUTO',
+  manual_rate: numText(base?.manual_rate),
   enabled: s.enabled,
   eligibility: s.eligibility,
   markdown_pct: numText(s.markdown_pct),
@@ -77,6 +83,14 @@ const changedLabels = (a: KrwWithdrawalSettings, b: KrwWithdrawalSettings) =>
     .filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
     .map((key) => LABELS[key]);
 
+// 기준 환율 설정(입금 설정에 저장)
+type RateSettings = { rate_mode: KrwRateMode; manual_rate: number | null };
+const rateFromDraft = (d: Draft): RateSettings => ({ rate_mode: d.rate_mode, manual_rate: optionalNumber(d.manual_rate) });
+const rateChangedLabels = (base: KrwDepositSettings, next: RateSettings) => [
+  ...(base.rate_mode !== next.rate_mode ? ['환율 방식'] : []),
+  ...(base.manual_rate !== next.manual_rate ? ['수동 환율'] : []),
+];
+
 const won = (value: number | null | undefined) =>
   value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원`;
 const usdt = (value: number | null | undefined) =>
@@ -86,6 +100,8 @@ export function KrwWithdrawalSettingsPanel() {
   const { dark } = useAppShell();
   const [overview, setOverview] = useState<KrwWithdrawalOverview | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [depositBase, setDepositBase] = useState<KrwDepositSettings | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [reason, setReason] = useState('');
   const [history, setHistory] = useState<KrwWithdrawalHistoryItem[]>([]);
   const [saving, setSaving] = useState(false);
@@ -100,10 +116,11 @@ export function KrwWithdrawalSettingsPanel() {
   }, [showToast]);
 
   useEffect(() => {
-    getKrwWithdrawalSettings()
-      .then((res) => {
+    Promise.all([getKrwWithdrawalSettings(), getKrwDepositSettings()])
+      .then(([res, dep]) => {
         setOverview(res);
-        setDraft(toDraft(res.settings));
+        setDepositBase(dep.settings);
+        setDraft(toDraft(res.settings, dep.settings));
       })
       .catch((error) => showToast(apiErrorMessage(error, '원화 출금 설정을 불러오지 못했습니다.'), 'warning'));
     loadHistory();
@@ -132,10 +149,16 @@ export function KrwWithdrawalSettingsPanel() {
   const hint: CSSProperties = { fontSize: 11, color: t.textHint, marginTop: 4, lineHeight: 1.5 };
 
   const pending = useMemo(() => (draft ? fromDraft(draft) : null), [draft]);
-  const changes = useMemo(
+  const pendingRate = useMemo(() => (draft ? rateFromDraft(draft) : null), [draft]);
+  const rateChanges = useMemo(
+    () => (depositBase && pendingRate ? rateChangedLabels(depositBase, pendingRate) : []),
+    [depositBase, pendingRate],
+  );
+  const withdrawalChanges = useMemo(
     () => (overview && pending ? changedLabels(overview.settings, pending) : []),
     [overview, pending],
   );
+  const changes = useMemo(() => [...rateChanges, ...withdrawalChanges], [rateChanges, withdrawalChanges]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
 
@@ -186,6 +209,7 @@ export function KrwWithdrawalSettingsPanel() {
   const validate = (): string | null => {
     if (!draft) return '설정을 불러오는 중입니다.';
     if (changes.length === 0) return '바뀐 항목이 없습니다.';
+    if (draft.rate_mode === 'MANUAL' && !(Number(draft.manual_rate) > 0)) return '수동 환율을 입력하세요.';
     if (draft.min_usdt.trim() === '' || !(Number(draft.min_usdt) > 0)) return '1회 최소 금액을 입력하세요.';
     if (!reason.trim()) return '변경 사유를 입력하세요.';
     return null;
@@ -200,22 +224,53 @@ export function KrwWithdrawalSettingsPanel() {
     setConfirmOpen(true);
   };
 
-  const handleConfirm = () => {
-    if (!pending) return;
+  const handleConfirm = async () => {
+    if (!pending || !pendingRate || !depositBase) return;
     setSaving(true);
-    updateKrwWithdrawalSettings(pending, reason.trim())
+    const why = reason.trim();
+    let base = depositBase;
+    try {
+      // 기준 환율은 입금 설정에 저장(입금·출금 같이 씀)
+      if (rateChanges.length) {
+        base = (await updateKrwDepositSettings({ ...depositBase, ...pendingRate }, why)).settings;
+        setDepositBase(base);
+      }
+    } catch (error) {
+      showToast(apiErrorMessage(error, '기준 환율 저장에 실패했습니다.'), 'warning');
+      setSaving(false);
+      setConfirmOpen(false);
+      return;
+    }
+    (withdrawalChanges.length ? updateKrwWithdrawalSettings(pending, why) : getKrwWithdrawalSettings())
       .then((res) => {
         setOverview(res);
-        setDraft(toDraft(res.settings));
+        setDraft(toDraft(res.settings, base));
         setReason('');
         loadHistory();
-        showToast('원화 출금 설정을 저장했습니다.', 'success');
+        showToast(withdrawalChanges.length ? '원화 출금 설정을 저장했습니다.' : '기준 환율을 저장했습니다. 원화 입금에도 같이 적용됩니다.', 'success');
       })
-      .catch((error) => showToast(apiErrorMessage(error, '원화 출금 설정 저장에 실패했습니다.'), 'warning'))
+      .catch((error) =>
+        showToast(
+          apiErrorMessage(error, rateChanges.length ? '기준 환율은 저장했지만 출금 설정 저장에 실패했습니다.' : '원화 출금 설정 저장에 실패했습니다.'),
+          'warning',
+        ),
+      )
       .finally(() => {
         setSaving(false);
         setConfirmOpen(false);
       });
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    refreshKrwRate()
+      .then(() => getKrwWithdrawalSettings())
+      .then((res) => {
+        setOverview(res);
+        showToast('기준 환율을 새로 받았습니다.');
+      })
+      .catch((error) => showToast(apiErrorMessage(error, '기준 환율을 받지 못했습니다.'), 'warning'))
+      .finally(() => setRefreshing(false));
   };
 
   const rate = overview?.rate;
@@ -258,6 +313,18 @@ export function KrwWithdrawalSettingsPanel() {
 
           <div style={card}>
             {sectionTitle(<TrendingDown size={16} />, '환율·수수료')}
+            <div style={{ ...grid2, marginBottom: 14 }}>
+              <div>
+                <div style={labelStyle}>환율 방식</div>
+                {segmented(draft?.rate_mode ?? 'AUTO', [{ value: 'AUTO', label: '자동 (업비트 USDT/KRW)' }, { value: 'MANUAL', label: '수동 입력' }], (v) => set('rate_mode', v))}
+                <div style={hint}>자동은 1분마다 업비트 현재가를 받습니다. 5분 넘게 못 받으면 원화 입금·출금 신청을 막습니다.</div>
+              </div>
+              <div>
+                <div style={labelStyle}>수동 환율 (1 USDT당){draft?.rate_mode === 'MANUAL' && <span style={{ color: t.red }}> *</span>}</div>
+                {unitInput('manual_rate', '원', draft?.rate_mode === 'MANUAL' ? '예: 1470' : '수동 방식에서만 사용')}
+                <div style={hint}>수동 방식일 때 기준 환율로 씁니다. 바뀌지 않으면 시세와 벌어질 수 있습니다.</div>
+              </div>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
               <div>
                 <div style={labelStyle}>차감율</div>
@@ -278,7 +345,9 @@ export function KrwWithdrawalSettingsPanel() {
                 </select>
               </div>
             </div>
-            <div style={hint}>기준 환율(자동 업비트·수동)은 입금 탭의 환율 설정을 같이 씁니다. 받을 원화는 신청하는 순간 고정됩니다.</div>
+            <div style={{ ...hint, marginTop: 10, color: rateChanges.length ? t.amber : t.textHint }}>
+              환율 방식·수동 환율은 입금 탭과 같은 설정입니다. 여기서 바꾸면 원화 입금 환율도 같이 바뀌고, 입금 탭 변경 이력에도 남습니다. 받을 원화는 신청하는 순간 고정됩니다.
+            </div>
           </div>
 
           <div style={card}>
@@ -323,7 +392,7 @@ export function KrwWithdrawalSettingsPanel() {
                 <button
                   type="button"
                   disabled={saving || changes.length === 0}
-                  onClick={() => saved && setDraft(toDraft(saved))}
+                  onClick={() => saved && setDraft(toDraft(saved, depositBase))}
                   style={{ height: 38, padding: '0 16px', borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.textSec, fontSize: 13, cursor: changes.length ? 'pointer' : 'not-allowed', opacity: changes.length ? 1 : 0.6 }}
                 >
                   되돌리기
@@ -372,12 +441,22 @@ export function KrwWithdrawalSettingsPanel() {
               <div style={{ color: t.text }}>{won(rate?.base_rate)} {rate?.mode === 'MANUAL' ? '(수동)' : '(업비트)'}</div>
               <div style={{ color: t.textHint }}>차감율</div>
               <div style={{ color: t.text }}>{saved ? `${saved.markdown_pct}%` : '-'}</div>
-              <div style={{ color: t.textHint }}>기준 시각</div>
-              <div style={{ color: rate?.auto.stale && rate.mode === 'AUTO' ? t.amber : t.text }}>
-                {rate?.base_rate_at ? `${formatKst(rate.base_rate_at, true)} (GMT+9)` : rate?.mode === 'MANUAL' ? '수동 입력값' : '아직 받은 값이 없습니다'}
+              <div style={{ color: t.textHint }}>업비트 현재가</div>
+              <div style={{ color: t.text }}>
+                {won(rate?.auto.rate)}
+                <div style={{ color: rate?.auto.stale ? t.amber : t.textHint, marginTop: 2 }}>
+                  {rate?.auto.fetched_at ? `${formatKst(rate.auto.fetched_at, true)} (GMT+9) 받음` : '아직 받은 값이 없습니다'}
+                </div>
               </div>
             </div>
-            <div style={{ ...hint, marginTop: 12 }}>환율 방식 변경과 '업비트 환율 지금 받기'는 입금 탭에서 합니다.</div>
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              style={{ marginTop: 14, width: '100%', height: 34, borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.textSec, fontSize: 12, cursor: refreshing ? 'not-allowed' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            >
+              <RefreshCw size={13} /> {refreshing ? '받는 중' : '업비트 환율 지금 받기'}
+            </button>
           </div>
 
           <div style={card}>
@@ -431,6 +510,11 @@ export function KrwWithdrawalSettingsPanel() {
             <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.7, marginBottom: 12 }}>
               바뀐 항목: <b style={{ color: t.text }}>{changes.join(', ')}</b>
             </div>
+            {rateChanges.length > 0 && (
+              <div style={{ fontSize: 12, color: t.amber, background: 'rgba(217,119,6,.08)', borderRadius: 8, padding: '10px 12px', lineHeight: 1.6, marginBottom: 12 }}>
+                환율 방식·수동 환율은 원화 입금에도 같이 적용됩니다.
+              </div>
+            )}
             {pending?.enabled && !saved?.enabled && (
               <div style={{ fontSize: 12, color: t.amber, background: 'rgba(217,119,6,.08)', borderRadius: 8, padding: '10px 12px', lineHeight: 1.6, marginBottom: 12 }}>
                 저장하면 회원 출금 화면에 원화 출금이 열립니다. 법률·은행 확인이 끝났는지 확인하세요.
@@ -438,7 +522,7 @@ export function KrwWithdrawalSettingsPanel() {
             )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
               <button type="button" onClick={() => setConfirmOpen(false)} disabled={saving} style={{ height: 36, padding: '0 16px', borderRadius: 8, border: 'none', background: t.surface2, color: t.textSec, fontSize: 13, cursor: 'pointer' }}>취소</button>
-              <button type="button" onClick={handleConfirm} disabled={saving} style={{ height: 36, padding: '0 18px', borderRadius: 8, border: 'none', background: t.accent, color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Check size={14} /> 저장</button>
+              <button type="button" onClick={() => void handleConfirm()} disabled={saving} style={{ height: 36, padding: '0 18px', borderRadius: 8, border: 'none', background: t.accent, color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Check size={14} /> 저장</button>
             </div>
           </div>
         </div>
