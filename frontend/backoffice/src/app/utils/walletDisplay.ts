@@ -27,11 +27,19 @@ const fallbackStatusBadge: BadgeColor = {
 export const getWalletStatusBadge = (displayStatus: string): BadgeColor =>
   statusBadgeByDisplayStatus[displayStatus] ?? fallbackStatusBadge;
 
-// 원화(KRW) 입금은 서버 유형이 External Wallet이라 화면에서 '계좌 입금'으로 바꿔 보여 준다
-export const isKrwDeposit = (transfer: { method?: string | null }) => transfer.method === 'KRW';
+// 원화(KRW) 입출금은 서버 유형이 External Wallet이라 화면에서 '계좌 입금'·'계좌 출금'으로 바꿔 보여 준다
+type KrwLike = { method?: string | null; direction?: string };
 
-export const getWalletTypeLabel = (transfer: { method?: string | null; display_tx_type: string }) =>
-  isKrwDeposit(transfer) ? '계좌 입금 (KRW)' : transfer.display_tx_type;
+export const isKrw = (transfer: KrwLike) => transfer.method === 'KRW';
+export const isKrwDeposit = (transfer: KrwLike) => isKrw(transfer) && transfer.direction !== 'OUT';
+export const isKrwWithdrawal = (transfer: KrwLike) => isKrw(transfer) && transfer.direction === 'OUT';
+
+export const getWalletTypeLabel = (transfer: KrwLike & { display_tx_type: string }) =>
+  isKrwWithdrawal(transfer)
+    ? '계좌 출금 (KRW)'
+    : isKrwDeposit(transfer)
+      ? '계좌 입금 (KRW)'
+      : transfer.display_tx_type;
 
 export const formatKrw = (value: number | null | undefined) =>
   typeof value === 'number' ? `₩${value.toLocaleString('ko-KR')}` : '—';

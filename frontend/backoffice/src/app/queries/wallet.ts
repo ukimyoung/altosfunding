@@ -109,8 +109,19 @@ export function useRejectDepositRequestMutation() {
 
 export function useApproveWithdrawalRequestMutation() {
   return useWalletRequestActionMutation(
-    ({ requestId, txHash }: { requestId: string | number; txHash: string }) =>
-      approveWithdrawalRequest(requestId, { tx_hash: txHash }),
+    ({
+      requestId,
+      txHash,
+      krw,
+    }: {
+      requestId: string | number;
+      txHash?: string;
+      krw?: { sent_at: string; memo: string };
+    }) =>
+      approveWithdrawalRequest(
+        requestId,
+        krw ? { sent_at: krw.sent_at, memo: krw.memo || undefined } : { tx_hash: txHash },
+      ),
   );
 }
 

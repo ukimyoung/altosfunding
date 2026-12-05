@@ -158,21 +158,40 @@ def test_approve_and_reject(client, krw_on, funded, admin_headers, sent_emails):
     assert item["account_number"] == "110123456789" and item["account_holder"] == "홍길동" and item["wallet_address"] is None
     found = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers, params={"keyword": "홍길동"}).json()
     assert found["total"] == 2
+    detail = item["krw_withdrawal"]
+    assert detail["converted_krw"] == 147260 and detail["fee_krw"] == 1473 and detail["payout_krw"] == 145787
+    assert detail["applied_rate"] == 1472.6 and detail["fee_pct"] == 1.0 and detail["rounding_krw"] == 0
+    assert detail["holder_matches"] is False and detail["sent_at"] is None  # 회원 이름 'Tar' ≠ 예금주 '홍길동'
+    run_sql("update core.users set first_name = '길동', last_name = '홍' where email = $1", TRADER)
+    pend = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers).json()["items"]
+    detail = next(i for i in pend if i["id"] == w1["request_id"])["krw_withdrawal"]
+    assert detail["holder_matches"] is True and detail["member_name"] == "홍 길동"
 
     url = f"{ADMIN_W}/{w1['request_id']}/approve"
     assert client.post(url, headers=admin_headers, json={"sent_at": "2099-01-01T00:00:00+09:00"}).json()["error_code"] == "invalid_sent_at"
     assert client.post(url, headers=admin_headers, json={"sent_at": "2000-01-01T00:00:00+09:00"}).json()["error_code"] == "invalid_sent_at"
-    mails_before = len(sent_emails)
+    run_sql("update core.users set locale = 'ko' where email = $1", TRADER)
+    sent_emails.clear()
     res = client.post(url, headers=admin_headers, json={"memo": "국민 이체 #A1"})
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "APPROVED" and res.json()["tx_hash"] is None
     row = run_sql("select sent_at, admin_memo, processed_at from core.withdrawal_requests where id = $1", w1["request_id"])[0]
     assert row["sent_at"] and row["admin_memo"] == "국민 이체 #A1" and row["processed_at"]
+    (mail,) = sent_emails
+    assert mail["purpose"] == "krw_withdrawal_confirmed"
+    assert mail["subject"] == "[Altos Funding] 원화 출금 145,787원 송금이 완료되었습니다"
+    assert "********6789" in mail["html"] and "110123456789" not in mail["html"] and "1,472.60원" in mail["html"]
+    assert "1,473원" in mail["html"] and "100.00 USDT" in mail["html"]
+    hist = client.get("/api/v1/admin/wallets/requests/history", headers=admin_headers).json()["items"]
+    assert next(i for i in hist if i["id"] == w1["request_id"])["krw_withdrawal"]["admin_memo"] == "국민 이체 #A1"
+    sent_emails.clear()
 
     res = client.post(f"{ADMIN_W}/{w2['request_id']}/reject", headers=admin_headers, json={"note": "예금주가 회원 이름과 다릅니다"})
     assert res.json()["status"] == "REJECTED"
     assert _balance(client, funded) == 200  # 300 − 100 (승인) − 50 + 50 (반려 되돌림)
-    assert len(sent_emails) == mails_before  # 원화 출금 메일은 4단계에서
+    (mail,) = sent_emails
+    assert mail["purpose"] == "krw_withdrawal_rejected" and "예금주가 회원 이름과 다릅니다" in mail["html"]
+    assert "50.00 USDT" in mail["html"] and "72,894원" in mail["html"]
 
     assert _ledger_balanced() and _user_wallet_liability() == Decimal("200.00")
     rows = run_sql("select account_code, sum(credit - debit) v from core.journal_lines group by 1 order by 1")

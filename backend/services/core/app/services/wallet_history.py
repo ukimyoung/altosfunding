@@ -350,7 +350,60 @@ async def list_admin_requests(
 
     total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = (await session.execute(stmt.order_by(*order).offset((page - 1) * size).limit(size))).all()
-    return _page([_admin_item(row) for row in rows], total, page, size)
+    items = [_admin_item(row) for row in rows]
+    await _attach_krw_withdrawal_details(session, items)
+    return _page(items, total, page, size)
+
+
+def _name_key(value: str | None) -> str:
+    return "".join((value or "").split()).casefold()
+
+
+def holder_matches(holder: str | None, first_name: str | None, last_name: str | None) -> bool:
+    """예금주가 회원 이름과 같은지 (공백·대소문자 무시, '성+이름'·'이름+성' 둘 다 인정)."""
+    key = _name_key(holder)
+    if not key:
+        return False
+    first, last = _name_key(first_name), _name_key(last_name)
+    return key in {first + last, last + first} - {""}
+
+
+async def _attach_krw_withdrawal_details(session: AsyncSession, items: list[dict]) -> None:
+    """백오피스: 원화 출금 신청에 계산 내역·송금 처리 값·예금주 이름 확인 결과를 붙인다."""
+    ids = [i["id"] for i in items if i["source"] == "WITHDRAW_REQ" and i.get("method") == "KRW"]
+    if not ids:
+        return
+    rows = (
+        await session.execute(
+            select(WithdrawalRequest, User.first_name, User.last_name)
+            .join(User, User.id == WithdrawalRequest.user_id)
+            .where(WithdrawalRequest.id.in_(ids))
+        )
+    ).all()
+    by_id = {req.id: (req, first, last) for req, first, last in rows}
+    for item in items:
+        found = by_id.get(item["id"]) if item["source"] == "WITHDRAW_REQ" else None
+        if not found:
+            continue
+        req, first, last = found
+        rounding = (req.krw_converted or 0) - (req.krw_fee or 0) - (req.payout_krw or 0)
+        item["krw_withdrawal"] = {
+            "usdt": as_float(req.amount),
+            "applied_rate": as_float(req.applied_rate),
+            "base_rate": as_float(req.base_rate),
+            "rate_source": req.rate_source,
+            "markdown_pct": as_float(req.markdown_pct),
+            "fee_pct": as_float(req.fee_pct),
+            "converted_krw": req.krw_converted,
+            "fee_krw": req.krw_fee,
+            "rounding_krw": max(rounding, 0),
+            "payout_krw": req.payout_krw,
+            "member_name": " ".join(p for p in (last, first) if p),
+            "holder_matches": holder_matches(req.account_holder, first, last),
+            "sent_at": _iso(req.sent_at),
+            "admin_memo": req.admin_memo,
+            "cancelled_at": _iso(req.cancelled_at),
+        }
 
 
 async def admin_summary(

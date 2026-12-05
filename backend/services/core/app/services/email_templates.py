@@ -438,6 +438,81 @@ DEFAULT_TEMPLATES.update(
     }
 )
 
+# 원화(KRW) 출금 승인(송금 완료)·반려 (2026-12-05 4단계). 계좌번호는 끝 4자리만 보여 준다.
+DEFAULT_TEMPLATES.update(
+    {
+        "krw_withdrawal_confirmed": {
+            "name": "원화 출금 완료",
+            "description": "관리자가 회원 계좌로 원화(KRW)를 송금하고 출금을 승인했을 때",
+            "variables": [
+                "user_name", "request_no", "amount", "rate", "fee_krw", "payout_krw",
+                "bank_name", "account_number", "account_holder", "sent_at",
+            ],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Your KRW withdrawal has been sent (₩{{ payout_krw }})",
+                    "html": _H2 + "KRW Withdrawal Completed</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>We have sent KRW to your bank account for your withdrawal request.</p>\n"
+                    + _rows(
+                        ("Request No", "{{ request_no }}"), ("Withdrawal Amount", "{{ amount }} USDT"),
+                        ("Exchange Rate", "1 USDT = ₩{{ rate }}"), ("Fee", "₩{{ fee_krw }}"),
+                        ("Amount Sent", "₩{{ payout_krw }}"),
+                        ("Bank Account", "{{ bank_name }} {{ account_number }} ({{ account_holder }})"),
+                        ("Sent At", "{{ sent_at }}"),
+                    )
+                    + "\n<p>Depending on your bank, it may take a little while to appear in your account.</p>\n"
+                    "<p>You can check your withdrawal history in My Profile &gt; My Asset.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 원화 출금 {{ payout_krw }}원 송금이 완료되었습니다",
+                    "html": _H2 + "원화 출금 완료</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>신청하신 원화 출금을 회원님의 계좌로 송금했습니다.</p>\n"
+                    + _rows(
+                        ("신청 번호", "{{ request_no }}"), ("출금 금액", "{{ amount }} USDT"),
+                        ("적용 환율", "1 USDT = {{ rate }}원"), ("수수료", "{{ fee_krw }}원"),
+                        ("송금 금액", "{{ payout_krw }}원"),
+                        ("받는 계좌", "{{ bank_name }} {{ account_number }} ({{ account_holder }})"),
+                        ("송금 일시", "{{ sent_at }}"),
+                    )
+                    + "\n<p>은행에 따라 계좌에 표시되기까지 시간이 조금 걸릴 수 있습니다.</p>\n"
+                    "<p>출금 내역은 My Profile &gt; My Asset에서 확인할 수 있습니다.</p>",
+                },
+            },
+        },
+        "krw_withdrawal_rejected": {
+            "name": "원화 출금 반려",
+            "description": "관리자가 원화(KRW) 출금 신청을 반려해 USDT를 지갑으로 되돌렸을 때",
+            "variables": ["user_name", "request_no", "amount", "payout_krw", "processed_at", "reason"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Your KRW withdrawal request was rejected",
+                    "html": _H2 + "KRW Withdrawal Rejected</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>Your KRW withdrawal request has been rejected, and the USDT has been returned to your wallet.</p>\n"
+                    + _rows(
+                        ("Request No", "{{ request_no }}"), ("Returned Amount", "{{ amount }} USDT"),
+                        ("KRW Requested", "₩{{ payout_krw }}"), ("Date", "{{ processed_at }}"),
+                        ("Rejected Reason", "{{ reason }}"),
+                    )
+                    + "\n<p>Please check your bank account details (only an account in your own name can be used) and request again. "
+                    "If you have any questions, please contact us through <strong>1:1 Inquiry</strong> on our website.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 원화 출금 신청이 반려되었습니다",
+                    "html": _H2 + "원화 출금 반려</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>원화 출금 신청이 반려되어 출금 금액(USDT)을 지갑으로 되돌려 드렸습니다.</p>\n"
+                    + _rows(
+                        ("신청 번호", "{{ request_no }}"), ("되돌린 금액", "{{ amount }} USDT"),
+                        ("받을 예정이던 금액", "{{ payout_krw }}원"), ("처리 일시", "{{ processed_at }}"),
+                        ("반려 사유", "{{ reason }}"),
+                    )
+                    + "\n<p>받는 계좌 정보(본인 명의 계좌만 가능)를 확인한 뒤 다시 신청해 주세요. "
+                    "궁금한 점은 웹사이트의 <strong>1:1 문의</strong>로 연락해 주세요.</p>",
+                },
+            },
+        },
+    }
+)
+
 # 기존 서버에서 옮겨 온 템플릿(입출금·챌린지·KYC 등). 각 기능을 Core로 옮길 때 연결한다.
 DEFAULT_TEMPLATES.update(LEGACY_TEMPLATES)
 
