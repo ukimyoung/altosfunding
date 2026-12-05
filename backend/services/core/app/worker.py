@@ -15,7 +15,7 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
   MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
-- 원화 입금 기준 환율: 1분마다(FX_RATE_SECONDS) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다
+- 원화 입출금 기준 환율: 30분마다(FX_RATE_SECONDS, 실패 시 FX_RATE_RETRY_SECONDS 뒤 재시도) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다
   (app.services.krw_deposit.collect). 실패해도 다른 작업에는 영향 없고, 오래된 환율로는 견적을 내지 않는다.
 - 원화 입금 신청 만료: 1분마다 송금 기한(quote_expires_at)이 지난 PENDING 신청을 EXPIRED로 바꾼다 (krw_deposit.expire_due).
 - 생존 기록: core.worker_heartbeats에 마지막 실행 시각과 결과를 남긴다 (GET /api/v1/admin/system/worker).
@@ -99,9 +99,12 @@ class Worker:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self.stop.wait(), timeout=seconds)
 
-    async def _every(self, name: str, seconds: float, fn: Callable[[], Awaitable[dict]]) -> None:
+    async def _every(
+        self, name: str, seconds: float, fn: Callable[[], Awaitable[dict]], retry_seconds: float | None = None
+    ) -> None:
         while not self.stop.is_set():
             started = time.monotonic()
+            wait = seconds
             try:
                 result = await fn()
                 self.last[name] = {"at": datetime.now(UTC).isoformat(), "ok": True, "result": result}
@@ -116,7 +119,7 @@ class Worker:
                 # MT4 연결 확인은 1분마다라 정상이면 남기지 않는다 (실패는 mt4_monitor가 ERROR로 남기고 상태 줄에도 나온다).
                 elif name == "mt4" and all(v in ("OK", "미설정") for v in result.values()):
                     pass
-                # 환율은 1분마다 값이 나와서 상태 줄에만 보인다 (실패는 아래 except에서 남긴다).
+                # 환율은 정상 값이면 상태 줄에만 보인다 (실패는 아래 except에서 남긴다).
                 elif name == "fx_rate":
                     pass
                 elif any(result.values()):
@@ -124,7 +127,9 @@ class Worker:
             except Exception as exc:
                 self.last[name] = {"at": datetime.now(UTC).isoformat(), "ok": False, "error": str(exc)[:500]}
                 logger.exception("%s 실패", name)
-            await self._sleep(max(seconds - (time.monotonic() - started), 1))
+                if retry_seconds:
+                    wait = min(seconds, retry_seconds)
+            await self._sleep(max(wait - (time.monotonic() - started), 1))
 
     async def _session_task(self, fn: Callable[[AsyncSession], Awaitable[dict]]) -> dict:
         async with self.sessionmaker() as session:
@@ -226,7 +231,14 @@ class Worker:
                 )
             )
         if settings.fx_rate_seconds > 0:
-            loops.append(self._every("fx_rate", settings.fx_rate_seconds, lambda: krw_deposit.collect(self.sessionmaker)))
+            loops.append(
+                self._every(
+                    "fx_rate",
+                    settings.fx_rate_seconds,
+                    lambda: krw_deposit.collect(self.sessionmaker),
+                    retry_seconds=settings.fx_rate_retry_seconds,
+                )
+            )
         if settings.partner_sync_interval_minutes > 0:
             loops.append(
                 self._every(

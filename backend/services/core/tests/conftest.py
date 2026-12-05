@@ -73,7 +73,7 @@ def _krw_deposit_config_seed() -> str:
     sql = next(MIGRATIONS_DIR.glob("*_core_krw_deposit_settings.sql")).read_text(encoding="utf-8")
     start = sql.index("insert into core.platform_config")
     return (
-        "delete from core.platform_config where scope = 'KRW_DEPOSIT';\n"
+        "delete from core.platform_config where scope in ('KRW_DEPOSIT', 'KRW_WITHDRAWAL');\n"
         "truncate core.fx_rates restart identity;\n"
         + sql[start : sql.index(";", start) + 1]
     )

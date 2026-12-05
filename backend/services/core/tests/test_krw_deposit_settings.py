@@ -112,15 +112,20 @@ def test_update_and_history(client, admin_headers):  # noqa: F811
 
 
 def test_auto_rate_status(client, admin_headers):  # noqa: F811
-    _add_rate(1460, minutes_ago=30)
+    _add_rate(1460, minutes_ago=50)
     _add_rate(1470, minutes_ago=1)
     rate = client.get(URL, headers=admin_headers).json()["rate"]
     assert rate["mode"] == "AUTO" and rate["base_rate"] == 1470 and rate["applied_rate"] == 1477.35
     assert rate["available"] is True and rate["auto"]["stale"] is False
 
-    # 5분 넘게 갱신되지 않으면 견적을 막는다
+    # 30분 주기라 35분 전 값은 아직 쓴다
     run_sql("delete from core.fx_rates")
-    _add_rate(1470, minutes_ago=6)
+    _add_rate(1470, minutes_ago=35)
+    assert client.get(URL, headers=admin_headers).json()["rate"]["available"] is True
+
+    # 40분 넘게 갱신되지 않으면 견적을 막는다
+    run_sql("delete from core.fx_rates")
+    _add_rate(1470, minutes_ago=41)
     rate = client.get(URL, headers=admin_headers).json()["rate"]
     assert rate["available"] is False and rate["auto"]["stale"] is True and rate["base_rate"] == 1470
 

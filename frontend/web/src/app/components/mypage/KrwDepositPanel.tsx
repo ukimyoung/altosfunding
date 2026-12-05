@@ -49,7 +49,7 @@ const errorCode = (error: unknown) =>
 
 const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
-function useDebounced<T>(value: T, ms: number) {
+export function useDebounced<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const id = setTimeout(() => setDebounced(value), ms);
@@ -161,7 +161,7 @@ function RequestForm({
     queryFn: () => getKrwQuote(Number(debouncedAmount)),
     enabled: config.available && Boolean(debouncedAmount),
     staleTime: 20_000,
-    refetchInterval: 60_000, // 환율은 1분마다 바뀐다
+    refetchInterval: 60_000, // 견적(남은 시간·환율)을 1분마다 새로 받는다
   });
   const quote = changedQuote ?? (debouncedAmount && !amountError ? quoteQuery.data : undefined);
 
@@ -455,11 +455,11 @@ function TransferGuide({
 
 // ── 작은 부품 ──────────────────────────────────────────────
 
-function PanelBody({ children }: { children: React.ReactNode }) {
+export function PanelBody({ children }: { children: React.ReactNode }) {
   return <div className="px-6 py-4">{children}</div>;
 }
 
-function Footer({ children }: { children: React.ReactNode }) {
+export function Footer({ children }: { children: React.ReactNode }) {
   return (
     <div className="sticky bottom-0 flex items-center gap-3 border-t border-[#1a1a24] bg-[#0f0f17] px-6 py-4">
       {children}
@@ -467,7 +467,7 @@ function Footer({ children }: { children: React.ReactNode }) {
   );
 }
 
-function PrimaryButton({
+export function PrimaryButton({
   children,
   onClick,
   disabled,
@@ -491,7 +491,7 @@ function PrimaryButton({
   );
 }
 
-function SecondaryButton({
+export function SecondaryButton({
   children,
   onClick,
   disabled,
@@ -515,7 +515,7 @@ function SecondaryButton({
   );
 }
 
-function FieldError({ children }: { children: React.ReactNode }) {
+export function FieldError({ children }: { children: React.ReactNode }) {
   return (
     <div className="mt-1.5 flex items-center gap-1 text-xs text-red-400">
       <AlertCircle size={12} />
@@ -524,7 +524,7 @@ function FieldError({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Notice({ tone, children }: { tone: 'error' | 'warning'; children: React.ReactNode }) {
+export function Notice({ tone, children }: { tone: 'error' | 'warning'; children: React.ReactNode }) {
   const style =
     tone === 'error'
       ? 'border-red-500/20 bg-red-500/10 text-red-300'
@@ -537,7 +537,7 @@ function Notice({ tone, children }: { tone: 'error' | 'warning'; children: React
   );
 }
 
-function InfoBox({ title, lines }: { title: string; lines: string[] }) {
+export function InfoBox({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div className="rounded-xl border border-[#FFB800]/20 bg-[#FFB800]/5 p-3">
       <div className="flex gap-3">
@@ -555,7 +555,7 @@ function InfoBox({ title, lines }: { title: string; lines: string[] }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between py-1 text-sm">
       <span className="text-gray-400">{label}</span>
@@ -564,7 +564,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function GuideRow({ label, children }: { label: string; children: React.ReactNode }) {
+export function GuideRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
       <span className="flex-shrink-0 text-gray-400">{label}</span>
@@ -573,7 +573,7 @@ function GuideRow({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function CopyButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
+export function CopyButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
     <button
       type="button"

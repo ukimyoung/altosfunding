@@ -62,6 +62,7 @@ from app.models.wallet import (
     PlatformConfigHistory,
     Wallet,
     WalletTransaction,
+    UserBankAccount,
     WithdrawalRequest,
 )
 
@@ -129,6 +130,7 @@ __all__ = [
     "UserStatusHistory",
     "Wallet",
     "WalletTransaction",
+    "UserBankAccount",
     "WithdrawalRequest",
     "PayoutRequest",
     "PayoutRequestHistory",

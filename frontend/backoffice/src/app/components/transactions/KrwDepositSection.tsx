@@ -37,7 +37,7 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 const PREVIEW_ERRORS: Record<string, string> = {
-  fx_rate_unavailable: '기한이 지난 입금은 지금 환율로 계산하는데, 현재 환율을 쓸 수 없습니다. 원화 입금 설정에서 환율을 확인해 주세요.',
+  fx_rate_unavailable: '기한이 지난 입금은 지금 환율로 계산하는데, 현재 환율을 쓸 수 없습니다. 원화 입출금 설정에서 환율을 확인해 주세요.',
   invalid_received_at: '입금 시각이 현재보다 늦을 수 없습니다.',
   amount_too_small: '입금 금액이 너무 적어 적립할 USDT가 없습니다.',
 };

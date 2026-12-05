@@ -99,6 +99,10 @@ export interface WalletTransactionItem {
   display_status: WalletTransactionStatus;
   reject_reason?: string | null;
   balance_after: number | null;
+  // 원화(KRW) 입출금: method='KRW', 원화 출금은 받는 계좌(계좌번호는 끝 4자리만)
+  method?: 'USDT' | 'KRW' | string;
+  bank_name?: string | null;
+  account_number?: string | null;
   [key: string]: unknown;
 }
 

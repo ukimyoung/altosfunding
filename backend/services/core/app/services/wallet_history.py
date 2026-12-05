@@ -3,6 +3,7 @@
 입금 요청과 출금 요청을 한 목록으로 합친다. 두 테이블은 번호 시퀀스를 같이 써서 id가 겹치지 않는다.
 상태 표시: 입금 PENDING/APPROVED/REJECTED, 출금 REQUESTED/APPROVED/REJECTED → Pending / Completed / Failed
 
+원화(KRW) 출금(method='KRW')도 출금 요청이다. 회원이 취소한 원화 출금(CANCELLED)은 Failed.
 원화(KRW) 입금(method='KRW')도 입금 요청이다. 송금 기한이 지난 신청(EXPIRED)은 늦게 들어온 입금을 승인할 수 있게
 백오피스에서는 기한 뒤 KRW_EXPIRED_PENDING_HOURS 동안 승인 대기(Pending)에 남기고, 그 뒤와 웹에서는 Failed로 보여 준다.
 회원이 취소한 신청(CANCELLED)은 Failed.
@@ -89,6 +90,9 @@ def _requests_union(*, payouts: str | None = None):
         DepositRequest.requested_usdt.label("requested_usdt"),
         DepositRequest.sender_name.label("sender_name"),
         DepositRequest.quote_expires_at.label("quote_expires_at"),
+        cast(null(), String).label("bank_name"),
+        cast(null(), String).label("account_number"),
+        cast(null(), String).label("account_holder"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -104,17 +108,20 @@ def _requests_union(*, payouts: str | None = None):
         WithdrawalRequest.network,
         WithdrawalRequest.wallet_address,
         WithdrawalRequest.rejected_reason,
-        literal("외부 출금 요청"),
+        case((WithdrawalRequest.method == "KRW", literal("원화 출금 요청")), else_=literal("외부 출금 요청")),
         WithdrawalRequest.processed_at,
         WithdrawalRequest.created_at,
         literal(EXTERNAL_WALLET),
         cast(null(), String),
-        literal("USDT"),
-        cast(null(), BigInteger),
+        WithdrawalRequest.method,
+        WithdrawalRequest.payout_krw,
         cast(null(), BigInteger),
         cast(null(), DepositRequest.amount.type),
         cast(null(), String),
         cast(null(), DateTime(timezone=True)),
+        WithdrawalRequest.bank_name,
+        WithdrawalRequest.account_number,
+        WithdrawalRequest.account_holder,
     )
     parts = [deposits, withdrawals]
     if payouts:
@@ -148,6 +155,9 @@ def _requests_union(*, payouts: str | None = None):
                 cast(null(), DepositRequest.amount.type),
                 cast(null(), String),
                 cast(null(), DateTime(timezone=True)),
+                cast(null(), String),
+                cast(null(), String),
+                cast(null(), String),
             )
         if wallet_view:
             stmt = stmt.where(PayoutRequest.status == "EXECUTED")
@@ -172,10 +182,24 @@ def _page(items: list, total: int, page: int, size: int) -> dict:
     return {"items": items, "total": total, "page": page, "size": size, "pages": math.ceil(total / size) if size else 0}
 
 
-def _krw_fields(row) -> dict:
-    """원화 입금이면 원화 금액·송금인 명 등을 붙인다 (USDT 입금·출금은 method만)."""
+def _krw_fields(row, *, mask: bool = False) -> dict:
+    """원화 입금이면 원화 금액·송금인 명 등을, 원화 출금이면 받을 원화·받는 계좌를 붙인다 (USDT는 method만).
+
+    mask=True(웹 거래 내역)면 계좌번호는 끝 4자리만 보여 준다.
+    """
     if row.method != "KRW":
         return {"method": row.method}
+    if row.tx_type == "WITHDRAW":
+        number = row.account_number
+        if mask and number:
+            number = "*" * max(len(number) - 4, 0) + number[-4:]
+        return {
+            "method": "KRW",
+            "krw_amount": row.krw_amount,
+            "bank_name": row.bank_name,
+            "account_number": number,
+            "account_holder": row.account_holder,
+        }
     return {
         "method": "KRW",
         "krw_amount": row.krw_amount,
@@ -236,7 +260,7 @@ async def list_my_transactions(
                 "description": row.description,
                 "balance_after": None,
                 "reject_reason": row.reject_reason,
-                **_krw_fields(row),
+                **_krw_fields(row, mask=True),
             }
         )
     return _page(items, total, page, size)
@@ -260,6 +284,7 @@ def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: s
             or_(
                 User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), r.c.tx_hash.ilike(kw),
                 r.c.wallet_address.ilike(kw), r.c.source_account.ilike(kw), r.c.sender_name.ilike(kw),
+                r.c.account_holder.ilike(kw), r.c.account_number.ilike(kw),
             )
         )
     if display_tx_type and display_tx_type.lower() != "all":
@@ -325,7 +350,60 @@ async def list_admin_requests(
 
     total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = (await session.execute(stmt.order_by(*order).offset((page - 1) * size).limit(size))).all()
-    return _page([_admin_item(row) for row in rows], total, page, size)
+    items = [_admin_item(row) for row in rows]
+    await _attach_krw_withdrawal_details(session, items)
+    return _page(items, total, page, size)
+
+
+def _name_key(value: str | None) -> str:
+    return "".join((value or "").split()).casefold()
+
+
+def holder_matches(holder: str | None, first_name: str | None, last_name: str | None) -> bool:
+    """예금주가 회원 이름과 같은지 (공백·대소문자 무시, '성+이름'·'이름+성' 둘 다 인정)."""
+    key = _name_key(holder)
+    if not key:
+        return False
+    first, last = _name_key(first_name), _name_key(last_name)
+    return key in {first + last, last + first} - {""}
+
+
+async def _attach_krw_withdrawal_details(session: AsyncSession, items: list[dict]) -> None:
+    """백오피스: 원화 출금 신청에 계산 내역·송금 처리 값·예금주 이름 확인 결과를 붙인다."""
+    ids = [i["id"] for i in items if i["source"] == "WITHDRAW_REQ" and i.get("method") == "KRW"]
+    if not ids:
+        return
+    rows = (
+        await session.execute(
+            select(WithdrawalRequest, User.first_name, User.last_name)
+            .join(User, User.id == WithdrawalRequest.user_id)
+            .where(WithdrawalRequest.id.in_(ids))
+        )
+    ).all()
+    by_id = {req.id: (req, first, last) for req, first, last in rows}
+    for item in items:
+        found = by_id.get(item["id"]) if item["source"] == "WITHDRAW_REQ" else None
+        if not found:
+            continue
+        req, first, last = found
+        rounding = (req.krw_converted or 0) - (req.krw_fee or 0) - (req.payout_krw or 0)
+        item["krw_withdrawal"] = {
+            "usdt": as_float(req.amount),
+            "applied_rate": as_float(req.applied_rate),
+            "base_rate": as_float(req.base_rate),
+            "rate_source": req.rate_source,
+            "markdown_pct": as_float(req.markdown_pct),
+            "fee_pct": as_float(req.fee_pct),
+            "converted_krw": req.krw_converted,
+            "fee_krw": req.krw_fee,
+            "rounding_krw": max(rounding, 0),
+            "payout_krw": req.payout_krw,
+            "member_name": " ".join(p for p in (last, first) if p),
+            "holder_matches": holder_matches(req.account_holder, first, last),
+            "sent_at": _iso(req.sent_at),
+            "admin_memo": req.admin_memo,
+            "cancelled_at": _iso(req.cancelled_at),
+        }
 
 
 async def admin_summary(
