@@ -31,6 +31,29 @@ export interface WalletTransaction {
   requested_usdt?: number | null;
   sender_name?: string | null;
   quote_expires_at?: string | null;
+  // 원화(KRW) 출금: 받는 계좌와 계산 내역 (krw_amount = 받을 원화)
+  bank_name?: string | null;
+  account_number?: string | null;
+  account_holder?: string | null;
+  krw_withdrawal?: KrwWithdrawalDetail;
+}
+
+export interface KrwWithdrawalDetail {
+  usdt: number;
+  applied_rate: number;
+  base_rate: number | null;
+  rate_source: string | null;
+  markdown_pct: number | null;
+  fee_pct: number;
+  converted_krw: number;
+  fee_krw: number;
+  rounding_krw: number;
+  payout_krw: number;
+  member_name: string;
+  holder_matches: boolean;
+  sent_at: string | null;
+  admin_memo: string | null;
+  cancelled_at: string | null;
 }
 
 export interface ListWalletRequestsResponse {
@@ -118,7 +141,15 @@ export interface RejectDepositRequestParams {
 }
 
 export interface ApproveWithdrawalRequestParams {
-  tx_hash: string;
+  tx_hash?: string;
+  // 원화 출금: 송금 시각(비우면 지금)·메모
+  sent_at?: string;
+  memo?: string;
+}
+
+export interface KrwWithdrawalApproval {
+  sent_at: string;
+  memo: string;
 }
 
 export interface RejectWithdrawalRequestParams {

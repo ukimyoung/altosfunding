@@ -23,7 +23,14 @@ import {
   useWalletRequestHistoryTotalsQuery,
 } from '../../queries/wallet';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
-import { getWalletStatusBadge, formatKrw, getWalletTypeLabel, isKrwDeposit } from '../../utils/walletDisplay';
+import {
+  getWalletStatusBadge,
+  formatKrw,
+  getWalletTypeLabel,
+  isKrw,
+  isKrwDeposit,
+  isKrwWithdrawal,
+} from '../../utils/walletDisplay';
 
 const PAGE_SIZE = 20;
 const toDateParam = (value: string) => value || undefined;
@@ -374,9 +381,14 @@ export function TransactionHistoryPage() {
                 <div style={{ fontSize: 12, color: t.textHint }}>{transfer.user_email}</div>
               </td>
               <td style={{ padding: '16px' }}>
-                <span style={{ fontSize: 13, color: isKrwDeposit(transfer) ? '#2563EB' : t.textSec }}>
+                <span style={{ fontSize: 13, color: isKrw(transfer) ? '#2563EB' : t.textSec }}>
                   {getWalletTypeLabel(transfer)}
                 </span>
+                {isKrwWithdrawal(transfer) && (
+                  <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
+                    {transfer.bank_name} · 예금주 {transfer.account_holder || '—'}
+                  </div>
+                )}
               </td>
               <td style={{ padding: '16px' }}>
                 <span
@@ -402,6 +414,19 @@ export function TransactionHistoryPage() {
                   (() => {
                     const showExternalWalletBreakdown =
                       transfer.display_tx_type === 'External Wallet';
+
+                    if (isKrwWithdrawal(transfer)) {
+                      return (
+                        <div style={{ fontFamily: "'DM Mono', monospace" }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#DC2626' }}>
+                            -{formatUsdMoney(Math.abs(transfer.amount))}
+                          </div>
+                          <div style={{ marginTop: 3, fontSize: 11, fontWeight: 600, color: '#2563EB' }}>
+                            송금 {formatKrw(transfer.krw_amount)}
+                          </div>
+                        </div>
+                      );
+                    }
 
                     if (!showExternalWalletBreakdown) {
                       return (

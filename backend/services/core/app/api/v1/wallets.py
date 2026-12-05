@@ -42,7 +42,7 @@ from app.schemas.wallet import (
     WithdrawCreate,
     WithdrawCreated,
 )
-from app.services import notify, payout_settings, wallet_history
+from app.services import krw_withdrawal, notify, payout_settings, wallet_history
 from app.services import wallet as svc
 from app.services.wallet import as_float
 
@@ -276,7 +276,15 @@ async def approve_withdrawal(
     원화(KRW): 회원 은행 계좌로 받을 원화(payout_krw)를 송금한 뒤 송금 시각(sent_at, 비우면 지금)·메모로 승인한다."""
     req = await svc.approve_withdrawal(session, admin, request_id, body.tx_hash, body.sent_at, body.memo)
     logger.info("출금 승인 #%s by %s amount=%s method=%s", req.id, admin.id, req.amount, req.method)
-    if req.method != "KRW":  # 원화 출금 메일은 원화 전용 템플릿으로 보낸다 (4단계)
+    if req.method == "KRW":
+        await _notify(session, sender, req.user_id, "krw_withdrawal_confirmed", {
+            "request_no": f"#{req.id}", "amount": notify.amount_text(req.amount),
+            "rate": notify.amount_text(req.applied_rate), "fee_krw": f"{req.krw_fee:,}",
+            "payout_krw": f"{req.payout_krw:,}", "bank_name": req.bank_name,
+            "account_number": krw_withdrawal.mask_account(req.account_number), "account_holder": req.account_holder,
+            "sent_at": notify.time_text(req.sent_at),
+        })
+    else:
         await _notify(session, sender, req.user_id, "withdrawal_confirmed", {
             **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "tx_id": req.tx_hash,
         })
@@ -291,7 +299,13 @@ async def reject_withdrawal(
 ) -> RequestProcessed:
     req = await svc.reject_withdrawal(session, admin, request_id, body.note)
     logger.info("출금 반려 #%s by %s", req.id, admin.id)
-    if req.method != "KRW":  # 원화 출금 메일은 원화 전용 템플릿으로 보낸다 (4단계)
+    if req.method == "KRW":
+        await _notify(session, sender, req.user_id, "krw_withdrawal_rejected", {
+            "request_no": f"#{req.id}", "amount": notify.amount_text(req.amount),
+            "payout_krw": f"{req.payout_krw:,}", "processed_at": notify.time_text(req.processed_at),
+            "reason": req.rejected_reason,
+        })
+    else:
         await _notify(session, sender, req.user_id, "withdrawal_rejected", {
             **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "reason": req.rejected_reason,
         })

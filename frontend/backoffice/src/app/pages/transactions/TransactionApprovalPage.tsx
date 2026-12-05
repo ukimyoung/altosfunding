@@ -29,7 +29,15 @@ import {
   TableFilterBar,
 } from '../../components/shared/TableFilters';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
-import { formatKrw, getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit, isKrwOverdue } from '../../utils/walletDisplay';
+import {
+  formatKrw,
+  getWalletStatusBadge,
+  getWalletTypeLabel,
+  isKrw,
+  isKrwDeposit,
+  isKrwOverdue,
+  isKrwWithdrawal,
+} from '../../utils/walletDisplay';
 
 const toDateParam = (value: string) => value || undefined;
 const PAGE_SIZE = 20;
@@ -373,12 +381,20 @@ export function TransactionApprovalPage() {
                     <div style={{ fontSize: 12, color: t.textHint }}>{transfer.user_email}</div>
                   </td>
                   <td style={{ padding: '16px' }}>
-                    <span style={{ fontSize: 13, color: isKrwDeposit(transfer) ? '#2563EB' : t.textSec }}>
+                    <span style={{ fontSize: 13, color: isKrw(transfer) ? '#2563EB' : t.textSec }}>
                       {getWalletTypeLabel(transfer)}
                     </span>
                     {isKrwDeposit(transfer) && (
                       <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
                         송금인 {transfer.sender_name || '—'}
+                      </div>
+                    )}
+                    {isKrwWithdrawal(transfer) && (
+                      <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
+                        예금주 {transfer.account_holder || '—'}
+                        {transfer.krw_withdrawal?.holder_matches === false && (
+                          <span style={{ marginLeft: 6, color: '#DC2626', fontWeight: 600 }}>이름 다름</span>
+                        )}
                       </div>
                     )}
                   </td>
@@ -406,6 +422,19 @@ export function TransactionApprovalPage() {
                       const showExternalWalletBreakdown =
                         transfer.display_tx_type === 'External Wallet';
                       const withdrawalAmount = Math.abs(transfer.amount);
+
+                      if (isKrwWithdrawal(transfer)) {
+                        return (
+                          <div style={{ fontFamily: "'DM Mono', monospace" }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: '#DC2626' }}>
+                              -{formatUsdMoney(withdrawalAmount)}
+                            </div>
+                            <div style={{ marginTop: 3, fontSize: 11, fontWeight: 600, color: '#2563EB' }}>
+                              송금 {formatKrw(transfer.krw_amount)}
+                            </div>
+                          </div>
+                        );
+                      }
 
                       if (!showExternalWalletBreakdown) {
                         return (
@@ -496,9 +525,11 @@ export function TransactionApprovalPage() {
           dark={dark}
           mode="approval"
           onClose={() => setSelectedTransfer(null)}
-          onApprove={async (requestId, txHash, krw) => {
+          onApprove={async (requestId, txHash, krw, krwWithdrawal) => {
             try {
-              if (selectedTransfer.direction === 'OUT') {
+              if (isKrwWithdrawal(selectedTransfer)) {
+                await approveWithdrawalMutation.mutateAsync({ requestId, krw: krwWithdrawal });
+              } else if (selectedTransfer.direction === 'OUT') {
                 const requiresTxHash = selectedTransfer.source !== 'PAYOUT_REQ';
 
                 if (requiresTxHash && !txHash?.trim()) {
