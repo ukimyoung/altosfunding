@@ -98,7 +98,7 @@ def test_auto_rate_markdown(client, admin_headers):  # noqa: F811
     assert rate["available"] is True
 
     run_sql("delete from core.fx_rates")
-    _add_rate(1470, minutes_ago=6)
+    _add_rate(1470, minutes_ago=41)
     assert client.get(URL, headers=admin_headers).json()["rate"]["available"] is False
 
 

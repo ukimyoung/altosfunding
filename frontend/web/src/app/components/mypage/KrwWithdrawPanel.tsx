@@ -308,7 +308,7 @@ function RequestForm({
     queryFn: () => getKrwWithdrawQuote(Number(debouncedAmount)),
     enabled: config.available && Boolean(debouncedAmount),
     staleTime: 20_000,
-    refetchInterval: 60_000, // 환율은 1분마다 바뀐다
+    refetchInterval: 60_000, // 견적(남은 시간·환율)을 1분마다 새로 받는다
     retry: false,
   });
   const quote = changedQuote ?? (debouncedAmount && !amountError ? quoteQuery.data : undefined);
