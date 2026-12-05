@@ -135,6 +135,7 @@ class KrwWithdrawMemberConfig(BaseModel):
     daily_remaining_usdt: float | None
     notice: list[str]
     saved_account: BankAccount | None = Field(description="마지막으로 쓴 받는 계좌 (자동으로 채움)")
+    open_requests: list["KrwWithdrawOut"] = Field(description="관리자 처리 전(REQUESTED) 신청, 최신순 — 취소 가능")
 
 
 class KrwWithdrawQuoteBody(BaseModel):
@@ -183,6 +184,9 @@ class KrwWithdrawOut(BaseModel):
     processed_at: datetime | None
     cancelled_at: datetime | None
     reject_reason: str | None
+
+
+KrwWithdrawMemberConfig.model_rebuild()
 
 
 @router.get("/wallets/me/krw-withdraw/config", response_model=KrwWithdrawMemberConfig, summary="원화 출금 이용 정보")

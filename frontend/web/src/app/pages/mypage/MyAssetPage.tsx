@@ -51,6 +51,8 @@ import { applyScopedSearchParams, createScopedSearchParams } from '@/app/utils/u
 import { useLocale } from '@/app/i18n/LocaleContext';
 import { krwDepositTranslations } from '@/app/i18n/locales/mypage/krwDeposit';
 import { KrwDepositPanel, useKrwDepositConfig } from '@/app/components/mypage/KrwDepositPanel';
+import { krwWithdrawTranslations } from '@/app/i18n/locales/mypage/krwWithdraw';
+import { KrwWithdrawPanel, useKrwWithdrawConfig } from '@/app/components/mypage/KrwWithdrawPanel';
 import type { MyAssetTranslations } from '@/app/i18n/translations';
 
 type TransactionStatus = 'Completed' | 'Pending' | 'Failed';
@@ -79,8 +81,10 @@ interface UnifiedTransaction {
 type UnifiedTransactionRow = UnifiedTransaction;
 
 const BANK_TRANSFER = 'Bank Transfer';
+// 원화 출금 (받는 계좌로 송금)
+const BANK_WITHDRAWAL = 'Bank Withdrawal';
 // 네트워크 칸을 보여 주는 유형 (외부 지갑 = USDT 네트워크, 계좌 입금 = KRW)
-const hasNetworkColumn = (type: string) => type === 'External Wallet' || type === BANK_TRANSFER;
+const hasNetworkColumn = (type: string) => type === 'External Wallet' || type === BANK_TRANSFER || type === BANK_WITHDRAWAL;
 
 const ASSET_QUERY_KEYS = {
   start: 'start',
@@ -303,6 +307,12 @@ export function MyAssetPage() {
   }, [showDepositModal, krwOpenRequestId]);
   const activeDepositTab = krwTabVisible ? depositTab : 'USDT';
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  // 출금 팝업 탭: USDT 송금 / 원화(KRW) 계좌 송금. 원화 탭은 관리자가 원화 출금을 켰을 때만 보인다.
+  const [withdrawTab, setWithdrawTab] = useState<'USDT' | 'KRW'>('USDT');
+  const krwWithdrawConfigQuery = useKrwWithdrawConfig(showWithdrawModal);
+  const krwWithdrawText = krwWithdrawTranslations[locale] ?? krwWithdrawTranslations.en;
+  const krwWithdrawTabVisible = Boolean(krwWithdrawConfigQuery.data?.enabled);
+  const activeWithdrawTab = krwWithdrawTabVisible ? withdrawTab : 'USDT';
   const [isCheckingKycStatus, setIsCheckingKycStatus] = useState(false);
   const [kycActionModal, setKycActionModal] = useState<{
     title: string;
@@ -520,7 +530,12 @@ export function MyAssetPage() {
           date: formatWalletTransactionDate(item.date),
           txType: item.tx_type,
           // 원화 입금은 유형을 '계좌 입금'으로 보여 준다 (서버 값은 External Wallet)
-          displayTxType: item.method === 'KRW' ? BANK_TRANSFER : item.display_tx_type,
+          displayTxType:
+            item.method === 'KRW'
+              ? item.tx_type === 'WITHDRAW'
+                ? BANK_WITHDRAWAL
+                : BANK_TRANSFER
+              : item.display_tx_type,
           depositAmount: item.deposit ?? undefined,
           withdrawAmount: item.withdraw ?? undefined,
           fee: item.fee ?? undefined,
@@ -530,7 +545,11 @@ export function MyAssetPage() {
             item.method === 'KRW'
               ? ((item.received_krw as number | null | undefined) ?? (item.krw_amount as number | null | undefined) ?? undefined)
               : undefined,
-          address: item.address ?? '-',
+          // 원화 출금은 주소 대신 받는 계좌(은행 + 끝 4자리)를 보여 준다
+          address:
+            item.method === 'KRW' && item.bank_name
+              ? `${item.bank_name} ${item.account_number ?? ''}`.trim()
+              : (item.address ?? '-'),
           txid: item.txid ?? '-',
           status: item.display_status, // 기존 status -> display_status로 변경. 값 이상할 경우 확인 필요함.
           rejectReason: item.reject_reason ?? undefined,
@@ -1332,6 +1351,8 @@ export function MyAssetPage() {
       switch (type) {
         case 'External Wallet':
           return 'bg-[#FFB800]/10 border-[#FFB800]/30 text-[#FFB800]';
+        case BANK_WITHDRAWAL:
+          return 'bg-[#FF6B6B]/10 border-[#FF6B6B]/30 text-[#FF8A8A]';
         case 'Live Trading Account':
           return 'bg-[#FF8C42]/10 border-[#FF8C42]/30 text-[#FF8C42]';
         default:
@@ -1348,6 +1369,8 @@ export function MyAssetPage() {
         return text.typeExternalWallet;
       case BANK_TRANSFER:
         return text.typeBankTransfer;
+      case BANK_WITHDRAWAL:
+        return text.typeBankWithdrawal;
       case 'Payout':
         return text.typePayout;
       case 'Live Trading Account':
@@ -2433,8 +2456,12 @@ export function MyAssetPage() {
                       <ArrowUpRight size={24} className="text-[#0052FF]" />
                     </div>
                     <div>
-                      <h2 className="text-white text-2xl font-semibold">{text.withdrawUsdt}</h2>
-                      <p className="text-gray-400 text-sm">{text.withdrawUsdtSub}</p>
+                      <h2 className="text-white text-2xl font-semibold">
+                        {activeWithdrawTab === 'KRW' ? krwWithdrawText.titleKrw : text.withdrawUsdt}
+                      </h2>
+                      <p className="text-gray-400 text-sm">
+                        {activeWithdrawTab === 'KRW' ? krwWithdrawText.subtitleKrw : text.withdrawUsdtSub}
+                      </p>
                     </div>
                   </div>
                   <button
@@ -2448,6 +2475,49 @@ export function MyAssetPage() {
                   </button>
                 </div>
 
+                {/* 출금 방법 탭 (원화 출금을 켰을 때만) */}
+                {krwWithdrawTabVisible && (
+                  <div className="px-6 pt-4">
+                    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#1a1a24] p-1">
+                      {(['USDT', 'KRW'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setWithdrawTab(tab)}
+                          className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
+                            activeWithdrawTab === tab
+                              ? 'bg-[#0052FF] text-white'
+                              : 'text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          {tab === 'USDT' ? krwWithdrawText.tabUsdt : krwWithdrawText.tabKrw}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeWithdrawTab === 'KRW' ? (
+                  <KrwWithdrawPanel
+                    balance={totalAsset}
+                    onClose={() => {
+                      setShowWithdrawModal(false);
+                      resetWithdrawForm();
+                    }}
+                    onGoToKyc={() => {
+                      setShowWithdrawModal(false);
+                      resetWithdrawForm();
+                      navigate('/my-page/security#kyc');
+                    }}
+                    onBalanceChanged={async () => {
+                      const { data: refreshedAssetSummary } = await refetchMyAssetSummary();
+                      if (refreshedAssetSummary) {
+                        syncAssetBalances(refreshedAssetSummary);
+                      }
+                    }}
+                  />
+                ) : (
+                <>
                 {/* Content */}
                 <div className="px-8 py-6">
                   {/* Available Balance Display */}
@@ -2681,6 +2751,8 @@ export function MyAssetPage() {
                     {text.requestWithdrawal}
                   </button>
                 </div>
+                </>
+                )}
               </motion.div>
             </div>
           </>

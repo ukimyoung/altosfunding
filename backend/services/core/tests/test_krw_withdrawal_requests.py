@@ -57,7 +57,7 @@ def test_config_and_availability(client, admin_headers, trader):  # noqa: F811
     _add_rate(1470)
     cfg = client.get(BASE + "/config", headers=trader).json()
     assert cfg["available"] is True and cfg["applied_rate"] == 1462.65 and cfg["saved_account"] is None
-    assert cfg["min_usdt"] == 10 and cfg["daily_remaining_usdt"] is None
+    assert cfg["min_usdt"] == 10 and cfg["daily_remaining_usdt"] is None and cfg["open_requests"] == []
     assert client.get(BASE + "/config").status_code == 401
 
 
@@ -128,6 +128,8 @@ def test_round_unit_and_daily_limit(client, krw_on, funded):
 
 def test_cancel(client, krw_on, funded, admin_headers):  # noqa: F811
     req = _request(client, funded).json()
+    opened = client.get(BASE + "/config", headers=funded).json()["open_requests"]
+    assert [o["request_id"] for o in opened] == [req["request_id"]] and opened[0]["payout_krw"] == 145787
     _create(client, admin_headers, email="other@example.com")
     other = {"Authorization": "Bearer " + _login(client, email="other@example.com", password="Target123!").json()["access_token"]}
     assert client.post(f"{BASE}/{req['request_id']}/cancel", headers=other).status_code == 404
@@ -136,6 +138,7 @@ def test_cancel(client, krw_on, funded, admin_headers):  # noqa: F811
     assert res.status_code == 200 and res.json()["status"] == "CANCELLED" and res.json()["cancelled_at"]
     assert _balance(client, funded) == 300
     assert client.post(f"{BASE}/{req['request_id']}/cancel", headers=funded).json()["error_code"] == "invalid_status"
+    assert client.get(BASE + "/config", headers=funded).json()["open_requests"] == []
     # 취소된 건은 승인할 수 없다
     res = client.post(f"{ADMIN_W}/{req['request_id']}/approve", headers=admin_headers, json={})
     assert res.json()["error_code"] == "invalid_status"
