@@ -2446,17 +2446,17 @@ export function MyAssetPage() {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
                 transition={{ duration: 0.3, ease: 'easeOut' }}
-                className="bg-[#0f0f17] border border-[#1a1a24] rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                className="bg-[#0f0f17] border border-[#1a1a24] rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Header */}
-                <div className="sticky top-0 bg-[#0f0f17] border-b border-[#1a1a24] px-8 py-6 flex items-center justify-between z-10">
+                <div className="sticky top-0 bg-[#0f0f17] border-b border-[#1a1a24] px-6 py-4 flex items-center justify-between z-10">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#0052FF]/10 flex items-center justify-center">
-                      <ArrowUpRight size={24} className="text-[#0052FF]" />
+                    <div className="w-10 h-10 rounded-xl bg-[#0052FF]/10 flex items-center justify-center">
+                      <ArrowUpRight size={20} className="text-[#0052FF]" />
                     </div>
                     <div>
-                      <h2 className="text-white text-2xl font-semibold">
+                      <h2 className="text-white text-xl font-semibold">
                         {activeWithdrawTab === 'KRW' ? krwWithdrawText.titleKrw : text.withdrawUsdt}
                       </h2>
                       <p className="text-gray-400 text-sm">
@@ -2465,7 +2465,7 @@ export function MyAssetPage() {
                     </div>
                   </div>
                   <button
-                    className="w-10 h-10 rounded-lg bg-[#1a1a24] hover:bg-[#2a2a3a] text-gray-400 hover:text-white transition-colors flex items-center justify-center"
+                    className="w-9 h-9 rounded-lg bg-[#1a1a24] hover:bg-[#2a2a3a] text-gray-400 hover:text-white transition-colors flex items-center justify-center"
                     onClick={() => {
                       setShowWithdrawModal(false);
                       resetWithdrawForm();
@@ -2519,34 +2519,35 @@ export function MyAssetPage() {
                 ) : (
                 <>
                 {/* Content */}
-                <div className="px-8 py-6">
+                <div className="px-6 py-4">
                   {/* Available Balance Display */}
-                  <div className="bg-gradient-to-br from-[#0052FF]/10 to-[#0052FF]/5 border border-[#0052FF]/20 rounded-xl p-6 mb-6">
+                  <div className="bg-gradient-to-br from-[#0052FF]/10 to-[#0052FF]/5 border border-[#0052FF]/20 rounded-xl p-4 mb-4">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-gray-400 text-sm mb-1">{text.availableBalance}</p>
-                        <p className="text-white text-3xl font-bold">
+                        <p className="text-white text-2xl font-bold">
                           ${totalAsset.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
                         </p>
                       </div>
-                      <div className="w-14 h-14 rounded-xl bg-[#0052FF]/20 flex items-center justify-center">
-                        <Wallet size={28} className="text-[#0052FF]" />
+                      <div className="w-11 h-11 rounded-xl bg-[#0052FF]/20 flex items-center justify-center">
+                        <Wallet size={22} className="text-[#0052FF]" />
                       </div>
                     </div>
                   </div>
 
-                  {/* Withdrawal Amount */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
+                  {/* Withdrawal Amount + Network */}
+                  <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-white text-sm font-semibold mb-2">
                       {text.withdrawAmount}
                     </label>
                     <div className="relative">
                       <input
                         type="number"
                         placeholder={text.withdrawAmountPlaceholder}
-                        className={`w-full px-4 py-4 bg-[#1a1a24] text-white rounded-xl border ${
+                        className={`w-full px-4 py-2.5 bg-[#1a1a24] text-white rounded-lg border ${
                           amountError ? 'border-red-500' : 'border-[#2a2a3a]'
-                        } text-lg focus:outline-none focus:border-[#0052FF] transition-colors pr-20`}
+                        } text-sm focus:outline-none focus:border-[#0052FF] transition-colors pr-20`}
                         value={withdrawAmount}
                         onChange={(e) => {
                           setWithdrawAmount(e.target.value);
@@ -2560,7 +2561,7 @@ export function MyAssetPage() {
                         USDT
                       </span>
                     </div>
-                    <div className="flex items-center justify-between mt-2">
+                    <div className="flex items-center justify-between mt-1.5">
                       {amountError ? (
                         <div className="flex items-center gap-1 text-red-400 text-xs">
                           <AlertCircle size={12} />
@@ -2579,8 +2580,8 @@ export function MyAssetPage() {
                   </div>
 
                   {/* Network Selection */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
+                  <div>
+                    <label className="block text-white text-sm font-semibold mb-2">
                       {text.selectNetwork}
                     </label>
                     <select
@@ -2609,10 +2610,11 @@ export function MyAssetPage() {
                       ))}
                     </select>
                   </div>
+                  </div>
 
                   {/* Wallet Address */}
-                  <div className="mb-6">
-                    <label className="block text-white text-sm font-semibold mb-3">
+                  <div className="mb-4">
+                    <label className="block text-white text-sm font-semibold mb-2">
                       {formatAssetTranslation(text.walletAddressLabel, { network: withdrawNetwork })}
                     </label>
                     <div className="relative">
@@ -2621,7 +2623,7 @@ export function MyAssetPage() {
                         placeholder={formatAssetTranslation(text.walletAddressPlaceholder, {
                           network: withdrawNetwork,
                         })}
-                        className={`w-full px-4 py-4 bg-[#1a1a24] text-white rounded-xl border ${
+                        className={`w-full px-4 py-2.5 bg-[#1a1a24] text-white rounded-lg border ${
                           addressError ? 'border-red-500' : 'border-[#2a2a3a]'
                         } text-sm focus:outline-none focus:border-[#0052FF] transition-colors pr-12 font-mono`}
                         value={withdrawAddress}
@@ -2645,12 +2647,12 @@ export function MyAssetPage() {
                       )}
                     </div>
                     {addressError ? (
-                      <div className="flex items-center gap-1 text-red-400 text-xs mt-2">
+                      <div className="flex items-center gap-1 text-red-400 text-xs mt-1.5">
                         <AlertCircle size={12} />
                         <span>{addressError}</span>
                       </div>
                     ) : (
-                      <p className="text-gray-500 text-xs mt-2 flex items-center gap-1">
+                      <p className="text-gray-500 text-xs mt-1.5 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {text.walletAddressWarning}
                       </p>
@@ -2662,13 +2664,13 @@ export function MyAssetPage() {
                     <motion.div
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="bg-[#1a1a24] border border-[#2a2a3a] rounded-xl p-6 mb-6"
+                      className="bg-[#1a1a24] border border-[#2a2a3a] rounded-xl p-4 mb-4"
                     >
-                      <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
-                        <Calendar size={18} />
+                      <h3 className="text-white text-sm font-semibold mb-3 flex items-center gap-2">
+                        <Calendar size={16} />
                         {text.withdrawalSummary}
                       </h3>
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-gray-400 text-sm">{text.withdrawalAmount}</span>
                           <span className="text-white font-medium">
@@ -2691,7 +2693,7 @@ export function MyAssetPage() {
                         <div className="h-px bg-[#2a2a3a]"></div>
                         <div className="flex items-center justify-between">
                           <span className="text-white font-semibold">{text.totalToReceive}</span>
-                          <span className="text-[#00FF94] text-lg font-bold">
+                          <span className="text-[#00FF94] text-base font-bold">
                             ${totalToReceive.toLocaleString('en-US', { minimumFractionDigits: 2 })}{' '}
                             USDT
                           </span>
@@ -2701,9 +2703,9 @@ export function MyAssetPage() {
                   )}
 
                   {/* Info Alert */}
-                  <div className="bg-[#0052FF]/5 border border-[#0052FF]/20 rounded-xl p-4">
+                  <div className="bg-[#0052FF]/5 border border-[#0052FF]/20 rounded-xl p-3">
                     <div className="flex gap-3">
-                      <AlertCircle size={20} className="text-[#0052FF] flex-shrink-0 mt-0.5" />
+                      <AlertCircle size={18} className="text-[#0052FF] flex-shrink-0 mt-0.5" />
                       <div>
                         <p className="text-white text-sm font-medium mb-1">{text.importantInfo}</p>
                         <ul className="text-gray-400 text-xs space-y-1">
@@ -2725,9 +2727,9 @@ export function MyAssetPage() {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="sticky bottom-0 bg-[#0f0f17] border-t border-[#1a1a24] px-8 py-6 flex items-center justify-between gap-4">
+                <div className="sticky bottom-0 bg-[#0f0f17] border-t border-[#1a1a24] px-6 py-4 flex items-center gap-3">
                   <button
-                    className="flex-1 px-6 py-4 bg-[#1a1a24] text-white rounded-xl font-medium hover:bg-[#2a2a3a] transition-colors"
+                    className="flex-1 px-6 py-3 bg-[#1a1a24] text-white rounded-xl font-medium hover:bg-[#2a2a3a] transition-colors"
                     onClick={() => {
                       setShowWithdrawModal(false);
                       resetWithdrawForm();
@@ -2736,7 +2738,7 @@ export function MyAssetPage() {
                     {text.cancel}
                   </button>
                   <button
-                    className="flex-1 px-6 py-4 bg-[#0052FF] text-white rounded-xl font-semibold hover:bg-[#0052FF]/90 transition-all hover:shadow-lg hover:shadow-[#0052FF]/30 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className="flex-1 px-6 py-3 bg-[#0052FF] text-white rounded-xl font-semibold hover:bg-[#0052FF]/90 transition-all hover:shadow-lg hover:shadow-[#0052FF]/30 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     onClick={handleWithdrawSubmit}
                     disabled={
                       !withdrawAddress ||
@@ -2747,7 +2749,7 @@ export function MyAssetPage() {
                       !!amountError
                     }
                   >
-                    <ArrowUpRight size={20} />
+                    <ArrowUpRight size={18} />
                     {text.requestWithdrawal}
                   </button>
                 </div>
