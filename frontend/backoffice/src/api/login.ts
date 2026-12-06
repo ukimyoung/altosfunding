@@ -35,7 +35,10 @@ export type TwoFactorLoginRequest = {
 };
 
 export const loginTwoFactor = async (payload: TwoFactorLoginRequest) => {
-  const response = await api.post<LoginResponse>('/v1/auth/2fa/login', payload);
+  // 코드가 틀려 401이 와도 토큰 재발급·로그인 화면 이동 없이 오류를 그대로 받는다.
+  const response = await api.post<LoginResponse>('/v1/auth/2fa/login', payload, {
+    _retry: true,
+  } as Parameters<typeof api.post>[2]);
   const { access_token } = response.data;
 
   if (access_token) {

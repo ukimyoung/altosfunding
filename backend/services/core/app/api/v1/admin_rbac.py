@@ -15,9 +15,11 @@ from sqlalchemy import or_, select
 
 from app.config import settings
 from app.deps import AdminUser, RequirePerm, Session
+from app.errors import AppError
 from app.models import User
 from app.permissions import P
-from app.services import admin_access, rbac
+from app.security import verify_password
+from app.services import admin_access, rbac, tokens, two_factor
 
 router = APIRouter(prefix="/admin", tags=["admin-rbac"])
 
@@ -25,7 +27,7 @@ Page = Annotated[int, Query(ge=1)]
 Size = Annotated[int, Query(ge=1, le=100)]
 
 
-def _perm(key: P, **kw):
+def _perm(key: P, **kw):  # reauth=True: 재인증 토큰 필요
     return Annotated[User, RequirePerm(key, always_enforce=True, **kw)]
 
 
@@ -80,7 +82,39 @@ async def my_permissions(admin: AdminUser, session: Session) -> dict:
         "is_super": grant.is_super,
         "permissions": sorted(grant.permissions),
         "mode": settings.rbac_mode,
+        # 4단계 보안: 2FA 필수인데 아직 안 켰으면 백오피스는 2FA 설정 화면만 보여 준다.
+        "two_factor_enabled": admin.is_2fa_enabled,
+        "two_factor_required": settings.admin_2fa_required,
+        "reauth_required": settings.admin_reauth_required,
+        "reauth_method": "otp" if admin.is_2fa_enabled else "password",
     }
+
+
+class ReauthRequest(BaseModel):
+    code: str | None = Field(default=None, max_length=20)
+    password: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/me/reauth", summary="재인증 (OTP 또는 비밀번호 다시 확인)")
+async def reauth(body: ReauthRequest, admin: AdminUser, session: Session) -> dict:
+    """역할·권한 변경, 관리자 지정·해제, 입출금·펀디드 출금 승인 전에 부른다.
+
+    2FA를 켠 관리자는 OTP(또는 백업 코드), 안 켠 관리자는 비밀번호로 확인한다. 받은 reauth_token을
+    X-Reauth-Token 헤더에 넣으면 expires_at까지 위 작업을 할 수 있다.
+    """
+    user = await session.get(User, admin.id, with_for_update=True)
+    if user.is_2fa_enabled:
+        if not body.code:
+            raise AppError(400, "reauth_code_required", "OTP 코드를 입력해 주세요.")
+        await two_factor.verify_code(session, user, body.code)
+    else:
+        if settings.admin_2fa_required:
+            raise AppError(403, "admin_2fa_required", "관리자 계정은 2단계 인증(2FA)을 먼저 설정해야 합니다.")
+        if not body.password or not user.password_hash or not verify_password(body.password, user.password_hash):
+            raise AppError(400, "invalid_credentials", "비밀번호가 올바르지 않습니다.")
+    await session.commit()
+    token, expires_at = tokens.create_reauth_token(user)
+    return {"reauth_token": token, "expires_at": expires_at}
 
 
 # ------------------------------------------------------------------ 역할
@@ -97,7 +131,7 @@ async def list_roles(admin: _perm(P.ADMIN_ROLE_VIEW), session: Session) -> list[
 
 
 @router.post("/roles", summary="역할 추가 (copy_from이 있으면 그 역할을 복제)")
-async def create_role(body: RoleCreate, admin: _perm(P.ADMIN_ROLE_CREATE), session: Session) -> dict:
+async def create_role(body: RoleCreate, admin: _perm(P.ADMIN_ROLE_CREATE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     role = await admin_access.create_role(
         session, admin, grant, name=body.name, description=body.description,
@@ -113,7 +147,7 @@ async def get_role(role_id: uuid.UUID, admin: _perm(P.ADMIN_ROLE_VIEW), session:
 
 
 @router.patch("/roles/{role_id}", summary="역할 이름·설명·활성 수정")
-async def update_role(role_id: uuid.UUID, body: RoleUpdate, admin: _perm(P.ADMIN_ROLE_UPDATE), session: Session) -> dict:
+async def update_role(role_id: uuid.UUID, body: RoleUpdate, admin: _perm(P.ADMIN_ROLE_UPDATE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     role = await admin_access.get_role(session, role_id, lock=True)
     await admin_access.update_role(session, admin, grant, role, body.model_dump(exclude_unset=True), body.reason)
@@ -123,7 +157,7 @@ async def update_role(role_id: uuid.UUID, body: RoleUpdate, admin: _perm(P.ADMIN
 
 @router.put("/roles/{role_id}/permissions", summary="역할 권한 저장 (Permission Matrix)")
 async def save_role_permissions(
-    role_id: uuid.UUID, body: RolePermissions, admin: _perm(P.ADMIN_ROLE_UPDATE), session: Session
+    role_id: uuid.UUID, body: RolePermissions, admin: _perm(P.ADMIN_ROLE_UPDATE, reauth=True), session: Session
 ) -> dict:
     """조회 없이 다른 권한은 가질 수 없어 조회는 자동으로 들어간다. version이 다르면 409 (다른 사람이 먼저 저장)."""
     grant = await rbac.load_grant(session, admin.id)
@@ -134,7 +168,7 @@ async def save_role_permissions(
 
 
 @router.delete("/roles/{role_id}", summary="역할 삭제 (관리자가 0명일 때만)")
-async def delete_role(role_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ROLE_DELETE), session: Session) -> dict:
+async def delete_role(role_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ROLE_DELETE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     role = await admin_access.get_role(session, role_id, lock=True)
     await admin_access.delete_role(session, admin, grant, role, body.reason)
@@ -186,7 +220,7 @@ async def admin_candidates(
 
 
 @router.post("/admins", summary="회원을 관리자로 지정")
-async def grant_admin(body: AdminGrantRequest, admin: _perm(P.ADMIN_ACCOUNT_CREATE), session: Session) -> dict:
+async def grant_admin(body: AdminGrantRequest, admin: _perm(P.ADMIN_ACCOUNT_CREATE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     target = await admin_access.get_user(session, body.user_id, lock=True)
     await admin_access.grant_admin(session, admin, grant, target, body.role_id, body.reason)
@@ -196,7 +230,7 @@ async def grant_admin(body: AdminGrantRequest, admin: _perm(P.ADMIN_ACCOUNT_CREA
 
 @router.put("/admins/{user_id}/role", summary="관리자 역할 변경")
 async def change_admin_role(
-    user_id: uuid.UUID, body: AdminRoleChange, admin: _perm(P.ADMIN_ACCOUNT_UPDATE), session: Session
+    user_id: uuid.UUID, body: AdminRoleChange, admin: _perm(P.ADMIN_ACCOUNT_UPDATE, reauth=True), session: Session
 ) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     target = await admin_access.get_user(session, user_id, lock=True)
@@ -206,7 +240,7 @@ async def change_admin_role(
 
 
 @router.post("/admins/{user_id}/revoke", summary="관리자 해제 (일반 회원으로)")
-async def revoke_admin(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE), session: Session) -> dict:
+async def revoke_admin(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     target = await admin_access.get_user(session, user_id, lock=True)
     await admin_access.revoke_admin(session, admin, grant, target, body.reason)
@@ -215,7 +249,7 @@ async def revoke_admin(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_AC
 
 
 @router.post("/admins/{user_id}/reset-2fa", summary="관리자 2FA 초기화 (다시 설정해야 함)")
-async def reset_admin_2fa(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE), session: Session) -> dict:
+async def reset_admin_2fa(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     target = await admin_access.get_user(session, user_id, lock=True)
     await admin_access.reset_2fa(session, admin, grant, target, body.reason)
@@ -224,7 +258,7 @@ async def reset_admin_2fa(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN
 
 
 @router.post("/admins/{user_id}/logout", summary="관리자 강제 로그아웃 (모든 기기)")
-async def logout_admin(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE), session: Session) -> dict:
+async def logout_admin(user_id: uuid.UUID, body: Reason, admin: _perm(P.ADMIN_ACCOUNT_EXECUTE, reauth=True), session: Session) -> dict:
     grant = await rbac.load_grant(session, admin.id)
     target = await admin_access.get_user(session, user_id, lock=True)
     await admin_access.force_logout(session, admin, grant, target, body.reason)

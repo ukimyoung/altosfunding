@@ -148,6 +148,19 @@ class Settings(BaseSettings):
     # 2026-12-06 사용자 결정 3개월). 확인 주기(초), 0이면 끔.
     audit_log_online_months: int = 3
     audit_archive_seconds: float = 3600
+    # RBAC 4단계 보안 강화 (2026-12-06 사용자 결정, 제안서 질문 5~8·10).
+    # 관리자 2FA 필수: 켜면 2FA를 안 켠 관리자는 2FA 설정 외 관리자 API가 모두 403 admin_2fa_required.
+    # 기존 관리자가 먼저 2FA를 설정할 수 있도록 RBAC_MODE와 따로 Render 환경변수로 켠다.
+    admin_2fa_required: bool = False
+    # 재인증(OTP 다시 입력): 역할·권한 변경, 관리자 지정·해제, 입출금·펀디드 출금 승인 때 필요. 한 번 하면 이 분 동안 유효.
+    admin_reauth_required: bool = True
+    admin_reauth_minutes: int = 5
+    # 관리자 로그인 유지 시간(refresh token). 로그인 시각부터 고정(갱신해도 늘지 않음).
+    admin_refresh_expire_hours: int = 12
+    # 관리자 계정은 백오피스(X-Client-App: backoffice)에서만 로그인 (웹 회원 사이트 로그인 금지)
+    admin_web_login_blocked: bool = True
+    # 백오피스 접속 IP 허용 목록 (쉼표로 구분한 IP 또는 CIDR, 예 "203.0.113.7,10.0.0.0/8"). 비우면 끔(기본).
+    admin_ip_allowlist: str = ""
     # 짝 기준: 진입 시각 차이(초). 가산점: 청산 시각 차이(초), 손익 크기 비율(작은 쪽 ÷ 큰 쪽) 이상
     hedge_open_window_seconds: float = 5
     hedge_close_window_seconds: float = 5

@@ -228,6 +228,10 @@ export function MemberEditDrawer({
     );
   };
 
+  // 개인정보 조회 권한이 없으면 가려진 값이 오므로 전화·주소는 고칠 수 없다.
+  const piiMasked = Boolean(user.pii_masked);
+  const PII_KEYS = ['phone', 'addressLine1', 'addressLine2', 'zipCode'];
+
   const handleSave = () => {
     onSave({
       first_name: firstName.trim(),
@@ -235,10 +239,10 @@ export function MemberEditDrawer({
       country: country.trim() || undefined,
       city: city.trim() || undefined,
       state_province: stateProvince.trim() || undefined,
-      address_line1: address.trim() || undefined,
-      address_line2: addressDetail.trim() || undefined,
-      zip_code: zipCode.trim() || undefined,
-      phone: phone.trim() || undefined,
+      address_line1: piiMasked ? undefined : address.trim() || undefined,
+      address_line2: piiMasked ? undefined : addressDetail.trim() || undefined,
+      zip_code: piiMasked ? undefined : zipCode.trim() || undefined,
+      phone: piiMasked ? undefined : phone.trim() || undefined,
       avatar_url: user.avatar_url || undefined,
       password: password.trim() || undefined,
       grade: userType,
@@ -318,6 +322,20 @@ export function MemberEditDrawer({
 
         <div style={{ flex: 1, overflowY: 'auto', padding: 24 }}>
           <SectionTitle t={t}>{text.basicInfo}</SectionTitle>
+          {piiMasked ? (
+            <div
+              style={{
+                margin: '-4px 0 14px',
+                padding: '8px 12px',
+                borderRadius: 8,
+                fontSize: 12,
+                background: 'rgba(245,158,11,0.12)',
+                color: '#B45309',
+              }}
+            >
+              개인정보 조회 권한이 없어 이메일·전화번호·주소가 가려져 있으며 수정할 수 없습니다.
+            </div>
+          ) : null}
           <MemberBasicInfoFields
             values={basicInfoValues}
             onChange={handleBasicInfoChange}
@@ -332,7 +350,7 @@ export function MemberEditDrawer({
                 t={t}
                 required={required}
                 type={type}
-                disabled={key === 'email'}
+                disabled={key === 'email' || (piiMasked && PII_KEYS.includes(key))}
                 options={options}
                 placeholder={placeholder}
               />

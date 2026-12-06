@@ -74,7 +74,7 @@ def _delete_cookie(response: Response, key: str) -> None:
 
 def _token_response(response: Response, result: auth.LoginResult) -> TokenResponse:
     assert result.access_token and result.refresh_token
-    _set_cookie(response, REFRESH_COOKIE, result.refresh_token, tokens.refresh_cookie_max_age())
+    _set_cookie(response, REFRESH_COOKIE, result.refresh_token, tokens.refresh_cookie_max_age(result.refresh_expires_at))
     user = result.user
     # refresh token은 쿠키로만 주고 응답 본문에는 넣지 않는다.
     return TokenResponse(
@@ -84,6 +84,11 @@ def _token_response(response: Response, result: auth.LoginResult) -> TokenRespon
         first_name=user.first_name,
         last_name=user.last_name,
     )
+
+
+def _client_app(request: Request) -> str | None:
+    """백오피스는 X-Client-App: backoffice 헤더를 보낸다 (관리자 로그인 구분)."""
+    return (request.headers.get("x-client-app") or "").strip().lower() or None
 
 
 def _locale(request: Request) -> str:
@@ -212,6 +217,7 @@ async def login(
         _client_ip(request),
         request.headers.get("user-agent"),
         _header_locale(request),
+        client=_client_app(request),
     )
     if result.two_factor_temp_token:
         _set_cookie(
@@ -239,7 +245,9 @@ async def refresh(
     raw = refresh_cookie or (body.refresh_token if body else None)
     if not raw:
         raise AppError(401, "invalid_refresh_token", "Refresh token is required")
-    result = await auth.refresh(session, raw, _client_ip(request), request.headers.get("user-agent"))
+    result = await auth.refresh(
+        session, raw, _client_ip(request), request.headers.get("user-agent"), client=_client_app(request)
+    )
     return _token_response(response, result)
 
 
@@ -276,6 +284,7 @@ async def login_2fa(
     if user is None or not user.is_2fa_enabled:
         raise AppError(401, "2fa_session_expired", "2FA 세션이 만료되었습니다. 다시 로그인해 주세요.")
     auth.ensure_can_sign_in(user)
+    auth.ensure_client_allowed(user, _client_app(request), _client_ip(request))
 
     try:
         await two_factor.verify_code(session, user, body.code)

@@ -21,9 +21,9 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.deps import CurrentUser, RequirePerm, Session
-from app.permissions import P
-from app.models import User
 from app.errors import AppError
+from app.models import User
+from app.permissions import P
 from app.schemas.payout import (
     AdminPayoutDetail,
     AdminPayoutPage,
@@ -88,7 +88,7 @@ async def funding_summary(user: CurrentUser, session: Session) -> dict:
 
 
 @router.post("/admin/payouts/{payout_id}/approve", response_model=PayoutOut, summary="펀디드 수익 출금 승인 (관리자)")
-async def approve_payout(payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session) -> dict:
+async def approve_payout(payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE, reauth=True)], session: Session) -> dict:
     req = await svc.approve(session, admin, payout_id)
     return svc.payout_out(req)
 

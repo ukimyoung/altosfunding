@@ -6,6 +6,7 @@
 - RBAC_MODE: shadow = 막지 않고 '막았을 요청'만 감사 로그에 남김, enforce = 403.
 """
 
+import ipaddress
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -58,6 +59,26 @@ async def load_grant(session: AsyncSession, user_id: uuid.UUID) -> AdminGrant:
         select(AdminRolePermission.permission_key).where(AdminRolePermission.role_id == role.id)
     )
     return AdminGrant(role=role, permissions=frozenset(keys))
+
+
+def ip_allowed(ip: str | None) -> bool:
+    """백오피스 접속 IP 허용 목록(ADMIN_IP_ALLOWLIST). 목록이 비어 있으면 모두 허용(기본, 꺼짐)."""
+    raw = [x.strip() for x in settings.admin_ip_allowlist.split(",") if x.strip()]
+    if not raw:
+        return True
+    if not ip:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    for item in raw:
+        try:
+            if addr in ipaddress.ip_network(item, strict=False):
+                return True
+        except ValueError:
+            log.warning("ADMIN_IP_ALLOWLIST 값이 올바르지 않습니다: %s", item)
+    return False
 
 
 def client_ip(request: Request) -> str | None:

@@ -28,6 +28,8 @@ export interface ApiClientOptions {
   getLocale?: () => string | undefined;
   /** 현재 페이지가 로그인·회원가입처럼 리다이렉트하면 안 되는 페이지인지 */
   isAuthPage?: () => boolean;
+  /** 모든 요청(토큰 재발급 포함)에 붙일 헤더. 백오피스는 X-Client-App: backoffice */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -45,11 +47,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
     getTimeZone,
     getLocale,
     isAuthPage = () => false,
+    headers,
   } = options;
 
   const api = axios.create({
     baseURL,
     withCredentials: true, // refresh token 쿠키를 함께 주고받기 위해 필요하다.
+    headers,
   });
 
   let refreshPromise: Promise<string> | null = null;
@@ -57,7 +61,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
   const requestTokenRefresh = (): Promise<string> => {
     if (!refreshPromise) {
       refreshPromise = axios
-        .post<RefreshTokenResponse>(`${baseURL}${refreshPath}`, {}, { withCredentials: true })
+        .post<RefreshTokenResponse>(`${baseURL}${refreshPath}`, {}, { withCredentials: true, headers })
         .then((response) => {
           const { access_token } = response.data;
           setAccessToken(access_token);
