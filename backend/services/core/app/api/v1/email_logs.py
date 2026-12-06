@@ -9,7 +9,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.services import email_log as svc
 
 router = APIRouter(tags=["admin-email-logs"])
@@ -17,7 +19,7 @@ router = APIRouter(tags=["admin-email-logs"])
 
 @router.get("/admin/logs", summary="메일 발송 이력")
 async def list_logs(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.EMAIL_VIEW)],
     session: Session,
     event_type: Annotated[str | None, Query(description="템플릿 코드")] = None,
     status: Annotated[str | None, Query(description="SENT | FAILED")] = None,
@@ -49,10 +51,10 @@ async def list_logs(
 
 
 @router.get("/admin/logs/{log_id}", summary="메일 발송 이력 상세")
-async def get_log(log_id: int, admin: AdminUser, session: Session) -> dict:
+async def get_log(log_id: int, admin: Annotated[User, RequirePerm(P.EMAIL_VIEW)], session: Session) -> dict:
     return await svc.get_log(session, log_id)
 
 
 @router.get("/admin/events", summary="발송 이력 필터용 템플릿 목록")
-async def list_events(admin: AdminUser, session: Session) -> dict:
+async def list_events(admin: Annotated[User, RequirePerm(P.EMAIL_VIEW)], session: Session) -> dict:
     return {"events": await svc.list_event_types(session)}

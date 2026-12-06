@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select
 
 from app.config import settings
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
 from app.errors import AppError
 from app.models import MemberRelation, PartnerMember, PartnerMemberSyncRun, User
 from app.services import partner_network, partner_preregister, partner_sync
@@ -209,7 +210,7 @@ async def _sponsors(session, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, User]
 
 @router.get("", response_model=PartnerMemberPage, summary="제휴사 회원 목록")
 async def list_partner_members(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)],
     session: Session,
     keyword: str | None = None,
     site: str | None = None,
@@ -278,7 +279,7 @@ async def list_partner_members(
 
 
 @router.get("/summary", summary="제휴사 회원 요약")
-async def partner_members_summary(admin: AdminUser, session: Session) -> dict:
+async def partner_members_summary(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session) -> dict:
     today = _today_kst()
     row = (
         await session.execute(
@@ -316,7 +317,7 @@ async def _emails(session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
 
 
 @router.get("/sync", response_model=SyncStatus, summary="가져오기 설정·진행 상태")
-async def sync_status(admin: AdminUser, session: Session) -> SyncStatus:
+async def sync_status(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session) -> SyncStatus:
     running = await partner_sync.active_run(session)
     last = await partner_sync.last_succeeded(session)
     interval = settings.partner_sync_interval_minutes
@@ -339,7 +340,7 @@ async def sync_status(admin: AdminUser, session: Session) -> SyncStatus:
 
 
 @router.post("/sync", response_model=SyncRunOut, summary="가져오기 실행")
-async def start_sync(body: SyncRequest, admin: AdminUser, session: Session) -> SyncRunOut:
+async def start_sync(body: SyncRequest, admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_EXECUTE)], session: Session) -> SyncRunOut:
     """INCREMENTAL = 지금 가져오기(바뀐 회원만), FULL = 전체 다시 가져오기. Worker가 곧 실행한다."""
     run = await partner_sync.start(session, body.mode, admin.id)
     await session.commit()
@@ -348,7 +349,7 @@ async def start_sync(body: SyncRequest, admin: AdminUser, session: Session) -> S
 
 
 @router.get("/sync-runs", response_model=SyncRunPage, summary="가져오기 이력")
-async def list_sync_runs(admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> SyncRunPage:
+async def list_sync_runs(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> SyncRunPage:
     total = await session.scalar(select(func.count()).select_from(PartnerMemberSyncRun)) or 0
     runs = list(
         await session.scalars(
@@ -364,7 +365,7 @@ async def list_sync_runs(admin: AdminUser, session: Session, page: Page = 1, siz
 
 
 @router.get("/sync-runs/{run_id}", response_model=SyncRunDetail, summary="가져오기 회차 상세")
-async def get_sync_run(run_id: int, admin: AdminUser, session: Session) -> SyncRunOut:
+async def get_sync_run(run_id: int, admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session) -> SyncRunOut:
     run = await session.get(PartnerMemberSyncRun, run_id)
     if run is None:
         raise AppError(404, "not_found", "sync run not found")
@@ -373,7 +374,7 @@ async def get_sync_run(run_id: int, admin: AdminUser, session: Session) -> SyncR
 
 
 @router.post("/pre-register", response_model=PreRegisterResponse, summary="회원사전가입")
-async def pre_register(body: PreRegisterRequest, admin: AdminUser, session: Session) -> PreRegisterResponse:
+async def pre_register(body: PreRegisterRequest, admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_CREATE)], session: Session) -> PreRegisterResponse:
     """고른 제휴 회원의 Altos 계정을 미리 만든다 (비밀번호 없음, 활성화 전).
 
     이미 계정이 있거나 이메일이 없거나 탈퇴한 계정이 있는 회원은 건너뛴다.
@@ -395,7 +396,7 @@ class NetworkResultOut(BaseModel):
 
 
 @router.post("/network-resync", response_model=NetworkResultOut, summary="추천인 연결 다시 맞추기")
-async def network_resync(admin: AdminUser, session: Session) -> NetworkResultOut:
+async def network_resync(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_EXECUTE)], session: Session) -> NetworkResultOut:
     """계정이 있는 모든 제휴 회원의 제휴사 추천인을 연결한다. IB 등록은 하지 않는다.
 
     이미 추천인이 있는 회원은 바꾸지 않는다 (제휴사 추천인과 다르면 목록에 sponsor_mismatch로 보인다).

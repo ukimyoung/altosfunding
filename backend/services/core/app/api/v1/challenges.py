@@ -10,7 +10,9 @@ from fastapi import APIRouter, Header, Query
 
 from app.api.v1.auth import Session
 from app.config import settings
-from app.deps import AdminUser
+from app.deps import RequirePerm
+from app.permissions import P
+from app.models import User
 from app.errors import AppError
 from app.models import TradingAccount
 from app.models.catalog import Ruleset
@@ -88,13 +90,13 @@ async def challenge_offers(session: Session) -> ChallengeOffersResponse:
 
 
 @router.get("/admin/challenges/active-dates", response_model=list[str], summary="회차가 있는 시작일 목록 (YYYYMMDD, UTC)")
-async def challenge_active_dates(admin: AdminUser, session: Session) -> list[str]:
+async def challenge_active_dates(admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)], session: Session) -> list[str]:
     return await svc.active_dates(session)
 
 
 @router.get("/admin/challenges/grouped", response_model=ChallengeGroupedPage, summary="기간별로 묶은 회차 목록")
 async def challenge_grouped(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)],
     session: Session,
     status: ChallengeStatus | None = None,
     date: Annotated[str | None, Query(description="시작일 (YYYYMMDD 또는 YYYY-MM-DD, UTC)")] = None,
@@ -124,7 +126,7 @@ def _leaderboard_challenges(challenges) -> list[LeaderboardChallenge]:
     response_model=list[str],
     summary="Leaderboard 날짜 목록: 대회 종료일 (한국 시간 YYYYMMDD, 최근 순)",
 )
-async def leaderboard_end_dates(admin: AdminUser, session: Session) -> list[str]:
+async def leaderboard_end_dates(admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)], session: Session) -> list[str]:
     return await leaderboard.end_dates(session)
 
 
@@ -134,7 +136,7 @@ async def leaderboard_end_dates(admin: AdminUser, session: Session) -> list[str]
     summary="Leaderboard: 같은 날(한국 시간) 끝나는 대회 계좌의 수익률 순위 (종료된 대회는 종료 시각 기준)",
 )
 async def daily_leaderboard(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)],
     session: Session,
     date: Annotated[str, Query(description="대회 종료일 (YYYYMMDD 또는 YYYY-MM-DD, 한국 시간)")],
     product_id: str | None = None,
@@ -163,7 +165,7 @@ def _account_uuid(account_id: str) -> uuid.UUID:
     response_model=ChallengeEvaluationOut,
     summary="Leaderboard '확인하기': 거래 내역을 룰셋으로 확인해 통과 여부 판정 (결과만 기록)",
 )
-async def evaluate_account(account_id: str, admin: AdminUser, session: Session) -> ChallengeEvaluationOut:
+async def evaluate_account(account_id: str, admin: Annotated[User, RequirePerm(P.COMPETITION_EXECUTE)], session: Session) -> ChallengeEvaluationOut:
     """판정 전에 그 계좌의 거래 내역·잔고를 MT4에서 먼저 새로 받는다 (계좌 상세 '새로 받기'와 같음).
 
     챌린지는 Worker가 거래일 마감·대회 종료 뒤에만 받으므로, 대회 중에도 오늘 거래까지 넣어 판정하려는 것.
@@ -184,7 +186,7 @@ async def evaluate_account(account_id: str, admin: AdminUser, session: Session) 
     response_model=ChallengeEvaluationOut | None,
     summary="Leaderboard: 계좌의 마지막 판정 결과 (없으면 null)",
 )
-async def latest_evaluation(account_id: str, admin: AdminUser, session: Session) -> ChallengeEvaluationOut | None:
+async def latest_evaluation(account_id: str, admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)], session: Session) -> ChallengeEvaluationOut | None:
     evaluation = await challenge_evaluation.latest(session, _account_uuid(account_id))
     return await _evaluation_out(session, evaluation) if evaluation else None
 
@@ -203,7 +205,7 @@ async def _evaluation_out(session, evaluation) -> ChallengeEvaluationOut:
     summary="Leaderboard 상단 통계 (참가 계좌·승격 대상·VIP 달성·탈락)",
 )
 async def leaderboard_summary_stats(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)],
     session: Session,
     target_date: Annotated[str, Query(description="대회 종료일 (YYYY-MM-DD 또는 YYYYMMDD, 한국 시간)")],
 ) -> LeaderboardSummaryResponse:
@@ -216,7 +218,7 @@ async def leaderboard_summary_stats(
 
 @router.get("/admin/challenges", response_model=ChallengePage, summary="회차 목록")
 async def list_challenges(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)],
     session: Session,
     status: ChallengeStatus | None = None,
     date: Annotated[str | None, Query(description="시작일 (YYYYMMDD 또는 YYYY-MM-DD, UTC)")] = None,
@@ -235,19 +237,19 @@ async def list_challenges(
 
 
 @router.post("/admin/challenges", response_model=ChallengeOut, summary="회차 직접 생성")
-async def create_challenge(body: ChallengeCreate, admin: AdminUser, session: Session) -> ChallengeOut:
+async def create_challenge(body: ChallengeCreate, admin: Annotated[User, RequirePerm(P.COMPETITION_CREATE)], session: Session) -> ChallengeOut:
     challenge = await svc.create_challenge(session, body.model_dump())
     await session.commit()
     return await _out(session, challenge)
 
 
 @router.get("/admin/challenges/{challenge_id}", response_model=ChallengeOut, summary="회차 상세")
-async def get_challenge(challenge_id: str, admin: AdminUser, session: Session) -> ChallengeOut:
+async def get_challenge(challenge_id: str, admin: Annotated[User, RequirePerm(P.COMPETITION_VIEW)], session: Session) -> ChallengeOut:
     return ChallengeOut.model_validate(await svc.get_challenge(session, challenge_id))
 
 
 @router.post("/admin/challenges/{challenge_id}/start", response_model=ChallengeOut, summary="회차 바로 시작")
-async def start_challenge(challenge_id: str, admin: AdminUser, session: Session) -> ChallengeOut:
+async def start_challenge(challenge_id: str, admin: Annotated[User, RequirePerm(P.COMPETITION_EXECUTE)], session: Session) -> ChallengeOut:
     challenge = await svc.get_challenge(session, challenge_id, lock=True)
     svc.start_challenge(challenge, _now())
     await challenge_order.on_challenge_status_changed(session, challenge)
@@ -257,7 +259,7 @@ async def start_challenge(challenge_id: str, admin: AdminUser, session: Session)
 
 @router.post("/admin/challenges/{challenge_id}/close", response_model=ChallengeOut, summary="회차 종료 또는 취소")
 async def close_challenge(
-    challenge_id: str, admin: AdminUser, session: Session, body: ChallengeCloseRequest | None = None
+    challenge_id: str, admin: Annotated[User, RequirePerm(P.COMPETITION_EXECUTE)], session: Session, body: ChallengeCloseRequest | None = None
 ) -> ChallengeOut:
     """cancel_reason을 비우면 진행 중 회차를 종료(CLOSED)하고, 넣으면 그 사유로 취소(CANCELLED)한다."""
     challenge = await svc.get_challenge(session, challenge_id, lock=True)
@@ -272,7 +274,7 @@ async def close_challenge(
 
 @router.get("/admin/schedules", response_model=SchedulePage, summary="자동 생성 스케줄 목록")
 async def list_schedules(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.SCHEDULE_VIEW)],
     session: Session,
     status: ScheduleStatus | None = None,
     product_id: str | None = None,
@@ -287,7 +289,7 @@ async def list_schedules(
 
 
 @router.post("/admin/schedules", response_model=ScheduleOut, summary="자동 생성 스케줄 만들기")
-async def create_schedule(body: ScheduleCreate, admin: AdminUser, session: Session) -> ScheduleOut:
+async def create_schedule(body: ScheduleCreate, admin: Annotated[User, RequirePerm(P.SCHEDULE_CREATE)], session: Session) -> ScheduleOut:
     """next_run_at을 비우면 다음 주기 작업 때 첫 회차를 만든다."""
     schedule = await svc.create_schedule(session, body.model_dump())
     await session.commit()
@@ -295,7 +297,7 @@ async def create_schedule(body: ScheduleCreate, admin: AdminUser, session: Sessi
 
 
 @router.post("/admin/schedules/run-due", response_model=JobRunResponse, summary="주기 작업 지금 한 번 실행")
-async def run_due_now(admin: AdminUser, session: Session) -> JobRunResponse:
+async def run_due_now(admin: Annotated[User, RequirePerm(P.SCHEDULE_EXECUTE)], session: Session) -> JobRunResponse:
     """외부 스케줄러를 붙이기 전, 테스트 서버에서 손으로 돌릴 때 쓴다."""
     counts = await svc.run_due_jobs(session)
     await session.commit()
@@ -303,12 +305,12 @@ async def run_due_now(admin: AdminUser, session: Session) -> JobRunResponse:
 
 
 @router.get("/admin/schedules/{schedule_id}", response_model=ScheduleOut, summary="스케줄 상세")
-async def get_schedule(schedule_id: int, admin: AdminUser, session: Session) -> ScheduleOut:
+async def get_schedule(schedule_id: int, admin: Annotated[User, RequirePerm(P.SCHEDULE_VIEW)], session: Session) -> ScheduleOut:
     return ScheduleOut.model_validate(await svc.get_schedule(session, schedule_id))
 
 
 @router.patch("/admin/schedules/{schedule_id}", response_model=ScheduleOut, summary="스케줄 수정")
-async def update_schedule(schedule_id: int, body: ScheduleUpdate, admin: AdminUser, session: Session) -> ScheduleOut:
+async def update_schedule(schedule_id: int, body: ScheduleUpdate, admin: Annotated[User, RequirePerm(P.SCHEDULE_UPDATE)], session: Session) -> ScheduleOut:
     """바꾼 값은 다음에 만드는 회차부터 적용된다. status로 ACTIVE·PAUSED를 바꾼다."""
     schedule = await svc.get_schedule(session, schedule_id, lock=True)
     with session.no_autoflush:
@@ -318,7 +320,7 @@ async def update_schedule(schedule_id: int, body: ScheduleUpdate, admin: AdminUs
 
 
 @router.delete("/admin/schedules/{schedule_id}", response_model=ScheduleOut, summary="스케줄 중지")
-async def deactivate_schedule(schedule_id: int, admin: AdminUser, session: Session) -> ScheduleOut:
+async def deactivate_schedule(schedule_id: int, admin: Annotated[User, RequirePerm(P.SCHEDULE_DELETE)], session: Session) -> ScheduleOut:
     """지우지 않고 PAUSED로 바꾼다. 이미 만든 회차는 그대로 진행된다."""
     schedule = await svc.get_schedule(session, schedule_id, lock=True)
     if schedule.status == "ACTIVE":
@@ -328,7 +330,7 @@ async def deactivate_schedule(schedule_id: int, admin: AdminUser, session: Sessi
 
 
 @router.post("/admin/schedules/{schedule_id}/trigger", response_model=ScheduleTriggerResponse, summary="다음 회차 지금 만들기")
-async def trigger_schedule(schedule_id: int, admin: AdminUser, session: Session) -> ScheduleTriggerResponse:
+async def trigger_schedule(schedule_id: int, admin: Annotated[User, RequirePerm(P.SCHEDULE_EXECUTE)], session: Session) -> ScheduleTriggerResponse:
     """next_run_at을 기다리지 않고 다음 회차를 만든다. 모집 중인 회차가 있으면 만들지 않는다."""
     schedule = await svc.get_schedule(session, schedule_id, lock=True)
     challenge, reason = await svc.run_schedule(session, schedule, _now(), await svc.active_holidays(session))
@@ -345,12 +347,12 @@ async def trigger_schedule(schedule_id: int, admin: AdminUser, session: Session)
 
 
 @router.get("/admin/holidays", response_model=list[HolidayOut], summary="휴장일 목록")
-async def list_holidays(admin: AdminUser, session: Session, year: int | None = None) -> list[HolidayOut]:
+async def list_holidays(admin: Annotated[User, RequirePerm(P.SCHEDULE_VIEW)], session: Session, year: int | None = None) -> list[HolidayOut]:
     return [HolidayOut.model_validate(h) for h in await svc.list_holidays(session, year)]
 
 
 @router.post("/admin/holidays", response_model=HolidayOut, summary="휴장일 추가")
-async def create_holiday(body: HolidayCreate, admin: AdminUser, session: Session) -> HolidayOut:
+async def create_holiday(body: HolidayCreate, admin: Annotated[User, RequirePerm(P.SCHEDULE_CREATE)], session: Session) -> HolidayOut:
     holiday = await svc.create_holiday(session, body.model_dump())
     await session.commit()
     await session.refresh(holiday)
@@ -358,7 +360,7 @@ async def create_holiday(body: HolidayCreate, admin: AdminUser, session: Session
 
 
 @router.patch("/admin/holidays/{holiday_id}", response_model=HolidayOut, summary="휴장일 수정")
-async def update_holiday(holiday_id: int, body: HolidayUpdate, admin: AdminUser, session: Session) -> HolidayOut:
+async def update_holiday(holiday_id: int, body: HolidayUpdate, admin: Annotated[User, RequirePerm(P.SCHEDULE_UPDATE)], session: Session) -> HolidayOut:
     holiday = await svc.get_holiday(session, holiday_id)
     for field, value in body.model_dump(exclude_unset=True).items():
         if value is not None:
@@ -370,7 +372,7 @@ async def update_holiday(holiday_id: int, body: HolidayUpdate, admin: AdminUser,
 
 
 @router.delete("/admin/holidays/{holiday_id}", status_code=204, summary="휴장일 삭제")
-async def delete_holiday(holiday_id: int, admin: AdminUser, session: Session) -> None:
+async def delete_holiday(holiday_id: int, admin: Annotated[User, RequirePerm(P.SCHEDULE_DELETE)], session: Session) -> None:
     await session.delete(await svc.get_holiday(session, holiday_id))
     await session.commit()
 

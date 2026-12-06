@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query, status
 
 from app.api.v1.auth import Session
-from app.deps import AdminUser, Sender
+from app.deps import RequirePerm, Sender
+from app.permissions import P
 from app.errors import AppError
 from app.models import User
 from app.schemas.auth import (
@@ -41,13 +42,13 @@ async def _get_user(session, user_id: uuid.UUID, *, lock: bool = False) -> User:
 
 
 @router.get("/summary", summary="회원 목록 상단 요약 통계")
-async def users_summary(admin: AdminUser, session: Session) -> dict:
+async def users_summary(admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session) -> dict:
     return await user_admin.summary(session)
 
 
 @router.get("", response_model=UserPage, summary="회원 목록")
 async def list_users(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)],
     session: Session,
     keyword: str | None = None,
     status: str | None = None,
@@ -70,7 +71,7 @@ async def list_users(
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_200_OK, summary="회원 직접 생성")
-async def create_user(body: AdminUserCreateRequest, admin: AdminUser, session: Session) -> UserOut:
+async def create_user(body: AdminUserCreateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_CREATE)], session: Session) -> UserOut:
     """관리자가 만든 회원은 이메일 인증을 마친 상태로 만들어진다."""
     user = await user_admin.create_user(session, body.model_dump(), admin)
     await session.commit()
@@ -78,13 +79,13 @@ async def create_user(body: AdminUserCreateRequest, admin: AdminUser, session: S
 
 
 @router.get("/{user_id}", response_model=UserOut, summary="회원 상세")
-async def get_user(user_id: uuid.UUID, admin: AdminUser, session: Session) -> UserOut:
+async def get_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW, read_audit=True)], session: Session) -> UserOut:
     return await user_admin.user_out(session, await _get_user(session, user_id), for_admin=True)
 
 
 @router.patch("/{user_id}/profile", response_model=UserOut, summary="회원 정보 수정")
 async def update_user(
-    user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_UPDATE)], session: Session, sender: Sender
 ) -> UserOut:
     user = await _get_user(session, user_id, lock=True)
     kyc_before = user.kyc_status
@@ -112,14 +113,14 @@ async def _change(
 
 @router.post("/{user_id}/suspend", summary="회원 비활성 (로그인 차단)")
 async def suspend_user(
-    user_id: uuid.UUID, body: SuspendRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: SuspendRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender
 ) -> dict:
     return await _change(session, sender, user_id, "INACTIVE", body.reason, admin)
 
 
 @router.post("/{user_id}/ban", summary="회원 영구 정지")
 async def ban_user(
-    user_id: uuid.UUID, body: BanRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: BanRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender
 ) -> dict:
     """MT4 계좌 차단은 트레이딩 계좌 기능을 옮길 때 함께 연결한다."""
     if body.admin_note is not None:
@@ -129,12 +130,12 @@ async def ban_user(
 
 
 @router.post("/{user_id}/activate", summary="회원 활성 복귀")
-async def activate_user(user_id: uuid.UUID, admin: AdminUser, session: Session, sender: Sender) -> dict:
+async def activate_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender) -> dict:
     return await _change(session, sender, user_id, "ACTIVE", "관리자 활성화", admin)
 
 
 @router.post("/{user_id}/withdraw", summary="회원 탈퇴 처리 (개인정보 익명화)")
-async def withdraw_user(user_id: uuid.UUID, admin: AdminUser, session: Session, sender: Sender) -> dict:
+async def withdraw_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender) -> dict:
     user = await _get_user(session, user_id, lock=True)
     if user.role == "ADMIN":
         raise AppError(400, "cannot_block_admin", "관리자 계정은 탈퇴 처리할 수 없습니다.")
@@ -147,7 +148,7 @@ async def withdraw_user(user_id: uuid.UUID, admin: AdminUser, session: Session, 
 
 @router.post("/{user_id}/reset-password", summary="회원 비밀번호 강제 재설정")
 async def reset_user_password(
-    user_id: uuid.UUID, body: AdminPasswordResetRequest, admin: AdminUser, session: Session
+    user_id: uuid.UUID, body: AdminPasswordResetRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session
 ) -> dict:
     """새 비밀번호로 바꾸고 그 회원의 모든 기기 로그인을 끊는다."""
     user = await _get_user(session, user_id, lock=True)
@@ -160,7 +161,7 @@ async def reset_user_password(
 
 @router.get("/{user_id}/status-history", response_model=StatusHistoryPage, summary="회원 상태 변경 이력")
 async def user_status_history(
-    user_id: uuid.UUID, admin: AdminUser, session: Session, page: Page = 1, size: Size = 20
+    user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session, page: Page = 1, size: Size = 20
 ) -> StatusHistoryPage:
     await _get_user(session, user_id)
     rows, total = await user_admin.status_history(session, user_id, page, size)

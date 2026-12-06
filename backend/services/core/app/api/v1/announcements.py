@@ -9,7 +9,9 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Query, Response
 
 from app.api.v1.auth import Session
-from app.deps import AdminUser
+from app.deps import RequirePerm
+from app.permissions import P
+from app.models import User
 from app.schemas.announcement import (
     AnnouncementAdminOut,
     AnnouncementAdminPage,
@@ -40,7 +42,7 @@ AcceptLanguage = Annotated[str | None, Header(alias="Accept-Language")]
 
 
 @admin_router.get("/categories", response_model=list[AnnouncementCategoryAdminOut], summary="카테고리 목록")
-async def list_categories(admin: AdminUser, session: Session) -> list[AnnouncementCategoryAdminOut]:
+async def list_categories(admin: Annotated[User, RequirePerm(P.NOTICE_VIEW)], session: Session) -> list[AnnouncementCategoryAdminOut]:
     return await svc.list_categories_admin(session)
 
 
@@ -48,7 +50,7 @@ async def list_categories(admin: AdminUser, session: Session) -> list[Announceme
     "/categories", response_model=AnnouncementCategoryAdminOut, status_code=201, summary="카테고리 추가"
 )
 async def create_category(
-    body: AnnouncementCategoryCreate, admin: AdminUser, session: Session
+    body: AnnouncementCategoryCreate, admin: Annotated[User, RequirePerm(P.NOTICE_CREATE)], session: Session
 ) -> AnnouncementCategoryAdminOut:
     """name 또는 locales.en.name이 필요하다. 다른 언어 이름은 locales에 넣는다."""
     out = await svc.create_category(session, body.name, body.locales)
@@ -57,7 +59,7 @@ async def create_category(
 
 
 @admin_router.put("/categories/reorder", status_code=204, summary="카테고리 순서 변경")
-async def reorder_categories(body: ReorderRequest, admin: AdminUser, session: Session) -> Response:
+async def reorder_categories(body: ReorderRequest, admin: Annotated[User, RequirePerm(P.NOTICE_UPDATE)], session: Session) -> Response:
     await svc.reorder_categories(session, body.ordered_ids)
     await session.commit()
     return Response(status_code=204)
@@ -65,7 +67,7 @@ async def reorder_categories(body: ReorderRequest, admin: AdminUser, session: Se
 
 @admin_router.put("/categories/{category_id}", response_model=AnnouncementCategoryAdminOut, summary="카테고리 수정")
 async def update_category(
-    category_id: int, body: AnnouncementCategoryUpdate, admin: AdminUser, session: Session
+    category_id: int, body: AnnouncementCategoryUpdate, admin: Annotated[User, RequirePerm(P.NOTICE_UPDATE)], session: Session
 ) -> AnnouncementCategoryAdminOut:
     """locales에 보낸 언어만 바꾼다. 빈 이름을 보내면 그 언어 이름을 지운다."""
     out = await svc.update_category(session, category_id, body.name, body.locales)
@@ -74,7 +76,7 @@ async def update_category(
 
 
 @admin_router.delete("/categories/{category_id}", status_code=204, summary="카테고리 삭제")
-async def delete_category(category_id: int, admin: AdminUser, session: Session) -> Response:
+async def delete_category(category_id: int, admin: Annotated[User, RequirePerm(P.NOTICE_DELETE)], session: Session) -> Response:
     """공지가 남아 있으면 409 category_in_use."""
     await svc.delete_category(session, category_id)
     await session.commit()
@@ -85,7 +87,7 @@ async def delete_category(category_id: int, admin: AdminUser, session: Session) 
 
 
 @admin_router.put("/reorder", status_code=204, summary="공지 노출 순서 변경")
-async def reorder_announcements(body: AnnouncementReorderRequest, admin: AdminUser, session: Session) -> Response:
+async def reorder_announcements(body: AnnouncementReorderRequest, admin: Annotated[User, RequirePerm(P.NOTICE_UPDATE)], session: Session) -> Response:
     """scope=global은 전체 목록, scope=category는 category_id 목록의 순서. 고정 공지는 빼고 보낸다."""
     await svc.reorder_announcements(session, body.ordered_ids, body.scope, body.category_id)
     await session.commit()
@@ -94,7 +96,7 @@ async def reorder_announcements(body: AnnouncementReorderRequest, admin: AdminUs
 
 @admin_router.get("", response_model=AnnouncementAdminPage, summary="공지 목록")
 async def list_announcements(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.NOTICE_VIEW)],
     session: Session,
     q: str | None = None,
     keyword: Annotated[str | None, Query(include_in_schema=False)] = None,
@@ -111,7 +113,7 @@ async def list_announcements(
 
 
 @admin_router.post("", response_model=AnnouncementAdminOut, status_code=201, summary="공지 등록")
-async def create_announcement(body: AnnouncementCreate, admin: AdminUser, session: Session) -> AnnouncementAdminOut:
+async def create_announcement(body: AnnouncementCreate, admin: Annotated[User, RequirePerm(P.NOTICE_CREATE)], session: Session) -> AnnouncementAdminOut:
     """영문 제목·본문(locales.en 또는 title·content)은 필수다. 본문 HTML은 저장 전에 정리한다."""
     announcement_id = await svc.create_announcement(session, body, admin)
     await session.commit()
@@ -119,13 +121,13 @@ async def create_announcement(body: AnnouncementCreate, admin: AdminUser, sessio
 
 
 @admin_router.get("/{announcement_id}", response_model=AnnouncementAdminOut, summary="공지 상세")
-async def get_announcement(announcement_id: int, admin: AdminUser, session: Session) -> AnnouncementAdminOut:
+async def get_announcement(announcement_id: int, admin: Annotated[User, RequirePerm(P.NOTICE_VIEW)], session: Session) -> AnnouncementAdminOut:
     return await svc.get_announcement_admin(session, announcement_id)
 
 
 @admin_router.put("/{announcement_id}", response_model=AnnouncementAdminOut, summary="공지 수정")
 async def update_announcement(
-    announcement_id: int, body: AnnouncementUpdate, admin: AdminUser, session: Session
+    announcement_id: int, body: AnnouncementUpdate, admin: Annotated[User, RequirePerm(P.NOTICE_UPDATE)], session: Session
 ) -> AnnouncementAdminOut:
     """locales를 보내면 다른 언어 번역 전체를 그 값으로 바꾼다."""
     await svc.update_announcement(session, announcement_id, body)
@@ -134,7 +136,7 @@ async def update_announcement(
 
 
 @admin_router.delete("/{announcement_id}", status_code=204, summary="공지 삭제")
-async def delete_announcement(announcement_id: int, admin: AdminUser, session: Session) -> Response:
+async def delete_announcement(announcement_id: int, admin: Annotated[User, RequirePerm(P.NOTICE_DELETE)], session: Session) -> Response:
     await svc.delete_announcement(session, announcement_id)
     await session.commit()
     return Response(status_code=204)

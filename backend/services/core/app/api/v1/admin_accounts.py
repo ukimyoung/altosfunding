@@ -24,7 +24,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.config import settings
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.models import TradingAccount, TradingAccountSync
 from app.schemas.challenge import AccountFinalEvaluationOut
 from app.schemas.trading import (
@@ -45,7 +47,7 @@ Size = Annotated[int, Query(ge=1, le=100)]
 
 @router.get("/admin/accounts", response_model=AdminAccountPage, summary="계좌 목록")
 async def list_accounts(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)],
     session: Session,
     tier: Annotated[str | None, Query(description="CHALLENGE | FUNDED | DEMO | LIVE")] = None,
     status: Annotated[str | None, Query(description="PENDING | ACTIVE | CLOSED | PASSED | FAILED | INACTIVE | BANNED")] = None,
@@ -65,17 +67,17 @@ async def list_accounts(
 
 
 @router.get("/admin/accounts-stats", response_model=AdminAccountStats, summary="계좌 수 통계")
-async def account_stats(admin: AdminUser, session: Session, tier: str | None = None) -> AdminAccountStats:
+async def account_stats(admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)], session: Session, tier: str | None = None) -> AdminAccountStats:
     return AdminAccountStats(**await svc.account_stats(session, tier))
 
 
 @router.get("/admin/accounts/{account_id}", response_model=AdminAccount, summary="계좌 상세")
-async def get_account(account_id: str, admin: AdminUser, session: Session) -> AdminAccount:
+async def get_account(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)], session: Session) -> AdminAccount:
     return AdminAccount(**await svc.get_account(session, account_id))
 
 
 @router.get("/admin/accounts/{account_id}/trades", response_model=AdminTradePage, summary="계좌 거래내역")
-async def account_trades(account_id: str, admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> AdminTradePage:
+async def account_trades(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> AdminTradePage:
     """청산된 매수·매도 거래, 청산 시각 최신순 (계좌가 없으면 404). 계좌 UUID 또는 MT4 번호."""
     account = await svc.get_account(session, account_id)
     items, total = await mt4_ingest.closed_trades(session, uuid.UUID(account["account_id"]), page=page, size=size)
@@ -90,7 +92,7 @@ class TradesRefreshResult(BaseModel):
 @router.post(
     "/admin/accounts/{account_id}/trades/refresh", response_model=TradesRefreshResult, summary="거래 내역·잔고 새로 받기"
 )
-async def refresh_account_trades(account_id: str, admin: AdminUser, session: Session) -> TradesRefreshResult:
+async def refresh_account_trades(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_EXECUTE)], session: Session) -> TradesRefreshResult:
     """그 계좌의 거래 내역·잔고를 MT4에서 바로 받아 저장한다 (백오피스 계좌 상세 '새로 받기').
 
     챌린지 계좌는 Worker가 거래일 마감·대회 종료 뒤에만 받으므로 장중 내역을 보려면 이 버튼을 쓴다.
@@ -110,7 +112,7 @@ async def refresh_account_trades(account_id: str, admin: AdminUser, session: Ses
     response_model=AccountFinalEvaluationOut | None,
     summary="계좌 챌린지 결과 (웹 Account Detail과 같은 최종 판정)",
 )
-async def account_evaluation(account_id: str, admin: AdminUser, session: Session) -> AccountFinalEvaluationOut | None:
+async def account_evaluation(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)], session: Session) -> AccountFinalEvaluationOut | None:
     """대회가 끝나고 내려진 최종 판정 (Worker 자동 또는 관리자 확인). 대회 기간 중·판정 전·챌린지 계좌가 아니면 null."""
     account = await svc.get_account(session, account_id)
     return await challenge_evaluation.final_out(session, uuid.UUID(account["account_id"]))
@@ -138,7 +140,7 @@ async def _result(session, account_id: str) -> StatusChangeResult:
 
 @router.post("/admin/accounts/{account_id}/freeze", response_model=StatusChangeResult, summary="계좌 비활성")
 async def freeze_account(
-    account_id: str, admin: AdminUser, session: Session, body: Annotated[FreezeRequest | None, Body()] = None
+    account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_EXECUTE)], session: Session, body: Annotated[FreezeRequest | None, Body()] = None
 ) -> StatusChangeResult:
     await svc.freeze(session, admin, account_id, body.reason if body else None)
     await session.commit()
@@ -146,14 +148,14 @@ async def freeze_account(
 
 
 @router.post("/admin/accounts/{account_id}/unfreeze", response_model=StatusChangeResult, summary="계좌 활성 복귀")
-async def unfreeze_account(account_id: str, admin: AdminUser, session: Session) -> StatusChangeResult:
+async def unfreeze_account(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_EXECUTE)], session: Session) -> StatusChangeResult:
     await svc.unfreeze(session, admin, account_id)
     await session.commit()
     return await _result(session, account_id)
 
 
 @router.post("/admin/accounts/{account_id}/ban", response_model=StatusChangeResult, summary="계좌 영구정지")
-async def ban_account(account_id: str, body: BanRequest, admin: AdminUser, session: Session) -> StatusChangeResult:
+async def ban_account(account_id: str, body: BanRequest, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_EXECUTE)], session: Session) -> StatusChangeResult:
     await svc.ban(session, admin, account_id, body.reason)
     await session.commit()
     return await _result(session, account_id)
@@ -165,7 +167,7 @@ async def ban_account(account_id: str, body: BanRequest, admin: AdminUser, sessi
     description="합격(PASSED)한 챌린지 계좌로 펀디드 계좌를 지금 발급한다. 이미 발급(또는 발급 대기) 중인 펀디드 계좌가 "
     "있으면 그 계좌를 돌려준다. 자동 발급 때 펀디드 상품이 연결되어 있지 않았거나 MT4 발급이 실패했을 때 쓴다.",
 )
-async def issue_funded(account_id: str, admin: AdminUser, session: Session) -> AdminAccount:
+async def issue_funded(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_EXECUTE)], session: Session) -> AdminAccount:
     funded_id = await svc.issue_funded(session, account_id)
     await session.commit()
     return AdminAccount(**await svc.get_account(session, str(funded_id)))
@@ -251,7 +253,7 @@ def _floats(obj, fields: list[str]) -> dict:
 
 
 @router.get("/admin/accounts/{account_id}/rules", response_model=AccountRulesOut, summary="계좌 룰 감시 상태·일일 결산·위반")
-async def account_rules(account_id: str, admin: AdminUser, session: Session) -> AccountRulesOut:
+async def account_rules(account_id: str, admin: Annotated[User, RequirePerm(P.TRADING_ACCOUNT_VIEW)], session: Session) -> AccountRulesOut:
     account = await svc.get_account(session, account_id)
     uid = uuid.UUID(account["account_id"])
     state = await session.get(trading_rules.AccountRiskState, uid)
@@ -268,7 +270,7 @@ async def account_rules(account_id: str, admin: AdminUser, session: Session) -> 
 
 @router.get("/admin/rule-violations", response_model=RuleViolationPage, summary="룰 위반 목록")
 async def rule_violations(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.VIOLATION_VIEW)],
     session: Session,
     rule_key: Annotated[str | None, Query(description="MAX_DRAWDOWN | DAILY_LOSS | CONSISTENCY")] = None,
     severity: Annotated[str | None, Query(description="HARD | WARN")] = None,

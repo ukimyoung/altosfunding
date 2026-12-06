@@ -27,7 +27,9 @@ from fastapi import APIRouter, Header, Query
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.deps import AdminUser, CurrentUser, Sender, Session
+from app.deps import CurrentUser, RequirePerm, Sender, Session
+from app.permissions import P
+from app.models import User
 from app.models import TradingAccount
 from app.schemas.challenge import AccountFinalEvaluationOut
 from app.schemas.trading import (
@@ -236,7 +238,7 @@ async def create_demo_account(body: DemoAccountCreateRequest, user: CurrentUser,
 
 @admin_router.get("/admin/challenges/orders", response_model=AdminOrderPage, summary="전체구매/결제이력")
 async def admin_orders(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.ORDER_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="회원 이메일·이름·회원번호, 상품명, 주문번호")] = None,
     status: Annotated[str | None, Query(description="PENDING(발급 중) | COMPLETED | REFUNDED")] = None,
@@ -254,19 +256,19 @@ async def admin_orders(
 
 
 @admin_router.get("/admin/challenges/orders/summary", response_model=AdminOrderSummary, summary="구매 요약")
-async def admin_order_summary(admin: AdminUser, session: Session) -> AdminOrderSummary:
+async def admin_order_summary(admin: Annotated[User, RequirePerm(P.ORDER_VIEW)], session: Session) -> AdminOrderSummary:
     """total_payment: 처리 끝난 주문의 결제 금액(환불 제외). total_refunds: 환불이 있는 주문 수."""
     return AdminOrderSummary(**await q.admin_order_summary(session))
 
 
 @admin_router.get("/admin/challenges/orders/{order_id}", response_model=AdminOrderDetail, summary="주문 상세")
-async def admin_order(order_id: str, admin: AdminUser, session: Session) -> AdminOrderDetail:
+async def admin_order(order_id: str, admin: Annotated[User, RequirePerm(P.ORDER_VIEW)], session: Session) -> AdminOrderDetail:
     return AdminOrderDetail(**await q.admin_order(session, order_id))
 
 
 @admin_router.get("/admin/reports/sales/challenge", response_model=ChallengeSalesReport, summary="챌린지 매출 집계")
 async def challenge_sales(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.REVENUE_VIEW)],
     session: Session,
     timezone: TimeZone = None,
     period: SalesPeriod | None = None,
@@ -283,7 +285,7 @@ async def challenge_sales(
 
 @admin_router.get("/admin/reports/sales/funded", response_model=FundedSalesReport, summary="펀디드 매출 집계")
 async def funded_sales(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.REVENUE_VIEW)],
     session: Session,
     timezone: TimeZone = None,
     period: SalesPeriod | None = None,
