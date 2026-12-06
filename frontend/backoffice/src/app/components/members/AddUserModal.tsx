@@ -9,7 +9,7 @@ import {
   type MemberBasicInfoFieldKey,
   type MemberBasicInfoValues,
 } from "./MemberBasicInfoFields";
-import { USER_ROLE_OPTIONS, type CreateUserRequest, type UserKycStatus, type UserRole, type UserStatus } from "@/api/user";
+import { type CreateUserRequest, type UserKycStatus, type UserStatus } from "@/api/user";
 
 type AccountStatusValue = UserStatus;
 type KycStatusOptionValue = "APPROVED" | "Unverified" | "Rejected";
@@ -39,7 +39,6 @@ export function AddUserModal({
 }) {
   const t = tok(dark);
   const [userType, setUserType] = useState<"normal" | "vip">("normal");
-  const [role, setRole] = useState<UserRole>("USER");
   const [accountStatus, setAccountStatus] = useState<AccountStatusValue>("ACTIVE");
   const [kycStatus, setKycStatus] = useState<KycStatusOptionValue>("Unverified");
   const [firstName, setFirstName] = useState("");
@@ -106,7 +105,7 @@ export function AddUserModal({
     const payload: CreateUserRequest = {
       email: email.trim(),
       password: pwValue,
-      role,
+      role: "USER",
       grade: userType === "vip" ? "VIP" : "NORMAL",
       status: normalizeAccountStatus(accountStatus),
       kyc_status: normalizeKycStatus(kycStatus),
@@ -256,10 +255,7 @@ export function AddUserModal({
                 );
               })}
             </div>
-            <div style={{ marginTop: 16 }}>
-              <FormLabel label="Role" t={t} />
-              <FormSelect placeholder="Role 선택" options={USER_ROLE_OPTIONS} value={role} onChange={(v) => setRole(v as UserRole)} t={t} />
-            </div>
+            {/* Role 선택은 없앴다: 회원으로 만든 뒤 '시스템 > 관리자 계정'에서 역할과 함께 관리자로 지정한다 (RBAC). */}
             <div style={{ marginTop: 16 }}>
               <FormLabel label="추천코드" t={t} />
               {/* 선택. 입력하면 그 코드의 회원이 추천인이 된다 (없는 코드면 저장되지 않음). */}

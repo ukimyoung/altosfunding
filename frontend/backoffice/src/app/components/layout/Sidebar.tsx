@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, ChevronDown, type LucideIcon } from "lucide-react";
-import { NAV } from "../../config/navigation";
+import { NAV, canOpenPage } from "../../config/navigation";
 import { tok, type Tok } from "../../theme/tokens";
 
 // 사이드바 메뉴 글씨 색: 기본은 진한 글씨, 선택은 짙은 보라색(다크 모드는 어두운 배경에서 보이도록 밝은 보라).
@@ -33,8 +33,15 @@ function SubRow({ label, isActive, t, onClick }: { label: string; isActive: bool
   );
 }
 
-export function Sidebar({ activeId, onSelect, dark }: { activeId: string; onSelect: (id: string) => void; dark: boolean }) {
+export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; onSelect: (id: string) => void; dark: boolean; can: ((key: string) => boolean) | null }) {
   const t = tok(dark);
+  // 내 권한으로 열 수 있는 메뉴만 남긴다. 권한을 받기 전(can=null)에는 메뉴를 그리지 않는다.
+  const nav = NAV.map((section) => ({
+    ...section,
+    items: section.items
+      .map((item) => (item.children ? { ...item, children: item.children.filter((c) => can != null && canOpenPage(c.id, can)) } : item))
+      .filter((item) => (item.children ? item.children.length > 0 : can != null && canOpenPage(item.id, can))),
+  })).filter((section) => section.items.length > 0);
   const productActive = activeId === "challenge-product" || activeId === "funded-product" || activeId === "live-product" || activeId === "demo-product" || activeId === "ruleset-management";
   const accountActive = activeId === "challenge-account" || activeId === "funded-account" || activeId === "live-account" || activeId === "demo-account";
   const systemSettingsActive = activeId === "supported-languages";
@@ -72,7 +79,7 @@ export function Sidebar({ activeId, onSelect, dark }: { activeId: string; onSele
         </div>
       </div>
       <nav style={{ padding: 10, flex: 1 }}>
-        {NAV.map((section, si) => (
+        {nav.map((section, si) => (
           <div key={si} style={{ marginBottom: 2 }}>
             {section.sectionLabel && <div style={{ fontSize: 14, fontWeight: 600, color: t.text, letterSpacing: "0.02em", textTransform: "uppercase", padding: "14px 8px 6px", fontFamily: "'Noto Sans KR','DM Sans',sans-serif" }}>{section.sectionLabel}</div>}
             {!section.sectionLabel && si > 0 && <div style={{ height: 1, background: t.border, margin: "8px 0" }} />}

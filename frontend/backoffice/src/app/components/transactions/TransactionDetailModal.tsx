@@ -7,6 +7,7 @@ import { copyTextToClipboard, formatKstDateTime, formatUsdMoney } from '../../ut
 import { getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit, isKrwWithdrawal } from '../../utils/walletDisplay';
 import { KrwDepositSection, type KrwApprovalState } from './KrwDepositSection';
 import { KrwWithdrawalSection } from './KrwWithdrawalSection';
+import { useCan } from '../../queries/permissions';
 
 interface TransactionDetailModalProps {
   transfer: WalletTransaction;
@@ -30,6 +31,7 @@ export function TransactionDetailModal({
   onApprove,
   onReject,
 }: TransactionDetailModalProps) {
+  const { can } = useCan();
   const [showRejectSection, setShowRejectSection] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [customReason, setCustomReason] = useState('');
@@ -715,7 +717,7 @@ export function TransactionDetailModal({
             닫기
           </button>
 
-          {mode === 'approval' && !showRejectSection && (
+          {mode === 'approval' && !showRejectSection && can('wallet_tx.approve') && (
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 onClick={handleRejectClick}

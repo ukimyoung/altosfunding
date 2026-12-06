@@ -40,6 +40,7 @@ import { formatKstDateTime, formatUsdMoney, phoneRender } from '../../utils/util
 import { getWalletStatusBadge } from '../../utils/walletDisplay';
 import type { AccountTier, ListAccountsResponse } from '@/api/account';
 import { getUserApiErrorMessage, type UpdateUserRequest, type UserKycStatus } from '@/api/user';
+import { Can } from '../../auth/Can';
 
 const emptyValue = '-';
 const accountPageSize = 20;
@@ -638,6 +639,7 @@ export function MemberDetailPage() {
             >
               기본 인적사항
             </span>
+            <Can perm="member.update">
             <button
               style={{
                 height: 30,
@@ -654,6 +656,7 @@ export function MemberDetailPage() {
             >
               정보 수정
             </button>
+            </Can>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
             <MemberReadOnlyField label="이름" value={member.name} t={t} />
