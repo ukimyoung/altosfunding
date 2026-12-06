@@ -24,6 +24,14 @@ export const landingEn: LandingTranslations = {
     statPayoutLabel: 'Fast Payout',
   },
 
+  passTicker: {
+    passed: 'Passed Challenge',
+    justNow: 'just now',
+    minutesAgo: '{n}m ago',
+    hoursAgo: '{n}h ago',
+    daysAgo: '{n}d ago',
+  },
+
   howItWorks: {
     title: 'How It Works',
     subtitle: 'Four simple steps to trading success with Altos Funding',

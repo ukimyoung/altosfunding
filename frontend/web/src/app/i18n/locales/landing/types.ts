@@ -85,6 +85,14 @@ export interface LandingTranslations {
     statPayoutLabel: string;
   };
 
+  passTicker: {
+    passed: string;
+    justNow: string;
+    minutesAgo: string;
+    hoursAgo: string;
+    daysAgo: string;
+  };
+
   howItWorks: {
     title: string;
     subtitle: string;

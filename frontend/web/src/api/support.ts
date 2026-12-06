@@ -89,3 +89,14 @@ export const getFAQs = async (params?: GetFAQParams) => {
 
   return response.data;
 };
+
+// 홈 'Passed Challenge' 스크롤 띠. 로그인 없이 부른다. 이름은 서버에서 가려서 온다 (Daiv → Dai***).
+export interface ChallengePass {
+  name: string;
+  passed_at: string;
+}
+
+export async function getChallengePasses(): Promise<ChallengePass[]> {
+  const res = await api.get<ChallengePass[]>('/v1/public/challenge-passes');
+  return res.data;
+}
