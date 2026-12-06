@@ -31,6 +31,8 @@ export interface KrwWithdrawConfig {
   enabled: boolean;
   available: boolean;
   unavailable_reason: KrwWithdrawUnavailableReason | null;
+  /** 이용 대상이 'KYC 완료 회원만'인데 KYC 미승인 — USDT·원화 출금 모두 막힘 */
+  kyc_required: boolean;
   applied_rate: number | null;
   rate_at: string | null;
   fee_pct: number;

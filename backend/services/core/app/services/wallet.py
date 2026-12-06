@@ -425,7 +425,11 @@ async def request_withdrawal(
     verification_code: str | None,
     totp_code: str | None,
 ) -> WithdrawalRequest:
-    if user.kyc_status != "APPROVED":
+    # 이용 대상은 백오피스 '원화 입출금 설정 > 출금'의 설정을 USDT 출금에도 똑같이 쓴다.
+    # 함수 안에서 import: krw_withdrawal이 wallet을 import하므로 순환을 피한다.
+    from app.services import krw_withdrawal
+
+    if await krw_withdrawal.withdrawal_kyc_blocked(session, user):
         raise AppError(403, "kyc_required", "출금하려면 KYC 인증을 먼저 완료해 주세요.")
 
     value = money(amount, "출금 금액")

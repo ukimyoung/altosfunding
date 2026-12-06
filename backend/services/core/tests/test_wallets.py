@@ -131,7 +131,13 @@ def test_deposit_approve_and_reject(client, admin_headers, trader):  # noqa: F81
 
 
 def test_withdraw_requires_kyc_and_checks_amounts(client, admin_headers, trader):  # noqa: F811
+    # USDT 출금 이용 대상 = 원화 출금 설정의 eligibility (기본 ALL)
     run_sql("update core.users set kyc_status = 'PENDING' where email = $1", TRADER)
+    assert _withdraw(client, trader).json()["error_code"] == "insufficient_balance"
+    run_sql(
+        "insert into core.platform_config (scope, key, value) values ('KRW_WITHDRAWAL', 'settings', '{\"eligibility\": \"KYC_APPROVED\"}'::jsonb) "
+        "on conflict (scope, key) do update set value = excluded.value"
+    )
     res = _withdraw(client, trader)
     assert res.status_code == 403 and res.json()["error_code"] == "kyc_required"
     run_sql("update core.users set kyc_status = 'APPROVED' where email = $1", TRADER)

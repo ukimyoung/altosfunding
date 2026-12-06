@@ -14,6 +14,7 @@ from tests.test_wallets import (  # noqa: F401
     _deposit,
     _ledger_balanced,
     _user_wallet_liability,
+    _withdraw,
     trader,
 )
 
@@ -66,13 +67,23 @@ def test_kyc_only(client, krw_on):
     run_sql("update core.users set is_email_enabled = false where email = 'nokyc@example.com'")
     headers = {"Authorization": "Bearer " + _login(client, email="nokyc@example.com", password="Target123!").json()["access_token"]}
     # 전체 회원이면 KYC 없이도 이용 가능 (잔고가 없어 신청은 안 됨)
-    assert client.get(BASE + "/config", headers=headers).json()["available"] is True
+    cfg = client.get(BASE + "/config", headers=headers).json()
+    assert cfg["available"] is True and cfg["kyc_required"] is False
     assert _request(client, headers).json()["error_code"] == "insufficient_balance"
+    # USDT 출금도 같은 이용 대상 설정을 따른다
+    assert _withdraw(client, headers).json()["error_code"] == "insufficient_balance"
 
     _put(client, krw_on, eligibility="KYC_APPROVED")
     cfg = client.get(BASE + "/config", headers=headers).json()
-    assert cfg["available"] is False and cfg["unavailable_reason"] == "kyc_required"
+    assert cfg["available"] is False and cfg["unavailable_reason"] == "kyc_required" and cfg["kyc_required"] is True
     assert _request(client, headers).json()["error_code"] == "kyc_required"
+    assert _withdraw(client, headers).json()["error_code"] == "kyc_required"
+
+    # 원화 출금을 꺼도 USDT 출금에는 이용 대상 설정이 그대로 적용된다
+    _put(client, krw_on, enabled=False)
+    cfg = client.get(BASE + "/config", headers=headers).json()
+    assert cfg["unavailable_reason"] == "disabled" and cfg["kyc_required"] is True
+    assert _withdraw(client, headers).json()["error_code"] == "kyc_required"
 
 
 def test_quote_and_request(client, krw_on, funded):

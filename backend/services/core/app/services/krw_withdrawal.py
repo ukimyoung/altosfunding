@@ -238,10 +238,19 @@ UNAVAILABLE = {
 }
 
 
+def kyc_blocked(current: dict, user: User) -> bool:
+    """이용 대상이 'KYC 완료 회원만'인데 KYC 승인이 안 된 회원. USDT 출금에도 같은 설정을 쓴다."""
+    return current["eligibility"] == "KYC_APPROVED" and user.kyc_status != "APPROVED"
+
+
+async def withdrawal_kyc_blocked(session: AsyncSession, user: User) -> bool:
+    return kyc_blocked(await get_settings(session), user)
+
+
 def _unavailable_reason(current: dict, user: User, rate: dict) -> str | None:
     if not current["enabled"]:
         return "disabled"
-    if current["eligibility"] == "KYC_APPROVED" and user.kyc_status != "APPROVED":
+    if kyc_blocked(current, user):
         return "kyc_required"
     if not rate["available"]:
         return "rate_unavailable"
@@ -284,6 +293,7 @@ async def member_config(session: AsyncSession, user: User) -> dict:
         "enabled": current["enabled"],
         "available": reason is None,
         "unavailable_reason": reason,
+        "kyc_required": kyc_blocked(current, user),
         "applied_rate": rate["applied_rate"],
         "rate_at": rate["base_rate_at"],
         "fee_pct": current["fee_pct"],
