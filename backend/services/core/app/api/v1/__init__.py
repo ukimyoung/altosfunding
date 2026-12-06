@@ -5,6 +5,7 @@ from app.api.v1.admin_accounts import router as admin_accounts_router
 from app.api.v1.admin_affiliate import router as admin_affiliate_router
 from app.api.v1.admin_hedge_reviews import router as admin_hedge_reviews_router
 from app.api.v1.admin_partner_members import router as admin_partner_members_router
+from app.api.v1.admin_rbac import router as admin_rbac_router
 from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.affiliate import router as affiliate_router
 from app.api.v1.announcements import admin_router as admin_announcements_router
@@ -45,6 +46,7 @@ router.include_router(auth_router)
 router.include_router(account_router)
 router.include_router(google_router)
 router.include_router(admin_users_router)
+router.include_router(admin_rbac_router)
 router.include_router(catalog_router)
 # 주문 경로(/challenges/orders/..., /admin/challenges/orders/...)가 회차 경로({challenge_id})보다 먼저 와야 한다.
 router.include_router(orders_router)

@@ -9,7 +9,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from app.api.v1.auth import Session, _client_ip
-from app.deps import AdminUser, OptionalUser
+from app.deps import OptionalUser, RequirePerm
+from app.permissions import P
+from app.models import User
 from app.schemas.contact import (
     ContactCategoryAdminOut,
     ContactCategoryCreate,
@@ -62,7 +64,7 @@ async def submit_contact(
 
 @admin_router.get("", response_model=InquiryListResponse, summary="문의 목록")
 async def list_contacts(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.INQUIRY_VIEW)],
     session: Session,
     q: Annotated[str | None, Query(description="이름 또는 제목 검색 (이메일 제외)")] = None,
     category: Annotated[str | None, Query(max_length=40)] = None,
@@ -81,12 +83,12 @@ async def list_contacts(
 
 
 @admin_router.get("/categories", response_model=list[ContactCategoryAdminOut], summary="카테고리 목록")
-async def list_categories(admin: AdminUser, session: Session) -> list[ContactCategoryAdminOut]:
+async def list_categories(admin: Annotated[User, RequirePerm(P.INQUIRY_VIEW)], session: Session) -> list[ContactCategoryAdminOut]:
     return await category_svc.list_admin(session)
 
 
 @admin_router.post("/categories", response_model=ContactCategoryAdminOut, status_code=201, summary="카테고리 추가")
-async def create_category(body: ContactCategoryCreate, admin: AdminUser, session: Session) -> ContactCategoryAdminOut:
+async def create_category(body: ContactCategoryCreate, admin: Annotated[User, RequirePerm(P.INQUIRY_CREATE)], session: Session) -> ContactCategoryAdminOut:
     """name 또는 locales.en.name이 필요하다. code는 영문 이름으로 자동으로 만든다."""
     out = await category_svc.create(session, body.name, body.locales)
     await session.commit()
@@ -94,7 +96,7 @@ async def create_category(body: ContactCategoryCreate, admin: AdminUser, session
 
 
 @admin_router.put("/categories/reorder", status_code=204, summary="카테고리 순서 변경")
-async def reorder_categories(body: ContactCategoryReorderRequest, admin: AdminUser, session: Session) -> Response:
+async def reorder_categories(body: ContactCategoryReorderRequest, admin: Annotated[User, RequirePerm(P.INQUIRY_UPDATE)], session: Session) -> Response:
     await category_svc.reorder(session, body.ordered_ids)
     await session.commit()
     return Response(status_code=204)
@@ -102,7 +104,7 @@ async def reorder_categories(body: ContactCategoryReorderRequest, admin: AdminUs
 
 @admin_router.put("/categories/{category_id}", response_model=ContactCategoryAdminOut, summary="카테고리 수정")
 async def update_category(
-    category_id: int, body: ContactCategoryUpdate, admin: AdminUser, session: Session
+    category_id: int, body: ContactCategoryUpdate, admin: Annotated[User, RequirePerm(P.INQUIRY_UPDATE)], session: Session
 ) -> ContactCategoryAdminOut:
     """locales에 보낸 언어만 바꾼다. 빈 이름을 보내면 그 언어 이름을 지운다. code는 바뀌지 않는다."""
     out = await category_svc.update(session, category_id, body.name, body.locales)
@@ -111,7 +113,7 @@ async def update_category(
 
 
 @admin_router.delete("/categories/{category_id}", status_code=204, summary="카테고리 삭제")
-async def delete_category(category_id: int, admin: AdminUser, session: Session) -> Response:
+async def delete_category(category_id: int, admin: Annotated[User, RequirePerm(P.INQUIRY_DELETE)], session: Session) -> Response:
     """문의가 남아 있으면 409 category_in_use."""
     await category_svc.delete(session, category_id)
     await session.commit()
@@ -122,13 +124,13 @@ async def delete_category(category_id: int, admin: AdminUser, session: Session) 
 
 
 @admin_router.get("/{contact_id}", response_model=InquiryDetailOut, summary="문의 상세")
-async def get_contact(contact_id: int, admin: AdminUser, session: Session) -> InquiryDetailOut:
+async def get_contact(contact_id: int, admin: Annotated[User, RequirePerm(P.INQUIRY_VIEW)], session: Session) -> InquiryDetailOut:
     return await svc.get_admin(session, contact_id)
 
 
 @admin_router.patch("/{contact_id}/draft", response_model=InquiryDetailOut, summary="답변 임시저장")
 async def save_draft(
-    contact_id: int, body: InquiryDraftRequest, admin: AdminUser, session: Session
+    contact_id: int, body: InquiryDraftRequest, admin: Annotated[User, RequirePerm(P.INQUIRY_UPDATE)], session: Session
 ) -> InquiryDetailOut:
     """접수(RECEIVED) 문의는 처리중(PROCESSING)이 된다. 답변 완료 문의는 409."""
     return await svc.save_draft(session, contact_id, body.reply_draft)
@@ -136,7 +138,7 @@ async def save_draft(
 
 @admin_router.post("/{contact_id}/reply", response_model=InquiryDetailOut, summary="답변 전송")
 async def reply_contact(
-    contact_id: int, body: InquiryReplyRequest, admin: AdminUser, session: Session, sender: Sender
+    contact_id: int, body: InquiryReplyRequest, admin: Annotated[User, RequirePerm(P.INQUIRY_UPDATE)], session: Session, sender: Sender
 ) -> InquiryDetailOut:
     """답변을 저장하고 답변 완료(ANSWERED)로 바꾼 뒤 문의자에게 답변 메일을 보낸다."""
     return await svc.reply(session, sender, contact_id, body.reply_body, admin)

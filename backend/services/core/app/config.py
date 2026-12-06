@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     # 계좌 간 양방향(반대 방향) 거래 점검 (Worker, 2026-12-04 사용자 결정). 대회가 끝나 기존 룰로 합격한 챌린지 계좌를
     # 같은 시기 다른 챌린지 계좌 거래와 비교해 짝을 기록한다. 결정은 관리자가 한다 (시스템이 상태를 바꾸지 않음). 0이면 끔.
     hedge_check_seconds: float = 60
+    # 백오피스 역할별 권한(RBAC, 2026-12-06 사용자 결정). shadow = 권한이 없어도 막지 않고 감사 로그에 '막았을 요청'으로만
+    # 남긴다 (1~3단계). enforce = 권한이 없으면 403 permission_denied. 바꾸면 재배포 없이 Render 환경변수로 되돌릴 수 있다.
+    rbac_mode: str = "shadow"
     # 짝 기준: 진입 시각 차이(초). 가산점: 청산 시각 차이(초), 손익 크기 비율(작은 쪽 ÷ 큰 쪽) 이상
     hedge_open_window_seconds: float = 5
     hedge_close_window_seconds: float = 5

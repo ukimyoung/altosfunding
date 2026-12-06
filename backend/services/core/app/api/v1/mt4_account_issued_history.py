@@ -16,7 +16,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
 
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.services import mt4_account_issued_history_admin as svc
 
 router = APIRouter(tags=["admin-mt4-account-issued-history"])
@@ -86,7 +88,7 @@ class BlacklistResult(BaseModel):
 
 @router.get("/admin/mt4/account-issued-history", response_model=Mt4LoginPage, summary="MT4 번호 기록 목록")
 async def list_logins(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.MT4_LOGIN_VIEW)],
     session: Session,
     server: Annotated[Server, Query()] = "demo",
     status: Annotated[Literal["BLACKLISTED", "IN_USE", "RESERVED", "ORPHANED"] | None, Query()] = None,
@@ -101,12 +103,12 @@ async def list_logins(
 
 
 @router.get("/admin/mt4/account-issued-history/pools", response_model=list[LoginPoolOut], summary="상품별 MT4 번호 범위")
-async def login_pools(admin: AdminUser, session: Session, server: Annotated[Server, Query()] = "demo") -> list[dict]:
+async def login_pools(admin: Annotated[User, RequirePerm(P.MT4_LOGIN_VIEW)], session: Session, server: Annotated[Server, Query()] = "demo") -> list[dict]:
     return await svc.login_pools(session, server)
 
 
 @router.post("/admin/mt4/account-issued-history/blacklist", response_model=BlacklistResult, summary="MT4 번호 블랙리스트 등록")
-async def add_blacklist(body: BlacklistCreate, admin: AdminUser, session: Session) -> dict:
+async def add_blacklist(body: BlacklistCreate, admin: Annotated[User, RequirePerm(P.MT4_LOGIN_CREATE)], session: Session) -> dict:
     return await svc.add_blacklist(
         session, admin, server=body.mt4_server, login_from=body.login_from, login_to=body.login_to,
         reason=body.reason.strip() or "관리자 등록",
@@ -115,6 +117,6 @@ async def add_blacklist(body: BlacklistCreate, admin: AdminUser, session: Sessio
 
 @router.delete("/admin/mt4/account-issued-history/blacklist/{server}/{login}", status_code=204, summary="MT4 번호 블랙리스트 해제")
 async def release_blacklist(
-    admin: AdminUser, session: Session, server: Server, login: Annotated[int, Path(gt=0)]
+    admin: Annotated[User, RequirePerm(P.MT4_LOGIN_DELETE)], session: Session, server: Server, login: Annotated[int, Path(gt=0)]
 ) -> None:
     await svc.release_blacklist(session, server, login)

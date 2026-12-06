@@ -40,6 +40,14 @@ from app.models.affiliate import (
     IbProfileHistory,
     MarketingPolicyVersion,
 )
+from app.models.rbac import (
+    AdminAuditLog,
+    AdminPermission,
+    AdminRole,
+    AdminRoleHistory,
+    AdminRolePermission,
+    AdminUserRole,
+)
 from app.models.user import (
     EmailVerification,
     LoginHistory,
@@ -67,6 +75,12 @@ from app.models.wallet import (
 )
 
 __all__ = [
+    "AdminAuditLog",
+    "AdminPermission",
+    "AdminRole",
+    "AdminRoleHistory",
+    "AdminRolePermission",
+    "AdminUserRole",
     "FxRate",
     "AccountDailyStat",
     "AccountRiskState",

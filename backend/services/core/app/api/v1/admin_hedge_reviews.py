@@ -14,7 +14,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.schemas.hedge_review import (
     HedgeInfoRequestIn,
     HedgeNoteIn,
@@ -29,7 +31,7 @@ router = APIRouter(prefix="/admin/hedge-reviews", tags=["admin-hedge-reviews"])
 
 @router.get("", response_model=HedgeReviewPage, summary="양방향 거래 검토 목록")
 async def list_reviews(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_VIEW)],
     session: Session,
     status: str | None = None,
     mode: str | None = None,
@@ -48,7 +50,7 @@ async def list_reviews(
 
 
 @router.get("/{review_id}", response_model=HedgeReviewDetail, summary="양방향 거래 검토 상세")
-async def get_review(review_id: uuid.UUID, admin: AdminUser, session: Session) -> dict:
+async def get_review(review_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_VIEW)], session: Session) -> dict:
     return await svc.detail(session, review_id)
 
 
@@ -58,30 +60,30 @@ async def _after(session, review_id: uuid.UUID) -> dict:
 
 
 @router.post("/{review_id}/clear", response_model=HedgeReviewDetail, summary="혐의 없음 (합격 반영)")
-async def clear(review_id: uuid.UUID, body: HedgeReasonIn, admin: AdminUser, session: Session) -> dict:
+async def clear(review_id: uuid.UUID, body: HedgeReasonIn, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_APPROVE)], session: Session) -> dict:
     await svc.clear(session, admin, review_id, body.reason)
     return await _after(session, review_id)
 
 
 @router.post("/{review_id}/confirm", response_model=HedgeReviewDetail, summary="위반 확정 (탈락)")
-async def confirm(review_id: uuid.UUID, body: HedgeReasonIn, admin: AdminUser, session: Session) -> dict:
+async def confirm(review_id: uuid.UUID, body: HedgeReasonIn, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_APPROVE)], session: Session) -> dict:
     await svc.confirm(session, admin, review_id, body.reason)
     return await _after(session, review_id)
 
 
 @router.post("/{review_id}/request-info", response_model=HedgeReviewDetail, summary="소명 요청")
-async def request_info(review_id: uuid.UUID, body: HedgeInfoRequestIn, admin: AdminUser, session: Session) -> dict:
+async def request_info(review_id: uuid.UUID, body: HedgeInfoRequestIn, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_UPDATE)], session: Session) -> dict:
     await svc.request_info(session, admin, review_id, body.message)
     return await _after(session, review_id)
 
 
 @router.post("/{review_id}/reopen", response_model=HedgeReviewDetail, summary="결정 되돌리기")
-async def reopen(review_id: uuid.UUID, body: HedgeReasonIn, admin: AdminUser, session: Session) -> dict:
+async def reopen(review_id: uuid.UUID, body: HedgeReasonIn, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_APPROVE)], session: Session) -> dict:
     await svc.reopen(session, admin, review_id, body.reason)
     return await _after(session, review_id)
 
 
 @router.put("/{review_id}/note", response_model=HedgeReviewDetail, summary="회원 메모")
-async def note(review_id: uuid.UUID, body: HedgeNoteIn, admin: AdminUser, session: Session) -> dict:
+async def note(review_id: uuid.UUID, body: HedgeNoteIn, admin: Annotated[User, RequirePerm(P.HEDGE_REVIEW_UPDATE)], session: Session) -> dict:
     await svc.note(session, admin, review_id, body.note)
     return await _after(session, review_id)

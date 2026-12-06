@@ -11,7 +11,9 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from app.config import settings
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.models import Job, WorkerHeartbeat
 from app.services import jobs as jobs_svc
 
@@ -23,7 +25,7 @@ def _iso(value: datetime | None) -> str | None:
 
 
 @router.get("/admin/system/worker", summary="Worker 상태")
-async def worker_status(admin: AdminUser, session: Session) -> dict:
+async def worker_status(admin: Annotated[User, RequirePerm(P.SYSTEM_VIEW)], session: Session) -> dict:
     """최근 하루 안에 기록을 남긴 Worker. 주기의 3배 넘게 소식이 없으면 alive=false."""
     now = datetime.now(UTC)
     limit = timedelta(seconds=max(settings.worker_tick_seconds * 3, 90))
@@ -47,7 +49,7 @@ async def worker_status(admin: AdminUser, session: Session) -> dict:
 
 @router.get("/admin/system/jobs", summary="작업 큐 목록")
 async def list_jobs(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.SYSTEM_VIEW)],
     session: Session,
     status: Annotated[str | None, Query(description="PENDING | RUNNING | SUCCEEDED | FAILED | CANCELLED")] = None,
     kind: Annotated[str | None, Query()] = None,

@@ -1,15 +1,21 @@
-"""인증 의존성. 라우터에서 Depends(get_current_user) / Depends(require_admin)으로 쓴다."""
+"""인증 의존성. 라우터에서 Depends(get_current_user) / RequirePerm(P.XXX)으로 쓴다.
+
+관리자 API는 모두 권한 키 하나를 가진다 (RBAC, app/permissions.py):
+
+    admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)]
+"""
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.errors import AppError
 from app.models import User
-from app.services import tokens
+from app.permissions import P
+from app.services import rbac, tokens
 from app.services.email import EmailSender, get_email_sender
 
 _bearer = HTTPBearer(auto_error=False)
@@ -60,12 +66,63 @@ OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 
 
 async def require_admin(user: CurrentUser) -> User:
+    """관리자(ADMIN)인지만 본다. 권한 키가 필요 없는 관리자 공통 API(/admin/me/permissions)에만 쓴다."""
     if user.role != "ADMIN":
         raise AppError(403, "forbidden", "Permission denied")
     return user
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+async def _check(request: Request, session: AsyncSession, user: User, key: str, read_audit: bool) -> User:
+    if user.role != "ADMIN":
+        rbac.remember(request, rbac.AuditContext(user.id, None, key, rbac.DENIED))
+        raise AppError(403, "forbidden", "Permission denied")
+    grant = await rbac.load_grant(session, user.id)
+    role_id = grant.role.id if grant.role else None
+    if key in grant.permissions:
+        rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.ALLOWED, read_audit))
+        return user
+    if rbac.enforcing():
+        rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.DENIED))
+        raise AppError(403, "permission_denied", "이 기능을 사용할 권한이 없습니다.", {"permission": key})
+    rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.WOULD_DENY))
+    return user
+
+
+def require_perm(key: P, *, read_audit: bool = False):
+    """권한 키 하나를 검사하는 의존성. read_audit=True면 조회(GET)도 감사 로그에 남긴다 (회원 상세 등)."""
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        return await _check(request, session, user, key.value, read_audit)
+
+    dependency.__name__ = f"require_perm[{key.value}]"
+    dependency.permission = key  # type: ignore[attr-defined]  # 누락 검사 테스트가 읽는다
+    return dependency
+
+
+def RequirePerm(key: P, *, read_audit: bool = False):  # noqa: N802 — Depends처럼 쓰는 이름
+    return Depends(require_perm(key, read_audit=read_audit))
+
+
+def require_platform_config_perm(write: bool):
+    """/admin/platform-config/{scope}: scope마다 메뉴가 다르다. DEMO=데모 계정 관리, 그 밖=시스템 설정."""
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        demo = request.path_params.get("scope") == "DEMO"
+        if demo:
+            key = P.DEMO_OPTION_UPDATE if write else P.DEMO_OPTION_VIEW
+        else:
+            key = P.SYSTEM_UPDATE if write else P.SYSTEM_VIEW
+        return await _check(request, session, user, key.value, False)
+
+    dependency.__name__ = "require_perm[platform_config]"
+    dependency.permission = (  # type: ignore[attr-defined]
+        (P.DEMO_OPTION_UPDATE, P.SYSTEM_UPDATE) if write else (P.DEMO_OPTION_VIEW, P.SYSTEM_VIEW)
+    )
+    return dependency
+
 
 # 메일 발송기 (테스트에서는 dependency_overrides로 바꾼다)
 Sender = Annotated[EmailSender, Depends(get_email_sender)]
