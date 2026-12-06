@@ -32,6 +32,7 @@ import {
   useGetUserPartnerStatsQuery,
   useSuspendUserMutation,
   useUpdateUserMutation,
+  useUpdateUserSecurityMutation,
   useWithdrawUserMutation,
 } from '../../queries/users';
 import { accountsQueryKeys, useListUserAccountsQuery } from '../../queries/accounts';
@@ -39,8 +40,19 @@ import { useListWalletRequestHistoryQuery } from '../../queries/wallet';
 import { formatKstDateTime, formatUsdMoney, phoneRender } from '../../utils/utils';
 import { getWalletStatusBadge } from '../../utils/walletDisplay';
 import type { AccountTier, ListAccountsResponse } from '@/api/account';
-import { getUserApiErrorMessage, type UpdateUserRequest, type UserKycStatus } from '@/api/user';
+import {
+  getUserApiErrorMessage,
+  type UpdateUserRequest,
+  type UpdateUserSecurityRequest,
+  type UserKycStatus,
+} from '@/api/user';
 import { Can } from '../../auth/Can';
+import {
+  EmailVerifiedStatus,
+  MemberSecurityDrawer,
+  SecuritySubTitle,
+  TwoFactorStatus,
+} from '../../components/members/MemberSecurity';
 
 const emptyValue = '-';
 const accountPageSize = 20;
@@ -280,6 +292,7 @@ export function MemberDetailPage() {
   const withdrawUserMutation = useWithdrawUserMutation();
   const activateUserMutation = useActivateUserMutation();
   const updateUserMutation = useUpdateUserMutation();
+  const updateSecurityMutation = useUpdateUserSecurityMutation();
   const [acctTab, setAcctTab] = useState<AccountTab>('CHALLENGE');
   const [accountPage, setAccountPage] = useState(1);
   const [withdrawPage, setWithdrawPage] = useState(1);
@@ -374,6 +387,7 @@ export function MemberDetailPage() {
   >(null);
   const [drawerAcct, setDrawerAcct] = useState<Account | null>(null);
   const [showEditDrawer, setShowEditDrawer] = useState(false);
+  const [showSecurityDrawer, setShowSecurityDrawer] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'warning' = 'success') =>
@@ -493,6 +507,18 @@ export function MemberDetailPage() {
     showToast('저장되었습니다');
   };
 
+  const handleUpdateSecurity = async (payload: UpdateUserSecurityRequest) => {
+    try {
+      await updateSecurityMutation.mutateAsync({ userId: memberId, payload });
+    } catch (error) {
+      showToast(getUserApiErrorMessage(error, '저장에 실패했습니다.'), 'warning');
+      return;
+    }
+    await refetchUserDetail();
+    setShowSecurityDrawer(false);
+    showToast('저장되었습니다');
+  };
+
   return (
     <div style={{ padding: '28px 28px 48px', fontFamily: "'DM Sans','Noto Sans KR',sans-serif" }}>
       {/* ── Back button (standalone) ── */}
@@ -571,6 +597,44 @@ export function MemberDetailPage() {
               </span>
               <UserTypeBadge type={member.userType} t={t} />
               <StatusBadge status={member.status} t={t} />
+              {user?.referral_code && (
+                <span
+                  title="회원 본인의 추천 코드"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '2px 10px',
+                    borderRadius: 6,
+                    background: t.accentBg,
+                    border: `1px solid ${t.accentBd}`,
+                    whiteSpace: 'nowrap',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 500,
+                      color: t.textSec,
+                      fontFamily: "'Noto Sans KR',sans-serif",
+                    }}
+                  >
+                    추천 코드
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: t.text,
+                      fontFamily: "'DM Mono',monospace",
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    {user.referral_code}
+                  </span>
+                </span>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               {[
@@ -676,17 +740,17 @@ export function MemberDetailPage() {
           <MemberReadOnlyField label="주소" value={member.address} t={t} />
         </div>
 
-        {/* KYC 인증 현황 */}
+        {/* 보안: KYC 인증 현황 · 이메일 인증 현황 · 2단계 인증(2FA) 현황 */}
         <div style={card}>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              marginBottom: 14,
+              marginBottom: 16,
             }}
           >
-            <div
+            <span
               style={{
                 fontSize: 12,
                 fontWeight: 600,
@@ -694,18 +758,28 @@ export function MemberDetailPage() {
                 fontFamily: "'Noto Sans KR',sans-serif",
               }}
             >
-              KYC 인증 현황
-            </div>
-            <span
-              style={{
-                fontSize: 10,
-                color: t.textHint,
-                fontFamily: "'Noto Sans KR',sans-serif",
-              }}
-            >
-              솔루션 자동 처리 · 읽기 전용
+              보안
             </span>
+            <Can perm="member.execute">
+            <button
+              style={{
+                height: 30,
+                padding: '0 10px',
+                borderRadius: 8,
+                border: `1px solid ${t.border2}`,
+                background: 'transparent',
+                color: t.textSec,
+                fontSize: 11,
+                fontFamily: "'Noto Sans KR',sans-serif",
+                cursor: 'pointer',
+              }}
+              onClick={() => setShowSecurityDrawer(true)}
+            >
+              정보수정
+            </button>
+            </Can>
           </div>
+          <SecuritySubTitle title="KYC 인증 현황" hint="솔루션 자동 처리" t={t} />
           <KycReadOnly
             status={user?.kyc_status}
             rejectReason={user?.kyc_reject_reason}
@@ -714,6 +788,12 @@ export function MemberDetailPage() {
             rejectedAt={user?.kyc_rejected_at}
             t={t}
           />
+          <div style={{ height: 1, background: t.border, margin: '16px 0' }} />
+          <SecuritySubTitle title="이메일 인증 현황" t={t} />
+          <EmailVerifiedStatus user={user} t={t} />
+          <div style={{ height: 1, background: t.border, margin: '16px 0' }} />
+          <SecuritySubTitle title="2단계 인증(2FA) 현황" t={t} />
+          <TwoFactorStatus user={user} t={t} />
         </div>
       </div>
 
@@ -1011,6 +1091,15 @@ export function MemberDetailPage() {
           onClose={() => setShowEditDrawer(false)}
           onSave={handleUpdateUser}
           saving={updateUserMutation.isPending}
+        />
+      )}
+      {showSecurityDrawer && user && (
+        <MemberSecurityDrawer
+          user={user}
+          dark={dark}
+          onClose={() => setShowSecurityDrawer(false)}
+          onSave={handleUpdateSecurity}
+          saving={updateSecurityMutation.isPending}
         />
       )}
       {toast && (

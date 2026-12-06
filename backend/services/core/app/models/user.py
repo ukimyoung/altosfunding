@@ -160,6 +160,21 @@ class UserStatusHistory(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class UserSecurityHistory(Base):
+    """관리자가 바꾼 회원 보안 상태(KYC·이메일 인증·2단계 인증) 이력."""
+
+    __tablename__ = "user_security_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    item: Mapped[str]
+    from_value: Mapped[str]
+    to_value: Mapped[str]
+    reason: Mapped[str]
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class MemberRelation(Base):
     """회원별 현재 조직 관계 1행. users에 행이 생기면 DB 트리거가 빈 행을 만든다."""
 
