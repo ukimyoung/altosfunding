@@ -19,12 +19,12 @@ router = APIRouter(prefix="/admin/affiliate", tags=["admin-affiliate"])
 
 class PartnerCreate(BaseModel):
     user_id: uuid.UUID
-    level: int = Field(ge=1, le=40)
+    level: int = Field(ge=0, le=40, description="0 = NONE")
     status: str = "ACTIVE"
 
 
 class PartnerUpdate(BaseModel):
-    level: int | None = Field(default=None, ge=1, le=40)
+    level: int | None = Field(default=None, ge=0, le=40, description="0 = NONE")
     status: str | None = None
     reason: str | None = None
 

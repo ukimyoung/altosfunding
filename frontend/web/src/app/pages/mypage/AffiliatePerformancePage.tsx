@@ -36,6 +36,9 @@ interface AffiliateNode {
 
 const uidLabel = (uid: string) => `UID-${uid}`;
 
+// IB 레벨 0 = NONE (레벨 없음, 커미션 0%). 2026-12-06
+const levelLabel = (prefix: string, level: number) => (level === 0 ? 'NONE' : `${prefix} ${level}`);
+
 const toAffiliateNode = (node: AffiliateNetworkNode, isRoot = false): AffiliateNode => ({
   id: node.uid,
   name: node.name,
@@ -108,7 +111,7 @@ export function AffiliatePerformancePage() {
   const getStatusLabel = (status: AffiliateStatus) => A[status];
 
   const getTypeLabel = (node: AffiliateNode) => {
-    if (node.type === 'self') return `${A.myAccount} - ${A.level} ${me?.level ?? node.level}`;
+    if (node.type === 'self') return `${A.myAccount} - ${levelLabel(A.level, me?.level ?? node.level)}`;
     if (node.type === 'client') return A.directClient;
     return A.downlineIb;
   };
@@ -346,7 +349,7 @@ export function AffiliatePerformancePage() {
     {
       label: A.commissionRate,
       value: me ? `${Number(me.commission_rate.toFixed(4))}%` : '-',
-      meta: me ? `${A.level} ${me.level}` : '',
+      meta: me ? levelLabel(A.level, me.level) : '',
       icon: TrendingUp,
       accent: 'text-[#00FF94]',
       iconSurface: 'border-[#00FF94]/20 bg-[#00FF94]/10',
