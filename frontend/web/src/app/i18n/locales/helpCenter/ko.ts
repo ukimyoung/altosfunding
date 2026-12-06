@@ -465,7 +465,8 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's11',
               type: 'p',
-              text: '발표 일정은 공개된 경제 캘린더에서 확인할 수 있습니다. 발표 시각은 바뀔 수 있으니 거래 전에 꼭 확인하세요. 대상 지표는 운영 정책에 따라 바뀔 수 있으며, 바뀌면 이 페이지에 반영합니다.',
+              links: [{ text: '경제 캘린더', href: 'https://kr.investing.com/economic-calendar' }],
+              text: '발표 일정은 경제 캘린더에서 확인할 수 있습니다. 발표 시각은 바뀔 수 있으니 거래 전에 꼭 확인하세요. 대상 지표는 운영 정책에 따라 바뀔 수 있으며, 바뀌면 이 페이지에 반영합니다.',
             },
             { id: 's12', type: 'h2', heading: '규칙을 어기면 어떻게 되나요?' },
             {
