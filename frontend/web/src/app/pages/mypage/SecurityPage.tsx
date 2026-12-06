@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router';
-import axios from 'axios';
 import {
   Shield,
   Lock,
@@ -17,7 +16,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Toast } from '../../components/shared/Toast';
-import { useLoginMutation, useLogoutMutation } from '@/app/queries/auth';
+import { useLogoutMutation } from '@/app/queries/auth';
 import { useMeQuery } from '@/app/queries/profile';
 import {
   useTwoFactorDisableMutation,
@@ -27,7 +26,11 @@ import {
   useUpdatePasswordMutation,
   useUpdateWithdrawEmailMutation,
 } from '@/app/queries/security';
-import { getApiErrorMessage, isUnauthorizedError } from '@altosfunding/shared/api/errors';
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  isUnauthorizedError,
+} from '@altosfunding/shared/api/errors';
 import { useLocale } from '@/app/i18n/LocaleContext';
 import { KycVerificationSection } from './KYCPage';
 
@@ -73,7 +76,6 @@ export function SecurityPage() {
   const { T } = useLocale();
   const text = T.security;
   const { data: me, error: meError, isLoading: isLoadingProfile } = useMeQuery();
-  const { mutateAsync: verifyCurrentPassword } = useLoginMutation();
   const { mutateAsync: savePassword, isPending: isUpdatingPassword } = useUpdatePasswordMutation();
   const { mutateAsync: performLogout } = useLogoutMutation();
   const { mutateAsync: setupTwoFactor, isPending: isSettingUpTwoFactor } =
@@ -245,23 +247,16 @@ export function SecurityPage() {
       return;
     }
 
-    const email = me?.email || '';
-
-    if (!email) {
-      setToastType('error');
-      setToastMessage(text.missingEmail);
-      setShowToast(true);
-      return;
-    }
-
     try {
+      // 현재 비밀번호는 비밀번호 변경 API가 직접 확인한다 (틀리면 409 invalid_current_password).
+      // 예전에는 로그인 API로 먼저 확인했는데, 로그인 API는 reCAPTCHA 토큰이 필수라 항상 실패했다.
       try {
-        await verifyCurrentPassword({
-          email,
-          password: passwordForm.currentPassword,
+        await savePassword({
+          old_password: passwordForm.currentPassword,
+          new_password: passwordForm.newPassword,
         });
       } catch (error) {
-        if (axios.isAxiosError(error) && [401, 404, 409].includes(error.response?.status ?? 0)) {
+        if (getApiErrorCode(error) === 'invalid_current_password') {
           setPasswordValidation((prev) => ({
             ...prev,
             currentPasswordError: text.currentPasswordIncorrect,
@@ -271,11 +266,6 @@ export function SecurityPage() {
 
         throw error;
       }
-
-      await savePassword({
-        old_password: passwordForm.currentPassword,
-        new_password: passwordForm.newPassword,
-      });
 
       resetPasswordForm();
 
