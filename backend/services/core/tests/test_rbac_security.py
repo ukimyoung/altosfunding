@@ -128,6 +128,7 @@ def test_reauth_routes():
         "PUT /api/v1/admin/admins/{user_id}/role",
         "POST /api/v1/admin/admins/{user_id}/revoke",
         "POST /api/v1/admin/admins/{user_id}/reset-2fa",
+        "PATCH /api/v1/admin/users/{user_id}/security",
         "POST /api/v1/admin/admins/{user_id}/logout",
         "POST /api/v1/admin/wallets/deposits/{request_id}/approve",
         "POST /api/v1/admin/wallets/withdrawals/{request_id}/approve",
