@@ -20,8 +20,10 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from app.deps import AdminUser, CurrentUser, Session
+from app.deps import CurrentUser, RequirePerm, Session
 from app.errors import AppError
+from app.models import User
+from app.permissions import P
 from app.schemas.payout import (
     AdminPayoutDetail,
     AdminPayoutPage,
@@ -86,20 +88,20 @@ async def funding_summary(user: CurrentUser, session: Session) -> dict:
 
 
 @router.post("/admin/payouts/{payout_id}/approve", response_model=PayoutOut, summary="펀디드 수익 출금 승인 (관리자)")
-async def approve_payout(payout_id: int, admin: AdminUser, session: Session) -> dict:
+async def approve_payout(payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE, reauth=True)], session: Session) -> dict:
     req = await svc.approve(session, admin, payout_id)
     return svc.payout_out(req)
 
 
 @router.post("/admin/payouts/{payout_id}/reject", response_model=PayoutOut, summary="펀디드 수익 출금 거절 (관리자)")
-async def reject_payout(payout_id: int, body: PayoutRejectIn, admin: AdminUser, session: Session) -> dict:
+async def reject_payout(payout_id: int, body: PayoutRejectIn, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session) -> dict:
     req = await svc.reject(session, admin, payout_id, body.note or body.reason)
     return svc.payout_out(req)
 
 
 @router.get("/admin/payouts", response_model=AdminPayoutPage, summary="펀디드 출금이력 (관리자)")
 async def admin_payouts(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="회원 이름·이메일·UID, MT4 번호, 신청 번호")] = None,
     status: Annotated[str | None, Query(description="REQUESTED | APPROVED | EXECUTED | REJECTED | FAILED")] = None,
@@ -115,7 +117,7 @@ async def admin_payouts(
 
 @router.get("/admin/payouts/summary", response_model=AdminPayoutSummary, summary="펀디드 출금이력 요약 (관리자)")
 async def admin_payouts_summary(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)],
     session: Session,
     keyword: str | None = None,
     start_date: str | None = None,
@@ -125,5 +127,5 @@ async def admin_payouts_summary(
 
 
 @router.get("/admin/payouts/{payout_id}", response_model=AdminPayoutDetail, summary="펀디드 출금 상세 (관리자)")
-async def admin_payout_detail(payout_id: int, admin: AdminUser, session: Session) -> dict:
+async def admin_payout_detail(payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)], session: Session) -> dict:
     return await svc.admin_detail(session, payout_id)

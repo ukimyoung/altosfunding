@@ -5,11 +5,14 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, status
+from sqlalchemy import delete
 
 from app.api.v1.auth import Session
-from app.deps import AdminUser, Sender
+from app.deps import RequirePerm, Sender
 from app.errors import AppError
 from app.models import User
+from app.models.rbac import AdminUserRole
+from app.permissions import P
 from app.schemas.auth import (
     AdminPasswordResetRequest,
     AdminProfileUpdateRequest,
@@ -21,12 +24,18 @@ from app.schemas.auth import (
     UserOut,
     UserPage,
 )
-from app.services import notify, user_admin
+from app.services import admin_access, notify, pii, rbac, user_admin
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 Page = Annotated[int, Query(ge=1)]
 Size = Annotated[int, Query(ge=1, le=100)]
+
+
+async def _require_super(session, admin: User, grant: rbac.AdminGrant | None = None) -> None:
+    grant = grant or await rbac.load_grant(session, admin.id)
+    if not grant.is_super:
+        raise AppError(403, "super_admin_required", "관리자 지정·해제와 관리자 비밀번호 재설정은 슈퍼관리자만 할 수 있습니다.")
 
 
 def _pages(total: int, size: int) -> int:
@@ -41,13 +50,13 @@ async def _get_user(session, user_id: uuid.UUID, *, lock: bool = False) -> User:
 
 
 @router.get("/summary", summary="회원 목록 상단 요약 통계")
-async def users_summary(admin: AdminUser, session: Session) -> dict:
+async def users_summary(admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session) -> dict:
     return await user_admin.summary(session)
 
 
 @router.get("", response_model=UserPage, summary="회원 목록")
 async def list_users(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)],
     session: Session,
     keyword: str | None = None,
     status: str | None = None,
@@ -66,32 +75,52 @@ async def list_users(
         session, keyword=keyword, status=status, grade=grade, kyc_status=kyc_status,
         is_active=is_active, user_type=user_type, page=page, size=size,
     )
+    grant = await rbac.load_grant(session, admin.id)
+    items = [pii.apply(grant, i) for i in items]
     return UserPage(items=items, total=total, page=page, size=size, pages=_pages(total, size))
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_200_OK, summary="회원 직접 생성")
-async def create_user(body: AdminUserCreateRequest, admin: AdminUser, session: Session) -> UserOut:
-    """관리자가 만든 회원은 이메일 인증을 마친 상태로 만들어진다."""
+async def create_user(body: AdminUserCreateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_CREATE)], session: Session) -> UserOut:
+    """관리자가 만든 회원은 이메일 인증을 마친 상태로 만들어진다.
+
+    Role을 ADMIN으로 만드는 것은 슈퍼관리자만 할 수 있다 (RBAC 2단계). 역할은 '관리자 계정'에서 정한다.
+    """
+    if body.role == "ADMIN":
+        await _require_super(session, admin)
     user = await user_admin.create_user(session, body.model_dump(), admin)
     await session.commit()
     return await user_admin.user_out(session, user, for_admin=True)
 
 
 @router.get("/{user_id}", response_model=UserOut, summary="회원 상세")
-async def get_user(user_id: uuid.UUID, admin: AdminUser, session: Session) -> UserOut:
-    return await user_admin.user_out(session, await _get_user(session, user_id), for_admin=True)
+async def get_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW, read_audit=True)], session: Session) -> UserOut:
+    out = await user_admin.user_out(session, await _get_user(session, user_id), for_admin=True)
+    return pii.apply(await rbac.load_grant(session, admin.id), out)
 
 
 @router.patch("/{user_id}/profile", response_model=UserOut, summary="회원 정보 수정")
 async def update_user(
-    user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_UPDATE)], session: Session, sender: Sender
 ) -> UserOut:
     user = await _get_user(session, user_id, lock=True)
+    grant = await rbac.load_grant(session, admin.id)
+    data = pii.strip_update(grant, body.model_dump(exclude_unset=True))
+    # 나보다 권한이 큰 관리자 계정은 회원 수정으로도 바꿀 수 없다 (RBAC 2단계).
+    await admin_access.ensure_covers(session, admin, grant, user)
+    role_change = data.get("role") and data["role"] != user.role
+    if role_change:
+        # Role(관리자 지정·해제)은 슈퍼관리자만. 해제할 때는 역할도 지우고, 마지막 슈퍼관리자는 해제할 수 없다.
+        await _require_super(session, admin, grant)
+        if user.role == "ADMIN" and user.id != admin.id:
+            await admin_access.ensure_not_last_super(session, await rbac.load_grant(session, user.id), user.id)
     kyc_before = user.kyc_status
-    await user_admin.update_user(session, user, body.model_dump(exclude_unset=True), admin)
+    await user_admin.update_user(session, user, data, admin)
+    if role_change and user.role == "USER":
+        await session.execute(delete(AdminUserRole).where(AdminUserRole.user_id == user.id))
     await session.commit()
     await notify.kyc_changed(session, sender, user, kyc_before)
-    return await user_admin.user_out(session, user, for_admin=True)
+    return pii.apply(grant, await user_admin.user_out(session, user, for_admin=True))
 
 
 # 상태가 바뀌면 보내는 안내 메일
@@ -112,14 +141,14 @@ async def _change(
 
 @router.post("/{user_id}/suspend", summary="회원 비활성 (로그인 차단)")
 async def suspend_user(
-    user_id: uuid.UUID, body: SuspendRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: SuspendRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender
 ) -> dict:
     return await _change(session, sender, user_id, "INACTIVE", body.reason, admin)
 
 
 @router.post("/{user_id}/ban", summary="회원 영구 정지")
 async def ban_user(
-    user_id: uuid.UUID, body: BanRequest, admin: AdminUser, session: Session, sender: Sender
+    user_id: uuid.UUID, body: BanRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender
 ) -> dict:
     """MT4 계좌 차단은 트레이딩 계좌 기능을 옮길 때 함께 연결한다."""
     if body.admin_note is not None:
@@ -129,12 +158,12 @@ async def ban_user(
 
 
 @router.post("/{user_id}/activate", summary="회원 활성 복귀")
-async def activate_user(user_id: uuid.UUID, admin: AdminUser, session: Session, sender: Sender) -> dict:
+async def activate_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender) -> dict:
     return await _change(session, sender, user_id, "ACTIVE", "관리자 활성화", admin)
 
 
 @router.post("/{user_id}/withdraw", summary="회원 탈퇴 처리 (개인정보 익명화)")
-async def withdraw_user(user_id: uuid.UUID, admin: AdminUser, session: Session, sender: Sender) -> dict:
+async def withdraw_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender) -> dict:
     user = await _get_user(session, user_id, lock=True)
     if user.role == "ADMIN":
         raise AppError(400, "cannot_block_admin", "관리자 계정은 탈퇴 처리할 수 없습니다.")
@@ -147,12 +176,15 @@ async def withdraw_user(user_id: uuid.UUID, admin: AdminUser, session: Session, 
 
 @router.post("/{user_id}/reset-password", summary="회원 비밀번호 강제 재설정")
 async def reset_user_password(
-    user_id: uuid.UUID, body: AdminPasswordResetRequest, admin: AdminUser, session: Session
+    user_id: uuid.UUID, body: AdminPasswordResetRequest, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session
 ) -> dict:
     """새 비밀번호로 바꾸고 그 회원의 모든 기기 로그인을 끊는다."""
     user = await _get_user(session, user_id, lock=True)
     if user.status == "WITHDRAWN":
         raise AppError(409, "account_already_withdrawn", "Account is already withdrawn")
+    if user.role == "ADMIN":
+        # 관리자 계정 비밀번호는 슈퍼관리자만 재설정한다 (계정 탈취·권한 상승 방지, RBAC 2단계).
+        await _require_super(session, admin)
     await user_admin.set_password(session, user, body.new_password)
     await session.commit()
     return {"ok": True}
@@ -160,7 +192,7 @@ async def reset_user_password(
 
 @router.get("/{user_id}/status-history", response_model=StatusHistoryPage, summary="회원 상태 변경 이력")
 async def user_status_history(
-    user_id: uuid.UUID, admin: AdminUser, session: Session, page: Page = 1, size: Size = 20
+    user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session, page: Page = 1, size: Size = 20
 ) -> StatusHistoryPage:
     await _get_user(session, user_id)
     rows, total = await user_admin.status_history(session, user_id, page, size)

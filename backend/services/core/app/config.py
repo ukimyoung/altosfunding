@@ -141,6 +141,27 @@ class Settings(BaseSettings):
     # 계좌 간 양방향(반대 방향) 거래 점검 (Worker, 2026-12-04 사용자 결정). 대회가 끝나 기존 룰로 합격한 챌린지 계좌를
     # 같은 시기 다른 챌린지 계좌 거래와 비교해 짝을 기록한다. 결정은 관리자가 한다 (시스템이 상태를 바꾸지 않음). 0이면 끔.
     hedge_check_seconds: float = 60
+    # 백오피스 역할별 권한(RBAC, 2026-12-06 사용자 결정). shadow = 권한이 없어도 막지 않고 감사 로그에 '막았을 요청'으로만
+    # 남긴다 (1~4단계). enforce = 권한이 없으면 403 permission_denied. 5단계(2026-12-06 사용자 승인)부터 기본 enforce.
+    # 문제가 생기면 재배포 없이 Render 환경변수 RBAC_MODE=shadow로 되돌릴 수 있다.
+    rbac_mode: str = "enforce"
+    # 관리자 감사 로그: 이 개월 수가 지난 행은 Worker가 보관 표(admin_audit_logs_archive)로 옮긴다 (삭제 안 함,
+    # 2026-12-06 사용자 결정 3개월). 확인 주기(초), 0이면 끔.
+    audit_log_online_months: int = 3
+    audit_archive_seconds: float = 3600
+    # RBAC 4단계 보안 강화 (2026-12-06 사용자 결정, 제안서 질문 5~8·10).
+    # 관리자 2FA 필수: 켜면 2FA를 안 켠 관리자는 2FA 설정 외 관리자 API가 모두 403 admin_2fa_required.
+    # 기존 관리자가 먼저 2FA를 설정할 수 있도록 RBAC_MODE와 따로 Render 환경변수로 켠다.
+    admin_2fa_required: bool = False
+    # 재인증(OTP 다시 입력): 역할·권한 변경, 관리자 지정·해제, 입출금·펀디드 출금 승인 때 필요. 한 번 하면 이 분 동안 유효.
+    admin_reauth_required: bool = True
+    admin_reauth_minutes: int = 5
+    # 관리자 로그인 유지 시간(refresh token). 로그인 시각부터 고정(갱신해도 늘지 않음).
+    admin_refresh_expire_hours: int = 12
+    # 관리자 계정은 백오피스(X-Client-App: backoffice)에서만 로그인 (웹 회원 사이트 로그인 금지)
+    admin_web_login_blocked: bool = True
+    # 백오피스 접속 IP 허용 목록 (쉼표로 구분한 IP 또는 CIDR, 예 "203.0.113.7,10.0.0.0/8"). 비우면 끔(기본).
+    admin_ip_allowlist: str = ""
     # 짝 기준: 진입 시각 차이(초). 가산점: 청산 시각 차이(초), 손익 크기 비율(작은 쪽 ÷ 큰 쪽) 이상
     hedge_open_window_seconds: float = 5
     hedge_close_window_seconds: float = 5

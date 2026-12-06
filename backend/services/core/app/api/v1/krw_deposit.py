@@ -22,7 +22,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from app.deps import AdminUser, CurrentUser, Session
+from app.deps import CurrentUser, RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.services import krw_deposit as svc
 
 router = APIRouter(tags=["krw-deposit"])
@@ -120,23 +122,23 @@ async def _overview(session) -> dict:
 
 
 @admin_router.get("/admin/krw-deposit/settings", response_model=KrwDepositSettingsOut, summary="원화 입금 설정·현재 환율")
-async def get_settings(admin: AdminUser, session: Session) -> dict:
+async def get_settings(admin: Annotated[User, RequirePerm(P.KRW_SETTING_VIEW)], session: Session) -> dict:
     return await _overview(session)
 
 
 @admin_router.put("/admin/krw-deposit/settings", response_model=KrwDepositSettingsOut, summary="원화 입금 설정 저장 (사유 필수)")
-async def put_settings(body: KrwDepositSettingsUpdate, admin: AdminUser, session: Session) -> dict:
+async def put_settings(body: KrwDepositSettingsUpdate, admin: Annotated[User, RequirePerm(P.KRW_SETTING_UPDATE)], session: Session) -> dict:
     await svc.update_settings(session, admin, body.settings, body.reason)
     return await _overview(session)
 
 
 @admin_router.get("/admin/krw-deposit/settings/history", response_model=KrwSettingsHistoryPage, summary="원화 입금 설정 변경 이력")
-async def get_history(admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> dict:
+async def get_history(admin: Annotated[User, RequirePerm(P.KRW_SETTING_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> dict:
     return await svc.settings_history(session, page, size)
 
 
 @admin_router.post("/admin/krw-deposit/rate/refresh", response_model=KrwDepositSettingsOut, summary="자동 환율 지금 받기")
-async def refresh_rate(admin: AdminUser, session: Session) -> dict:
+async def refresh_rate(admin: Annotated[User, RequirePerm(P.KRW_SETTING_UPDATE)], session: Session) -> dict:
     current = await svc.get_settings(session)
     await svc.refresh_rate(session, current["rate_source"])
     return await _overview(session)
@@ -251,6 +253,6 @@ class KrwPreviewOut(BaseModel):
 @admin_router.post(
     "/admin/krw-deposit/requests/{request_id}/preview", response_model=KrwPreviewOut, summary="원화 입금 승인 미리 계산"
 )
-async def preview(request_id: int, body: KrwPreviewIn, admin: AdminUser, session: Session) -> dict:
+async def preview(request_id: int, body: KrwPreviewIn, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session) -> dict:
     req = await svc.get_request(session, request_id)
     return svc.public_settlement(await svc.settle(session, req, body.received_krw, body.received_at))

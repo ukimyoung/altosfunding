@@ -10,8 +10,7 @@ import {
   type MemberBasicInfoFieldKey,
   type MemberBasicInfoValues,
 } from './MemberBasicInfoFields';
-import { USER_ROLE_OPTIONS, type UpdateUserRequest, type User, type UserRole } from '@/api/user';
-import { useMeQuery } from '../../queries/profile';
+import { type UpdateUserRequest, type User } from '@/api/user';
 
 const emptyValue = '-';
 
@@ -26,7 +25,7 @@ const text = {
   newsletterOn: '수신',
   newsletterOff: '미수신',
   accountMemo: '계정 메모 (선택)',
-  roleSelfHint: '본인 계정의 Role은 변경할 수 없습니다.',
+  roleHint: '관리자 지정·역할 변경·해제는 시스템 > 관리자 계정에서 합니다.',
   mailLocale: '메일 언어',
   mailLocaleHint: '입출금 승인, KYC 결과 등 알림 메일을 이 언어로 보냅니다. 회원이 웹에서 언어를 바꾸면 자동으로 바뀝니다.',
   memoPlaceholder: '내부 메모',
@@ -215,10 +214,8 @@ export function MemberEditDrawer({
   const [userType, setUserType] = useState<'NORMAL' | 'VIP'>(
     String(user.grade).toUpperCase() === 'VIP' ? 'VIP' : 'NORMAL',
   );
-  const [role, setRole] = useState<UserRole>(user.role === 'ADMIN' ? 'ADMIN' : 'USER');
-  const { data: me } = useMeQuery();
-  // 본인 계정의 Role은 바꿀 수 없다 (서버에서도 막는다).
-  const isSelf = Boolean(me?.id && me.id === user.id);
+  // 관리자 지정·역할 변경·해제는 '시스템 > 관리자 계정'에서만 한다 (RBAC). 여기서는 보여 주기만 한다.
+  const isAdmin = user.role === 'ADMIN';
   const [memo, setMemo] = useState(user.admin_note ?? '');
   const [mailLocale, setMailLocale] = useState<'en' | 'ko'>(user.locale === 'ko' ? 'ko' : 'en');
   // 마케팅 메일 수신 동의 (수신거부 링크·수신거부 관리와 같은 값)
@@ -231,6 +228,10 @@ export function MemberEditDrawer({
     );
   };
 
+  // 개인정보 조회 권한이 없으면 가려진 값이 오므로 전화·주소는 고칠 수 없다.
+  const piiMasked = Boolean(user.pii_masked);
+  const PII_KEYS = ['phone', 'addressLine1', 'addressLine2', 'zipCode'];
+
   const handleSave = () => {
     onSave({
       first_name: firstName.trim(),
@@ -238,14 +239,13 @@ export function MemberEditDrawer({
       country: country.trim() || undefined,
       city: city.trim() || undefined,
       state_province: stateProvince.trim() || undefined,
-      address_line1: address.trim() || undefined,
-      address_line2: addressDetail.trim() || undefined,
-      zip_code: zipCode.trim() || undefined,
-      phone: phone.trim() || undefined,
+      address_line1: piiMasked ? undefined : address.trim() || undefined,
+      address_line2: piiMasked ? undefined : addressDetail.trim() || undefined,
+      zip_code: piiMasked ? undefined : zipCode.trim() || undefined,
+      phone: piiMasked ? undefined : phone.trim() || undefined,
       avatar_url: user.avatar_url || undefined,
       password: password.trim() || undefined,
       grade: userType,
-      role,
       admin_note: memo.trim() || undefined,
       locale: mailLocale,
       // 바뀐 경우에만 보낸다 (그대로면 수신거부 시각을 건드리지 않는다)
@@ -322,6 +322,20 @@ export function MemberEditDrawer({
 
         <div style={{ flex: 1, overflowY: 'auto', padding: 24 }}>
           <SectionTitle t={t}>{text.basicInfo}</SectionTitle>
+          {piiMasked ? (
+            <div
+              style={{
+                margin: '-4px 0 14px',
+                padding: '8px 12px',
+                borderRadius: 8,
+                fontSize: 12,
+                background: 'rgba(245,158,11,0.12)',
+                color: '#B45309',
+              }}
+            >
+              개인정보 조회 권한이 없어 이메일·전화번호·주소가 가려져 있으며 수정할 수 없습니다.
+            </div>
+          ) : null}
           <MemberBasicInfoFields
             values={basicInfoValues}
             onChange={handleBasicInfoChange}
@@ -336,7 +350,7 @@ export function MemberEditDrawer({
                 t={t}
                 required={required}
                 type={type}
-                disabled={key === 'email'}
+                disabled={key === 'email' || (piiMasked && PII_KEYS.includes(key))}
                 options={options}
                 placeholder={placeholder}
               />
@@ -469,15 +483,12 @@ export function MemberEditDrawer({
             <div>
               <EditInput
                 label="Role"
-                value={role}
-                onChange={(value) => setRole(value as UserRole)}
+                value={isAdmin ? '관리자 (ADMIN)' : '회원 (USER)'}
+                onChange={() => undefined}
                 t={t}
-                options={USER_ROLE_OPTIONS}
-                disabled={isSelf}
+                disabled
               />
-              {isSelf && (
-                <div style={{ fontSize: 11, color: t.textSec, marginTop: 6 }}>{text.roleSelfHint}</div>
-              )}
+              <div style={{ fontSize: 11, color: t.textSec, marginTop: 6 }}>{text.roleHint}</div>
             </div>
 
             <div>

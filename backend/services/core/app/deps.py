@@ -1,15 +1,22 @@
-"""인증 의존성. 라우터에서 Depends(get_current_user) / Depends(require_admin)으로 쓴다."""
+"""인증 의존성. 라우터에서 Depends(get_current_user) / RequirePerm(P.XXX)으로 쓴다.
+
+관리자 API는 모두 권한 키 하나를 가진다 (RBAC, app/permissions.py):
+
+    admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)]
+"""
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db import get_session
 from app.errors import AppError
 from app.models import User
-from app.services import tokens
+from app.permissions import P
+from app.services import rbac, tokens
 from app.services.email import EmailSender, get_email_sender
 
 _bearer = HTTPBearer(auto_error=False)
@@ -59,13 +66,113 @@ async def get_optional_user(
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 
 
-async def require_admin(user: CurrentUser) -> User:
+REAUTH_HEADER = "x-reauth-token"
+
+
+def _ensure_ip(request: Request) -> None:
+    if not rbac.ip_allowed(rbac.client_ip(request)):
+        raise AppError(403, "admin_ip_not_allowed", "허용되지 않은 IP에서는 백오피스에 접속할 수 없습니다.")
+
+
+def _ensure_2fa(user: User) -> None:
+    """ADMIN_2FA_REQUIRED가 켜져 있으면 2FA를 켠 관리자만 관리자 API를 쓸 수 있다 (2FA 설정 API는 /auth/2fa/*)."""
+    if settings.admin_2fa_required and not user.is_2fa_enabled:
+        raise AppError(403, "admin_2fa_required", "관리자 계정은 2단계 인증(2FA)을 먼저 설정해야 합니다.")
+
+
+def _ensure_reauth(request: Request, user: User) -> None:
+    """재인증(OTP 다시 입력) 확인. POST /admin/me/reauth로 받은 토큰을 X-Reauth-Token 헤더로 보낸다."""
+    if not settings.admin_reauth_required:
+        return
+    raw = request.headers.get(REAUTH_HEADER)
+    try:
+        if raw and tokens.decode_token(raw, tokens.ADMIN_REAUTH) == user.id:
+            return
+    except tokens.InvalidTokenError:
+        pass
+    raise AppError(403, "reauth_required", "이 작업은 OTP(또는 비밀번호)를 한 번 더 확인해야 합니다.")
+
+
+async def require_admin(request: Request, user: CurrentUser) -> User:
+    """관리자(ADMIN)인지만 본다. 권한 키가 필요 없는 관리자 공통 API(/admin/me/*)에만 쓴다.
+
+    2FA 필수 여부는 여기서 막지 않는다 (백오피스가 이 응답을 보고 2FA 설정 화면으로 보낸다).
+    """
     if user.role != "ADMIN":
         raise AppError(403, "forbidden", "Permission denied")
+    _ensure_ip(request)
     return user
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+async def _check(
+    request: Request, session: AsyncSession, user: User, key: str, read_audit: bool, always_enforce: bool = False,
+    reauth: bool = False,
+) -> User:
+    if user.role != "ADMIN":
+        rbac.remember(request, rbac.AuditContext(user.id, None, key, rbac.DENIED))
+        raise AppError(403, "forbidden", "Permission denied")
+    grant = await rbac.load_grant(session, user.id)
+    role_id = grant.role.id if grant.role else None
+    # 4단계 보안: IP 허용 목록·2FA 필수·재인증은 RBAC_MODE와 상관없이 막는다.
+    try:
+        _ensure_ip(request)
+        _ensure_2fa(user)
+        if reauth:
+            _ensure_reauth(request, user)
+    except AppError:
+        rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.DENIED))
+        raise
+    if key in grant.permissions:
+        rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.ALLOWED, read_audit))
+        return user
+    if always_enforce or rbac.enforcing():
+        rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.DENIED))
+        raise AppError(403, "permission_denied", "이 기능을 사용할 권한이 없습니다.", {"permission": key})
+    rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.WOULD_DENY))
+    return user
+
+
+def require_perm(key: P, *, read_audit: bool = False, always_enforce: bool = False, reauth: bool = False):
+    """권한 키 하나를 검사하는 의존성. read_audit=True면 조회(GET)도 감사 로그에 남긴다 (회원 상세 등).
+
+    always_enforce=True면 RBAC_MODE가 shadow여도 막는다 (역할·관리자 계정·감사 로그 관리 API).
+    reauth=True면 재인증 토큰(X-Reauth-Token)이 있어야 한다 (역할·권한 변경, 관리자 지정·해제, 돈 승인).
+    """
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        return await _check(request, session, user, key.value, read_audit, always_enforce, reauth)
+
+    dependency.__name__ = f"require_perm[{key.value}]"
+    dependency.permission = key  # type: ignore[attr-defined]  # 누락 검사 테스트가 읽는다
+    dependency.reauth = reauth  # type: ignore[attr-defined]
+    return dependency
+
+
+def RequirePerm(key: P, *, read_audit: bool = False, always_enforce: bool = False, reauth: bool = False):
+    return Depends(require_perm(key, read_audit=read_audit, always_enforce=always_enforce, reauth=reauth))
+
+
+def require_platform_config_perm(write: bool):
+    """/admin/platform-config/{scope}: scope마다 메뉴가 다르다. DEMO=데모 계정 관리, 그 밖=시스템 설정."""
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        demo = request.path_params.get("scope") == "DEMO"
+        if demo:
+            key = P.DEMO_OPTION_UPDATE if write else P.DEMO_OPTION_VIEW
+        else:
+            key = P.SYSTEM_UPDATE if write else P.SYSTEM_VIEW
+        return await _check(request, session, user, key.value, False)
+
+    dependency.__name__ = "require_perm[platform_config]"
+    dependency.reauth = False  # type: ignore[attr-defined]
+    dependency.permission = (  # type: ignore[attr-defined]
+        (P.DEMO_OPTION_UPDATE, P.SYSTEM_UPDATE) if write else (P.DEMO_OPTION_VIEW, P.SYSTEM_VIEW)
+    )
+    return dependency
+
 
 # 메일 발송기 (테스트에서는 dependency_overrides로 바꾼다)
 Sender = Annotated[EmailSender, Depends(get_email_sender)]

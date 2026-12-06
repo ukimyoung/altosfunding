@@ -20,11 +20,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from app.deps import AdminUser, CurrentUser, Sender, Session
+from app.deps import CurrentUser, RequirePerm, Sender, Session
 from app.models import User
+from app.permissions import P
 from app.schemas.wallet import (
-    DepositCreate,
     DepositApproveBody,
+    DepositCreate,
     DepositCreated,
     DepositRejectBody,
     MyAssetOut,
@@ -160,7 +161,7 @@ def _withdrawal_amounts(req) -> dict:
 
 @admin_router.get("/admin/wallets/requests/pending", summary="입출금 승인 대기 목록 (오래된 순)")
 async def admin_pending(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
     display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
@@ -177,7 +178,7 @@ async def admin_pending(
 
 @admin_router.get("/admin/wallets/requests/history", summary="입출금 처리 이력 (최신순)")
 async def admin_history(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
     display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
@@ -196,7 +197,7 @@ async def admin_history(
 
 @admin_router.get("/admin/wallets/requests/history/totals", summary="입출금 내역 총 입금·출금 금액 (승인 완료 기준)")
 async def admin_history_totals(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
     display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
@@ -211,7 +212,7 @@ async def admin_history_totals(
 
 @admin_router.get("/admin/wallets/requests/summary", summary="입출금 승인 대기 건수 요약")
 async def admin_summary(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: str | None = None,
     display_tx_type: str | None = None,
@@ -226,7 +227,7 @@ async def admin_summary(
 
 @admin_router.post("/admin/wallets/deposits/{request_id}/approve", response_model=RequestProcessed, summary="입금 승인 (지갑 잔고 반영)")
 async def approve_deposit(
-    request_id: int, admin: AdminUser, session: Session, sender: Sender, body: DepositApproveBody | None = None
+    request_id: int, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE, reauth=True)], session: Session, sender: Sender, body: DepositApproveBody | None = None
 ) -> RequestProcessed:
     """원화 입금은 실제 받은 원화(received_krw)와 입금 시각(received_at)이 필요하다."""
     body = body or DepositApproveBody()
@@ -248,7 +249,7 @@ async def approve_deposit(
 
 @admin_router.post("/admin/wallets/deposits/{request_id}/reject", response_model=RequestProcessed, summary="입금 반려")
 async def reject_deposit(
-    request_id: int, body: DepositRejectBody, admin: AdminUser, session: Session, sender: Sender
+    request_id: int, body: DepositRejectBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender
 ) -> RequestProcessed:
     req = await svc.reject_deposit(session, admin, request_id, body.reason)
     logger.info("입금 반려 #%s by %s", req.id, admin.id)
@@ -270,7 +271,7 @@ async def reject_deposit(
 
 @admin_router.post("/admin/wallets/withdrawals/{request_id}/approve", response_model=RequestProcessed, summary="출금 승인 (송금 TX hash 입력)")
 async def approve_withdrawal(
-    request_id: int, body: WithdrawalApproveBody, admin: AdminUser, session: Session, sender: Sender
+    request_id: int, body: WithdrawalApproveBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE, reauth=True)], session: Session, sender: Sender
 ) -> RequestProcessed:
     """USDT: 회원 지갑 주소로 (금액 - 수수료)를 송금한 뒤 그 TX hash를 입력해 승인한다.
     원화(KRW): 회원 은행 계좌로 받을 원화(payout_krw)를 송금한 뒤 송금 시각(sent_at, 비우면 지금)·메모로 승인한다."""
@@ -295,7 +296,7 @@ async def approve_withdrawal(
 
 @admin_router.post("/admin/wallets/withdrawals/{request_id}/reject", response_model=RequestProcessed, summary="출금 반려 (잔고 되돌림)")
 async def reject_withdrawal(
-    request_id: int, body: WithdrawalRejectBody, admin: AdminUser, session: Session, sender: Sender
+    request_id: int, body: WithdrawalRejectBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender
 ) -> RequestProcessed:
     req = await svc.reject_withdrawal(session, admin, request_id, body.note)
     logger.info("출금 반려 #%s by %s", req.id, admin.id)
@@ -319,35 +320,35 @@ async def reject_withdrawal(
 
 
 @admin_router.get("/admin/payout-settings/network-fees", response_model=list[NetworkItem], summary="네트워크별 출금 수수료 목록")
-async def get_network_fees(admin: AdminUser, session: Session) -> list[dict]:
+async def get_network_fees(admin: Annotated[User, RequirePerm(P.FEE_SETTING_VIEW)], session: Session) -> list[dict]:
     return await svc.get_network_fees(session)
 
 
 @admin_router.put("/admin/payout-settings/network-fees", response_model=list[NetworkItem], summary="네트워크별 출금 수수료 일괄 저장")
-async def put_network_fees(body: NetworkFeesUpdate, admin: AdminUser, session: Session) -> list[dict]:
+async def put_network_fees(body: NetworkFeesUpdate, admin: Annotated[User, RequirePerm(P.FEE_SETTING_UPDATE)], session: Session) -> list[dict]:
     return await payout_settings.set_network_fees(session, [n.model_dump() for n in body.networks])
 
 
 @admin_router.get("/admin/payout-settings/profit-split", response_model=ProfitSplitOut, summary="기본 수익 분배 비율")
-async def get_profit_split(admin: AdminUser, session: Session) -> dict:
+async def get_profit_split(admin: Annotated[User, RequirePerm(P.FEE_SETTING_VIEW)], session: Session) -> dict:
     return await payout_settings.get_profit_split(session)
 
 
 @admin_router.put("/admin/payout-settings/profit-split", response_model=ProfitSplitOut, summary="기본 수익 분배 비율 저장")
-async def put_profit_split(body: ProfitSplitUpdate, admin: AdminUser, session: Session) -> dict:
+async def put_profit_split(body: ProfitSplitUpdate, admin: Annotated[User, RequirePerm(P.FEE_SETTING_UPDATE)], session: Session) -> dict:
     return await payout_settings.set_profit_split(session, admin, body.trader_pct)
 
 
 @admin_router.get("/admin/payout-settings/payout-rules", response_model=PayoutRulesOut, summary="펀디드 수익 출금 조건 (최소 금액)")
-async def get_payout_rules(admin: AdminUser, session: Session) -> dict:
+async def get_payout_rules(admin: Annotated[User, RequirePerm(P.FEE_SETTING_VIEW)], session: Session) -> dict:
     return await payout_settings.get_payout_rules(session)
 
 
 @admin_router.put("/admin/payout-settings/payout-rules", response_model=PayoutRulesOut, summary="펀디드 수익 출금 조건 저장")
-async def put_payout_rules(body: PayoutRulesUpdate, admin: AdminUser, session: Session) -> dict:
+async def put_payout_rules(body: PayoutRulesUpdate, admin: Annotated[User, RequirePerm(P.FEE_SETTING_UPDATE)], session: Session) -> dict:
     return await payout_settings.set_payout_rules(session, admin, body.min_payout_amount)
 
 
 @admin_router.get("/admin/payout-settings/profit-split/history", response_model=ProfitSplitHistoryPage, summary="분배 비율 변경 이력")
-async def get_profit_split_history(admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> dict:
+async def get_profit_split_history(admin: Annotated[User, RequirePerm(P.FEE_SETTING_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> dict:
     return await payout_settings.profit_split_history(session, page, size)

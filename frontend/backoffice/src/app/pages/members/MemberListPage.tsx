@@ -32,6 +32,7 @@ import type {
   UserKycStatus,
   UserStatus,
 } from '../../../api/user';
+import { Can } from '../../auth/Can';
 
 type MemberRow = {
   id: string;
@@ -355,13 +356,15 @@ export function MemberListPage() {
         background={t.surface}
         borderColor={t.border}
         actions={
-          <ActionButton
-            onClick={() => setShowAddUserModal(true)}
-            background={t.accent}
-            style={{ fontFamily: "'Noto Sans KR',sans-serif" }}
-          >
-            <Plus size={14} strokeWidth={2} /> 회원 추가
-          </ActionButton>
+          <Can perm="member.create">
+            <ActionButton
+              onClick={() => setShowAddUserModal(true)}
+              background={t.accent}
+              style={{ fontFamily: "'Noto Sans KR',sans-serif" }}
+            >
+              <Plus size={14} strokeWidth={2} /> 회원 추가
+            </ActionButton>
+          </Can>
         }
       >
         <SearchField

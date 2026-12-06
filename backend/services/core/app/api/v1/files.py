@@ -8,7 +8,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Query, Request, Response, UploadFile
 
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.services import files as svc
 
 router = APIRouter(tags=["files"])
@@ -17,7 +19,7 @@ router = APIRouter(tags=["files"])
 @router.post("/admin/files", summary="이미지 올리기 (관리자)")
 async def upload_file(
     request: Request,
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.EMAIL_UPDATE)],
     session: Session,
     file: Annotated[UploadFile, File()],
     storage: Annotated[str | None, Query(description="무시됨 (항상 DB에 저장)")] = None,

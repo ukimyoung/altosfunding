@@ -3,10 +3,12 @@
 import math
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from app.api.v1.auth import Session
-from app.deps import AdminUser
+from app.deps import RequirePerm, require_platform_config_perm
+from app.permissions import P
+from app.models import User
 from app.schemas.catalog import (
     ConfigItemOut,
     ConfigScope,
@@ -54,7 +56,7 @@ async def list_products(
 
 
 @router.post("/catalog/products", response_model=ProductOut, summary="상품 생성 (관리자)")
-async def create_product(body: ProductCreate, admin: AdminUser, session: Session) -> ProductOut:
+async def create_product(body: ProductCreate, admin: Annotated[User, RequirePerm(P.PRODUCT_CREATE)], session: Session) -> ProductOut:
     """상품코드(product_id)는 티어 1자리 + 일련번호 3자리로 만든다. 예: 챌린지 1001, 펀디드 2001"""
     product = await catalog.create_product(session, body.model_dump())
     await session.commit()
@@ -63,7 +65,7 @@ async def create_product(body: ProductCreate, admin: AdminUser, session: Session
 
 @router.put("/catalog/products/{product_id}", response_model=ProductOut, summary="상품 수정 (관리자)")
 async def update_product(
-    product_id: str, body: ProductUpdateRequest, admin: AdminUser, session: Session
+    product_id: str, body: ProductUpdateRequest, admin: Annotated[User, RequirePerm(P.PRODUCT_UPDATE)], session: Session
 ) -> ProductOut:
     product = await catalog.get_product(session, product_id, lock=True)
     await catalog.update_product(session, product, body.model_dump(exclude_unset=True))
@@ -73,7 +75,7 @@ async def update_product(
 
 @router.patch("/catalog/products/{product_id}/status", response_model=ProductOut, summary="상품 활성/비활성 (관리자)")
 async def update_product_status(
-    product_id: str, body: ProductStatusRequest, admin: AdminUser, session: Session
+    product_id: str, body: ProductStatusRequest, admin: Annotated[User, RequirePerm(P.PRODUCT_UPDATE)], session: Session
 ) -> ProductOut:
     product = await catalog.get_product(session, product_id, lock=True)
     product.is_active = body.is_active
@@ -85,25 +87,25 @@ async def update_product_status(
 
 
 @router.get("/admin/rulesets", response_model=RulesetPage, summary="룰셋 목록")
-async def list_rulesets(admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> RulesetPage:
+async def list_rulesets(admin: Annotated[User, RequirePerm(P.RULESET_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> RulesetPage:
     items, total = await catalog.list_rulesets(session, page, size)
     return RulesetPage(items=items, total=total, page=page, size=size, pages=_pages(total, size))
 
 
 @router.post("/admin/rulesets", response_model=RulesetOut, summary="룰셋 생성")
-async def create_ruleset(body: RulesetCreate, admin: AdminUser, session: Session) -> RulesetOut:
+async def create_ruleset(body: RulesetCreate, admin: Annotated[User, RequirePerm(P.RULESET_CREATE)], session: Session) -> RulesetOut:
     ruleset = await catalog.create_ruleset(session, body.model_dump())
     await session.commit()
     return await catalog.ruleset_out(session, ruleset)
 
 
 @router.get("/admin/rulesets/{ruleset_id}", response_model=RulesetOut, summary="룰셋 상세")
-async def get_ruleset(ruleset_id: str, admin: AdminUser, session: Session) -> RulesetOut:
+async def get_ruleset(ruleset_id: str, admin: Annotated[User, RequirePerm(P.RULESET_VIEW)], session: Session) -> RulesetOut:
     return await catalog.ruleset_out(session, await catalog.get_ruleset(session, ruleset_id))
 
 
 @router.patch("/admin/rulesets/{ruleset_id}", response_model=RulesetOut, summary="룰셋 수정")
-async def update_ruleset(ruleset_id: str, body: RulesetUpdate, admin: AdminUser, session: Session) -> RulesetOut:
+async def update_ruleset(ruleset_id: str, body: RulesetUpdate, admin: Annotated[User, RequirePerm(P.RULESET_UPDATE)], session: Session) -> RulesetOut:
     ruleset = await catalog.get_ruleset(session, ruleset_id)
     catalog.update_ruleset(ruleset, body.model_dump(exclude_unset=True))
     await session.commit()
@@ -125,7 +127,7 @@ async def demo_options(session: Session) -> DemoOptionsResponse:
 
 
 @router.get("/admin/platform-config/{scope}", response_model=list[ConfigItemOut], summary="scope별 설정 목록")
-async def list_platform_configs(scope: ConfigScope, admin: AdminUser, session: Session) -> list[ConfigItemOut]:
+async def list_platform_configs(scope: ConfigScope, admin: Annotated[User, Depends(require_platform_config_perm(write=False))], session: Session) -> list[ConfigItemOut]:
     return await catalog.list_configs(session, scope)
 
 
@@ -133,7 +135,7 @@ async def list_platform_configs(scope: ConfigScope, admin: AdminUser, session: S
 async def upsert_platform_config(
     scope: ConfigScope,
     body: ConfigUpsertRequest,
-    admin: AdminUser,
+    admin: Annotated[User, Depends(require_platform_config_perm(write=True))],
     session: Session,
     key: str = Path(min_length=1, max_length=100),
 ) -> ConfigItemOut:

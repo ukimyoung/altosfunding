@@ -22,7 +22,9 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from app.api.v1.krw_deposit import RateStatus
-from app.deps import AdminUser, CurrentUser, Sender, Session
+from app.deps import CurrentUser, RequirePerm, Sender, Session
+from app.permissions import P
+from app.models import User
 from app.services import krw_withdrawal as svc
 from app.services import notify
 
@@ -95,12 +97,12 @@ async def _overview(session) -> dict:
 
 
 @admin_router.get("/admin/krw-withdrawal/settings", response_model=KrwWithdrawalSettingsOut, summary="원화 출금 설정·현재 환율")
-async def get_settings(admin: AdminUser, session: Session) -> dict:
+async def get_settings(admin: Annotated[User, RequirePerm(P.KRW_SETTING_VIEW)], session: Session) -> dict:
     return await _overview(session)
 
 
 @admin_router.put("/admin/krw-withdrawal/settings", response_model=KrwWithdrawalSettingsOut, summary="원화 출금 설정 저장 (사유 필수)")
-async def put_settings(body: KrwWithdrawalSettingsUpdate, admin: AdminUser, session: Session) -> dict:
+async def put_settings(body: KrwWithdrawalSettingsUpdate, admin: Annotated[User, RequirePerm(P.KRW_SETTING_UPDATE)], session: Session) -> dict:
     await svc.update_settings(session, admin, body.settings, body.reason)
     return await _overview(session)
 
@@ -108,7 +110,7 @@ async def put_settings(body: KrwWithdrawalSettingsUpdate, admin: AdminUser, sess
 @admin_router.get(
     "/admin/krw-withdrawal/settings/history", response_model=KrwWithdrawalHistoryPage, summary="원화 출금 설정 변경 이력"
 )
-async def get_history(admin: AdminUser, session: Session, page: Page = 1, size: Size = 20) -> dict:
+async def get_history(admin: Annotated[User, RequirePerm(P.KRW_SETTING_VIEW)], session: Session, page: Page = 1, size: Size = 20) -> dict:
     return await svc.settings_history(session, page, size)
 
 

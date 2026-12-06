@@ -8,7 +8,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.deps import AdminUser, Session
+from app.deps import RequirePerm, Session
+from app.permissions import P
+from app.models import User
 from app.services import dashboard
 
 router = APIRouter(tags=["admin-dashboard"])
@@ -16,7 +18,7 @@ router = APIRouter(tags=["admin-dashboard"])
 
 @router.get("/admin/dashboard/summary", summary="대시보드 요약 (시스템·액션·매출·대회)")
 async def dashboard_summary(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.DASHBOARD_VIEW)],
     session: Session,
     range: Annotated[str | None, Query(description="today | yesterday | this_week | this_month (한국 시간, 기본 today)")] = None,
 ) -> dict:
@@ -26,7 +28,7 @@ async def dashboard_summary(
 
 @router.get("/admin/dashboard/trends", summary="대시보드 추이 차트 (매출·계좌 생성 수)")
 async def dashboard_trends(
-    admin: AdminUser,
+    admin: Annotated[User, RequirePerm(P.DASHBOARD_VIEW)],
     session: Session,
     metric: Annotated[str, Query(description="revenue | accounts | signups | funds")],
     period: Annotated[str | None, Query(description="daily | weekly | monthly (기본 daily)")] = None,

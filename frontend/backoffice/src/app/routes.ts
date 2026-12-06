@@ -52,6 +52,10 @@ import {
 } from './pages/affiliate/AffiliatePages';
 import { MarketingRatePage } from './pages/affiliate/MarketingRatePage';
 import { KrwDepositSettingsPage } from './pages/system/KrwDepositSettingsPage';
+import { RolePermissionPage } from './pages/system/rbac/RolePermissionPage';
+import { AdminAccountPage } from './pages/system/rbac/AdminAccountPage';
+import { AuditLogPage } from './pages/system/rbac/AuditLogPage';
+import { MySecurityPage } from './pages/system/rbac/MySecurityPage';
 
 function RedirectToLogin() {
   return createElement(Navigate, { to: LOGIN_ROUTE, replace: true });
@@ -251,6 +255,22 @@ export const router = createBrowserRouter([
       {
         path: appPath(ROUTE_BY_PAGE_ID['krw-deposit-settings']),
         Component: KrwDepositSettingsPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['admin-roles']),
+        Component: RolePermissionPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['admin-accounts']),
+        Component: AdminAccountPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['audit-logs']),
+        Component: AuditLogPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['my-security']),
+        Component: MySecurityPage,
       },
       ...placeholderPageIds.map((pageId) => ({
         path: appPath(ROUTE_BY_PAGE_ID[pageId]),
