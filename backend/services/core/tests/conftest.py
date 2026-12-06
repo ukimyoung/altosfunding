@@ -115,6 +115,8 @@ async def _truncate() -> None:
         await conn.execute(_krw_deposit_config_seed())
         await conn.execute("truncate core.contact_messages, core.announcements, core.announcement_categories, core.faqs, core.faq_categories, core.email_verifications, core.partner_members, core.partner_member_sync_runs, core.users, core.challenges, core.challenge_schedules, core.holidays, core.products, core.rulesets, core.platform_config_history, core.jobs, core.worker_heartbeats, core.admin_audit_logs, core.admin_audit_logs_archive, core.admin_role_history restart identity cascade")
         await conn.execute("alter sequence core.wallet_request_id_seq restart")
+        # 테스트가 만든 역할만 지우고 기본 역할(code 있음)은 남긴다 (admin_user_roles는 users truncate로 비워짐).
+        await conn.execute("delete from core.admin_roles where code is null; update core.admin_roles set is_active = true")
         await conn.execute(_email_template_seed())
         await conn.execute(_ib_policy_seed())
     finally:

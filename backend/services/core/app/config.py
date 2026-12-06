@@ -144,6 +144,10 @@ class Settings(BaseSettings):
     # 백오피스 역할별 권한(RBAC, 2026-12-06 사용자 결정). shadow = 권한이 없어도 막지 않고 감사 로그에 '막았을 요청'으로만
     # 남긴다 (1~3단계). enforce = 권한이 없으면 403 permission_denied. 바꾸면 재배포 없이 Render 환경변수로 되돌릴 수 있다.
     rbac_mode: str = "shadow"
+    # 관리자 감사 로그: 이 개월 수가 지난 행은 Worker가 보관 표(admin_audit_logs_archive)로 옮긴다 (삭제 안 함,
+    # 2026-12-06 사용자 결정 3개월). 확인 주기(초), 0이면 끔.
+    audit_log_online_months: int = 3
+    audit_archive_seconds: float = 3600
     # 짝 기준: 진입 시각 차이(초). 가산점: 청산 시각 차이(초), 손익 크기 비율(작은 쪽 ÷ 큰 쪽) 이상
     hedge_open_window_seconds: float = 5
     hedge_close_window_seconds: float = 5

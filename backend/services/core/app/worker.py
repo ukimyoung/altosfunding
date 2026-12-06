@@ -42,7 +42,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, trading_rules
+from app.services import admin_access, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, trading_rules
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
 from app.services.files import public_base_url
@@ -237,6 +237,13 @@ class Worker:
                     settings.fx_rate_seconds,
                     lambda: krw_deposit.collect(self.sessionmaker),
                     retry_seconds=settings.fx_rate_retry_seconds,
+                )
+            )
+        if settings.audit_archive_seconds > 0:
+            loops.append(
+                self._every(
+                    "audit_archive", settings.audit_archive_seconds,
+                    lambda: admin_access.run_archive(self.sessionmaker),
                 )
             )
         if settings.partner_sync_interval_minutes > 0:
