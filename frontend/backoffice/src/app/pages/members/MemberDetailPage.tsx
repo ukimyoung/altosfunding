@@ -597,6 +597,44 @@ export function MemberDetailPage() {
               </span>
               <UserTypeBadge type={member.userType} t={t} />
               <StatusBadge status={member.status} t={t} />
+              {user?.referral_code && (
+                <span
+                  title="회원 본인의 추천 코드"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '2px 10px',
+                    borderRadius: 6,
+                    background: t.accentBg,
+                    border: `1px solid ${t.accentBd}`,
+                    whiteSpace: 'nowrap',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 500,
+                      color: t.textSec,
+                      fontFamily: "'Noto Sans KR',sans-serif",
+                    }}
+                  >
+                    추천 코드
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: t.text,
+                      fontFamily: "'DM Mono',monospace",
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    {user.referral_code}
+                  </span>
+                </span>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               {[
