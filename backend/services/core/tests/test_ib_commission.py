@@ -107,6 +107,22 @@ def test_inactive_ib_skipped_and_rest_goes_to_company(client, admin_headers, buy
     assert {ln["member"]["email"]: ln["result"] for ln in flow["lines"]}[_email("hong")] == "SKIPPED_INACTIVE"
 
 
+def test_none_level_ib_gets_nothing_and_does_not_raise_max_rate(client, admin_headers, buyer, round_, fake_mt4, ib_chain):  # noqa: F811
+    # 백오피스 'NONE' = 레벨 0. 비율이 없어 0%로 계산되고, 위쪽 IB의 차등 계산(최고 비율)에 영향을 주지 않는다.
+    kim = _id(_email("kim"))
+    res = client.patch(f"{API}/partners/{kim}", headers=admin_headers, json={"level": 0, "reason": "NONE"})
+    assert res.status_code == 200 and res.json()["level"] == 0, res.text
+    order_id = _join(client, buyer, round_["challenge_id"]).json()["order_id"]
+    balances = {n: _balance(client, h) for n, h in ib_chain.items()}
+    assert balances == {"kim": 0, "chul": 12.8, "lee": 1.6, "hong": 1.6, "top": 0, "plain": 0}
+    lines = {ln["member"]["email"]: ln for ln in _flow(client, admin_headers, order_id)["lines"]}
+    assert (lines[_email("kim")]["result"], lines[_email("kim")]["level"], lines[_email("kim")]["level_rate"]) == ("ZERO", 0, 0)
+    # 신규 추가도 NONE(0) 허용, 음수는 거부
+    assert client.post(f"{API}/partners", headers=admin_headers, json={"user_id": str(_id(_email("plain"))), "level": 0}).json()["level"] == 0
+    bad = client.patch(f"{API}/partners/{kim}", headers=admin_headers, json={"level": -1})
+    assert bad.status_code == 422
+
+
 def test_zero_price_order_has_no_commission(client, admin_headers, buyer, round_, fake_mt4, ib_chain):  # noqa: F811
     run_sql("update core.products set discount_price_usdt = 0, price_usdt = 0")
     order_id = _join(client, buyer, round_["challenge_id"]).json()["order_id"]

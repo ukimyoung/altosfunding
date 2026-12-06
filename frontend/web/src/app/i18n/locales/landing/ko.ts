@@ -24,6 +24,14 @@ export const landingKo: LandingTranslations = {
     statPayoutLabel: '빠른 지급',
   },
 
+  passTicker: {
+    passed: '챌린지 통과',
+    justNow: '방금 전',
+    minutesAgo: '{n}분 전',
+    hoursAgo: '{n}시간 전',
+    daysAgo: '{n}일 전',
+  },
+
   howItWorks: {
     title: '이용 방법',
     subtitle: 'Altos Funding과 함께 트레이딩 성공을 위한 4가지 단계',

@@ -20,12 +20,19 @@ import {
   type RewardHistory,
   type RewardHistoryFilterParams,
 } from '../../components/shared/RewardHistoryTable';
+import { MileageRewardTable } from '../../components/shared/MileageRewardTable';
 import { TransferBalanceSection } from '../../components/shared/TransferBalanceSection';
 import { TransferModal } from '../../components/shared/TransferModal';
 import type { MyReward } from '@/api/rewards';
 import { formatDateByBrowserTimeZone } from '@/app/utils/date';
 import { applyScopedSearchParams } from '@/app/utils/url/queryParams';
 import { useLocale } from '@/app/i18n/LocaleContext';
+
+// 리워드 탭: 레퍼럴 리워드(기존 리워드 내역) / 마일리지 리워드(추후 구현). URL ?tab=mileage로 유지.
+type RewardTab = 'referral' | 'mileage';
+const REWARD_TAB_QUERY_KEY = 'tab';
+const parseRewardTabParam = (value: string | null): RewardTab =>
+  value === 'mileage' ? 'mileage' : 'referral';
 
 const REWARD_QUERY_KEYS = {
   type: 'type',
@@ -120,6 +127,14 @@ export function RewardDashboardPage() {
     [searchParams],
   );
   const { data: myRewards = [] } = useMyRewardsQuery(rewardFilters);
+  const activeTab = parseRewardTabParam(searchParams.get(REWARD_TAB_QUERY_KEY));
+
+  const handleTabChange = (tab: RewardTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'mileage') next.set(REWARD_TAB_QUERY_KEY, 'mileage');
+    else next.delete(REWARD_TAB_QUERY_KEY);
+    setSearchParams(next, { replace: true });
+  };
 
   const [totalRewardBalance, setTotalRewardBalance] = useState(1250.0);
   const [totalAssetBalance, setTotalAssetBalance] = useState(15750.5);
@@ -207,11 +222,44 @@ export function RewardDashboardPage() {
         onTransferClick={() => setShowTransferModal(true)}
       /> */}
 
-      <RewardHistoryTable
-        rewardHistory={rewardHistory}
-        filters={rewardFilters}
-        onFiltersChange={handleRewardFiltersChange}
-      />
+      <div className="mb-6">
+        <div
+          role="tablist"
+          className="inline-flex p-1 bg-[#0f0f17] border border-[#1a1a24] rounded-lg"
+        >
+          {(
+            [
+              { id: 'referral', label: text.tabReferralReward },
+              { id: 'mileage', label: text.tabMileageReward },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => handleTabChange(tab.id)}
+              className={`px-6 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                activeTab === tab.id
+                  ? 'bg-[#0052FF] text-white shadow-lg'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeTab === 'referral' ? (
+        <RewardHistoryTable
+          rewardHistory={rewardHistory}
+          filters={rewardFilters}
+          onFiltersChange={handleRewardFiltersChange}
+        />
+      ) : (
+        <MileageRewardTable />
+      )}
 
       {/* 260504 버전에 없어서 일단 주석처리 */}
       {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
