@@ -61,6 +61,7 @@ const ARTICLE_SLUGS: Record<string, string> = {
   'rules-challenge': 'challenge-rules',
   'rules-funded': 'funded-rules',
   'rules-account-reset': 'account-reset-retry-policy',
+  'rules-news-trading': 'news-trading',
   'acc-kyc': 'kyc-verification',
   'acc-security': 'two-factor-authentication',
   'acc-demo': 'demo-account-usage',
