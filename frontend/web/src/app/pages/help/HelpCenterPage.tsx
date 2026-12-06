@@ -61,6 +61,7 @@ const ARTICLE_SLUGS: Record<string, string> = {
   'rules-challenge': 'challenge-rules',
   'rules-funded': 'funded-rules',
   'rules-account-reset': 'account-reset-retry-policy',
+  'rules-news-trading': 'news-trading',
   'acc-kyc': 'kyc-verification',
   'acc-security': 'two-factor-authentication',
   'acc-demo': 'demo-account-usage',
@@ -125,6 +126,44 @@ const storeArticleFeedback = (articleId: string, feedback: ArticleFeedback) => {
 };
 
 
+function renderTextWithLinks(text: string | undefined, links: ArticleSection['links']) {
+  if (!text || !links?.length) {
+    return text;
+  }
+  const parts: React.ReactNode[] = [];
+  let rest = text;
+  let key = 0;
+  while (rest) {
+    let next: { index: number; link: { text: string; href: string } } | null = null;
+    for (const link of links) {
+      const index = rest.indexOf(link.text);
+      if (index >= 0 && (!next || index < next.index)) {
+        next = { index, link };
+      }
+    }
+    if (!next) {
+      parts.push(rest);
+      break;
+    }
+    if (next.index > 0) {
+      parts.push(rest.slice(0, next.index));
+    }
+    parts.push(
+      <a
+        key={key++}
+        href={next.link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[#4d8dff] underline underline-offset-2 hover:text-white"
+      >
+        {next.link.text}
+      </a>,
+    );
+    rest = rest.slice(next.index + next.link.text.length);
+  }
+  return parts;
+}
+
 function renderSection(section: ArticleSection, faqSectionHeading: string) {
   switch (section.type) {
     case 'h2':
@@ -150,7 +189,7 @@ function renderSection(section: ArticleSection, faqSectionHeading: string) {
     case 'p':
       return (
         <p key={section.id} className="text-gray-300 leading-relaxed mb-4 whitespace-pre-line">
-          {section.text}
+          {renderTextWithLinks(section.text, section.links)}
         </p>
       );
     case 'ul':
