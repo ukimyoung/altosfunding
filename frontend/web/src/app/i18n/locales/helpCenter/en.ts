@@ -465,7 +465,8 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's11',
               type: 'p',
-              text: 'You can check release schedules on any public economic calendar. Release times can change, so always check before you trade. The list of restricted releases may change under our operating policy, and any change will be reflected on this page.',
+              links: [{ text: 'economic calendar', href: 'https://investing.com/economic-calendar' }],
+              text: 'You can check release schedules on the economic calendar. Release times can change, so always check before you trade. The list of restricted releases may change under our operating policy, and any change will be reflected on this page.',
             },
             { id: 's12', type: 'h2', heading: 'What Happens If I Break This Rule?' },
             {
