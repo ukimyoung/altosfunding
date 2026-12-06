@@ -1,5 +1,8 @@
 """백오피스 역할별 권한 (RBAC) 1단계: 권한 키·검사·감사 로그."""
 
+import re
+from pathlib import Path
+
 import pytest
 from fastapi.routing import APIRoute
 
@@ -61,6 +64,19 @@ def test_permission_keys_have_a_resource():
         resource, action = split(key)
         assert resource in RESOURCE_BY_KEY, key
         assert action in ("view", "create", "update", "delete", "approve", "execute", "export"), key
+
+
+NAVIGATION_TS = Path(__file__).resolve().parents[4] / "frontend/backoffice/src/app/config/navigation.ts"
+
+
+@pytest.mark.skipif(not NAVIGATION_TS.exists(), reason="백오피스 소스가 없음")
+def test_backoffice_page_permissions_match_resources():
+    """백오피스 메뉴 → 권한 표(PAGE_PERMISSION)가 RESOURCES.menu_ids와 같아야 메뉴 숨김과 서버 검사가 맞는다."""
+    text = NAVIGATION_TS.read_text(encoding="utf-8")
+    block = text.split("export const PAGE_PERMISSION", 1)[1].split("};", 1)[0]
+    pages = dict(re.findall(r"'([a-z0-9-]+)':\s*'([a-z0-9_]+\.view)'", block))
+    expected = {menu: f"{r.key}.view" for r in RESOURCE_BY_KEY.values() for menu in r.menu_ids}
+    assert pages == expected
 
 
 def test_migration_permissions_match_code(db):

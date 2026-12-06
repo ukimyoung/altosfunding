@@ -170,9 +170,9 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("fee_setting", "운영 관리", "수익 분배 / 출금 수수료 설정", ("profit-split-settings",)),
     Resource("krw_setting", "운영 관리", "원화 입출금 설정", ("krw-deposit-settings",)),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
-    Resource("admin_role", "시스템", "권한 관리", ()),
-    Resource("admin_account", "시스템", "관리자 계정", ()),
-    Resource("audit_log", "시스템", "감사 로그", ()),
+    Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
+    Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),
+    Resource("audit_log", "시스템", "감사 로그", ("audit-logs",)),
 )
 
 RESOURCE_BY_KEY = {r.key: r for r in RESOURCES}

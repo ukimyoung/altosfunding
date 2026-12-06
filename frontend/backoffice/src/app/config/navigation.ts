@@ -28,6 +28,9 @@ import {
   Landmark,
   ShieldAlert,
   Banknote,
+  ShieldCheck,
+  UserCog,
+  ScrollText,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -157,9 +160,70 @@ export const NAV: NavSection[] = [
           // { id: 'profit-split-settings', label: '수익 분배 / 출금 수수료 설정' },
         ],
       },
+      { id: 'admin-roles', label: '권한 관리', icon: ShieldCheck },
+      { id: 'admin-accounts', label: '관리자 계정', icon: UserCog },
+      { id: 'audit-logs', label: '감사 로그', icon: ScrollText },
     ],
   },
 ];
+
+/**
+ * 메뉴(화면) id → 그 화면을 여는 데 필요한 조회 권한.
+ * 사이드바 메뉴·라우트 접근을 이 값과 /admin/me/permissions 로 정한다.
+ * Core app/permissions.py RESOURCES의 menu_ids와 같아야 한다 (tests/test_rbac.py가 확인).
+ */
+export const PAGE_PERMISSION: Record<string, string> = {
+  'dashboard': 'dashboard.view',
+  'challenge-product': 'product.view',
+  'funded-product': 'product.view',
+  'live-product': 'product.view',
+  'demo-product': 'product.view',
+  'ruleset-management': 'ruleset.view',
+  'competition-list': 'competition.view',
+  'leaderboard': 'competition.view',
+  'competition-schedule': 'schedule.view',
+  'hedge-review': 'hedge_review.view',
+  'member-list': 'member.view',
+  'member-detail': 'member.view',
+  'partner-members': 'partner_member.view',
+  'challenge-account': 'trading_account.view',
+  'funded-account': 'trading_account.view',
+  'live-account': 'trading_account.view',
+  'demo-account': 'trading_account.view',
+  'violations': 'violation.view',
+  'revenue': 'revenue.view',
+  'purchase-history': 'order.view',
+  'transaction-history': 'wallet_tx.view',
+  'transaction-approval': 'wallet_tx.view',
+  'funded-payout-history': 'payout.view',
+  'ib-partner-management': 'ib_partner.view',
+  'affiliate-network': 'ib_network.view',
+  'affiliate-commission-detail': 'ib_commission.view',
+  'affiliate-commission-flow': 'ib_commission.view',
+  'affiliate-commission-rates': 'ib_rate.view',
+  'marketing-rate-management': 'ib_rate.view',
+  'notice-list': 'notice.view',
+  'marketing-popup': 'popup.view',
+  'reward-referral': 'reward.view',
+  'coupon-management': 'coupon.view',
+  'demo-option-management': 'demo_option.view',
+  'inquiry': 'inquiry.view',
+  'faq': 'faq.view',
+  'email-notification': 'email.view',
+  'mt4-login-management': 'mt4_login.view',
+  'profit-split-settings': 'fee_setting.view',
+  'krw-deposit-settings': 'krw_setting.view',
+  'supported-languages': 'system.view',
+  'admin-roles': 'admin_role.view',
+  'admin-accounts': 'admin_account.view',
+  'audit-logs': 'audit_log.view',
+};
+
+/** 내 권한으로 열 수 있는 화면인지. 표에 없는 화면(준비 중 화면 등)은 막지 않는다. */
+export function canOpenPage(pageId: string, has: (key: string) => boolean) {
+  const key = PAGE_PERMISSION[pageId];
+  return !key || has(key);
+}
 
 export const BC: Record<string, { parts: string[] }> = {
   dashboard: { parts: ['홈', '대시보드'] },
@@ -213,6 +277,9 @@ export const BC: Record<string, { parts: string[] }> = {
   // promotions: { parts: ['지원', '프로모션/쿠폰 관리'] },
   'system-settings': { parts: ['시스템', '시스템 설정'] },
   'supported-languages': { parts: ['시스템', '시스템 설정', '지원 언어 관리'] },
+  'admin-roles': { parts: ['시스템', '권한 관리'] },
+  'admin-accounts': { parts: ['시스템', '관리자 계정'] },
+  'audit-logs': { parts: ['시스템', '감사 로그'] },
 };
 
 export const ROUTE_BY_PAGE_ID: Record<string, string> = {
@@ -265,6 +332,9 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   // promotions: '/promotions',
   'system-settings': '/system-settings',
   'supported-languages': '/system-settings/supported-languages',
+  'admin-roles': '/system/roles',
+  'admin-accounts': '/system/admins',
+  'audit-logs': '/system/audit-logs',
 };
 
 export type PageId = keyof typeof ROUTE_BY_PAGE_ID;
