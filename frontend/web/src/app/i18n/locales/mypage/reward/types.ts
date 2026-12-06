@@ -1,4 +1,17 @@
 export interface RewardTranslations {
+  // Tabs
+  tabReferralReward: string;
+  tabMileageReward: string;
+
+  // Mileage reward tab (목록은 추후 구현)
+  mileageHistory: string;
+  mileageHistorySubtitle: string;
+  mileageEarned: string;
+  mileageUsed: string;
+  mileageExpired: string;
+  mileageStatusCancelled: string;
+  mileageComingSoon: string;
+
   // Section header
   rewardHistory: string;
   rewardHistorySubtitle: string;
