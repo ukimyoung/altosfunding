@@ -705,47 +705,47 @@ export function StartNewChallengePage() {
               transition={{ duration: 0.3, type: 'spring', damping: 25, stiffness: 300 }}
               className="fixed inset-0 z-50 flex items-center justify-center p-4"
             >
-              <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#1a1a24] bg-[#0f0f17] shadow-2xl shadow-black/50">
-                <div className="sticky top-0 z-10 flex items-center justify-between bg-gradient-to-r from-[#0052FF] to-[#00FF94] px-8 py-6">
+              <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#1a1a24] bg-[#0f0f17] shadow-2xl shadow-black/50">
+                <div className="sticky top-0 z-10 flex items-center justify-between bg-gradient-to-r from-[#0052FF] to-[#00FF94] px-6 py-4">
                   <div>
-                    <h2 className="mb-1 text-2xl font-bold text-white">
+                    <h2 className="text-xl font-bold text-white">
                       {text.completePaymentTitle}
                     </h2>
                     <p className="text-sm text-white/80">{text.completePaymentSub}</p>
                   </div>
                   <button
                     onClick={handleCancelPayment}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white transition-all hover:bg-white/20"
+                    className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition-all hover:bg-white/20"
                     aria-label={text.close}
                   >
                     <X size={20} className="transition-transform duration-300 hover:rotate-90" />
                   </button>
                 </div>
 
-                <div className="space-y-6 p-8">
-                  <div className="rounded-xl border border-[#0052FF]/20 bg-gradient-to-br from-[#0052FF]/10 to-[#0052FF]/5 p-6">
+                <div className="space-y-4 px-6 py-4">
+                  <div className="rounded-xl border border-[#0052FF]/20 bg-gradient-to-br from-[#0052FF]/10 to-[#0052FF]/5 p-4">
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <p className="mb-1 flex items-center gap-2 text-sm text-gray-400">
                           <Wallet size={16} />
                           {text.availableTotalAsset}
                         </p>
-                        <p className="text-3xl font-bold text-white">
+                        <p className="text-2xl font-bold text-white">
                           ${totalAsset.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
                         </p>
                       </div>
-                      <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-xl bg-[#0052FF]/20">
-                        <Wallet size={32} className="text-[#0052FF]" />
+                      <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-[#0052FF]/20">
+                        <Wallet size={24} className="text-[#0052FF]" />
                       </div>
                     </div>
                   </div>
 
                   <div>
-                    <label className="mb-3 block text-sm text-gray-400">
+                    <label className="mb-2 block text-sm text-gray-400">
                       {text.challengeDetails}
                     </label>
-                    <div className="rounded-xl border border-[#2a2a3a] bg-[#16161f] p-6">
-                      <div className="mb-4 flex items-center justify-between gap-4">
+                    <div className="rounded-xl border border-[#2a2a3a] bg-[#16161f] p-4">
+                      <div className="mb-2 flex items-center justify-between gap-4">
                         <span className="font-medium text-white">
                           {selectedAccountData
                             ? getAccountDisplayName(selectedAccountData)
@@ -769,12 +769,12 @@ export function StartNewChallengePage() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#2a2a3a] bg-[#1a1a24] p-6">
-                    <h3 className="mb-4 flex items-center gap-2 font-semibold text-white">
+                  <div className="rounded-xl border border-[#2a2a3a] bg-[#1a1a24] p-4">
+                    <h3 className="mb-3 flex items-center gap-2 font-semibold text-white">
                       <CheckCircle size={18} className="text-[#00FF94]" />
                       {text.paymentSummary}
                     </h3>
-                    <div className="space-y-3">
+                    <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-gray-400">{text.challengeFee}</span>
                         <div className="flex items-baseline gap-1">
@@ -891,7 +891,7 @@ export function StartNewChallengePage() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#0052FF]/20 bg-[#0052FF]/5 p-4">
+                  <div className="rounded-xl border border-[#0052FF]/20 bg-[#0052FF]/5 p-3">
                     <div className="flex gap-3">
                       <AlertCircle size={20} className="mt-0.5 flex-shrink-0 text-[#0052FF]" />
                       <div>
@@ -908,10 +908,10 @@ export function StartNewChallengePage() {
                   </div>
                 </div>
 
-                <div className="sticky bottom-0 flex gap-4 border-t border-[#1a1a24] bg-[#0f0f17] px-8 py-6">
+                <div className="sticky bottom-0 flex gap-3 border-t border-[#1a1a24] bg-[#0f0f17] px-6 py-4">
                   <button
                     onClick={handleCancelPayment}
-                    className="flex-1 rounded-xl border-2 border-[#2a2a3a] bg-transparent py-4 font-semibold text-gray-400 transition-all hover:border-gray-600 hover:bg-[#1a1a24] hover:text-white"
+                    className="flex-1 rounded-xl border-2 border-[#2a2a3a] bg-transparent py-3 font-semibold text-gray-400 transition-all hover:border-gray-600 hover:bg-[#1a1a24] hover:text-white"
                   >
                     {text.cancel}
                   </button>
@@ -920,7 +920,7 @@ export function StartNewChallengePage() {
                     disabled={
                       isCompletingPayment || discountStatus === 'loading' || !selectedAccountData
                     }
-                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00FF94] to-[#00DD7F] py-4 font-bold text-[#0a0a12] transition-all hover:shadow-lg hover:shadow-[#00FF94]/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00FF94] to-[#00DD7F] py-3 font-bold text-[#0a0a12] transition-all hover:shadow-lg hover:shadow-[#00FF94]/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
                   >
                     {isCompletingPayment ? (
                       <Loader2 size={20} className="animate-spin" />
