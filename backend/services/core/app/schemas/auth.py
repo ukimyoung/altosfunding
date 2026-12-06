@@ -87,6 +87,7 @@ class UserOut(BaseModel):
     admin_note: str | None = None
     avatar_url: str | None = None
     email_verified: bool = False
+    email_verified_at: datetime | None = None
     is_2fa_enabled: bool = False
     is_email_enabled: bool = True
     created_at: datetime | None = None
@@ -296,6 +297,38 @@ class AdminPasswordResetRequest(BaseModel):
 
 class UserPage(BaseModel):
     items: list[UserOut]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class AdminSecurityUpdateRequest(BaseModel):
+    """회원 보안 상태 변경 (백오피스 회원 상세 '보안' > 정보수정). 바꿀 항목만 보낸다."""
+
+    kyc_status: KycStatusLiteral | None = None
+    # KYC를 REJECTED로 바꿀 때 회원에게 보일 반려 사유
+    kyc_reject_reason: str | None = Field(default=None, max_length=500)
+    # True = 이메일 인증 완료로 처리
+    email_verified: bool | None = None
+    # True = 2단계 인증 해제(초기화). 관리자가 켜 줄 수는 없다 (회원 OTP 앱과 비밀 키를 맞춰야 함).
+    disable_2fa: bool | None = None
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class SecurityHistoryOut(BaseModel):
+    id: int
+    item: str
+    from_value: str
+    to_value: str
+    reason: str
+    changed_by: str | None = None
+    changed_by_email: str | None = None
+    created_at: datetime
+
+
+class SecurityHistoryPage(BaseModel):
+    items: list[SecurityHistoryOut]
     total: int
     page: int
     size: int

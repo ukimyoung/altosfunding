@@ -343,6 +343,7 @@ def to_user_out(
         admin_note=user.admin_note,
         avatar_url=user.avatar_url,
         email_verified=user.email_verified_at is not None,
+        email_verified_at=user.email_verified_at,
         is_2fa_enabled=user.is_2fa_enabled,
         is_email_enabled=user.is_email_enabled,
         created_at=user.created_at,

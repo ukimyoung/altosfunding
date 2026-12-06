@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { activateUser, banUser, createUser, getUserDetail, getUserPartnerStats, getUserSummary, listUsers, suspendUser, updateUser, withdrawUser } from '@/api/user';
-import type { BanUserRequest, CreateUserRequest, ListUsersParams, PartnerStatsParams, SuspendUserRequest, UpdateUserRequest } from '@/api/user';
+import { activateUser, banUser, createUser, getUserDetail, getUserPartnerStats, getUserSecurityHistory, getUserSummary, listUsers, suspendUser, updateUser, updateUserSecurity, withdrawUser } from '@/api/user';
+import type { BanUserRequest, CreateUserRequest, ListUsersParams, PartnerStatsParams, SuspendUserRequest, UpdateUserRequest, UpdateUserSecurityRequest } from '@/api/user';
 
 export const usersQueryKeys = {
   all: ['admin', 'users'] as const,
@@ -9,7 +9,29 @@ export const usersQueryKeys = {
   getUserDetail: (userId: string) => [...usersQueryKeys.all, 'GetUserDetail', userId] as const,
   getPartnerStats: (userId: string, params: PartnerStatsParams) =>
     [...usersQueryKeys.all, 'GetPartnerStats', userId, params] as const,
+  getSecurityHistory: (userId: string) =>
+    [...usersQueryKeys.all, 'GetSecurityHistory', userId] as const,
 };
+
+export function useGetUserSecurityHistoryQuery(userId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: usersQueryKeys.getSecurityHistory(userId ?? ''),
+    queryFn: () => getUserSecurityHistory(userId as string, { page: 1, size: 20 }),
+    enabled: Boolean(userId) && enabled,
+  });
+}
+
+export function useUpdateUserSecurityMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ userId, payload }: { userId: string; payload: UpdateUserSecurityRequest }) =>
+      updateUserSecurity(userId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: usersQueryKeys.all });
+    },
+  });
+}
 
 export function useListUsersQuery(params: ListUsersParams) {
   return useQuery({

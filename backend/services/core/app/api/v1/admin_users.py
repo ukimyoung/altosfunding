@@ -14,6 +14,8 @@ from app.models import User
 from app.models.rbac import AdminUserRole
 from app.permissions import P
 from app.schemas.auth import (
+    AdminSecurityUpdateRequest,
+    SecurityHistoryPage,
     AdminPasswordResetRequest,
     AdminProfileUpdateRequest,
     AdminUserCreateRequest,
@@ -24,7 +26,7 @@ from app.schemas.auth import (
     UserOut,
     UserPage,
 )
-from app.services import admin_access, notify, pii, rbac, user_admin
+from app.services import admin_access, notify, pii, rbac, user_admin, user_security
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
@@ -121,6 +123,33 @@ async def update_user(
     await session.commit()
     await notify.kyc_changed(session, sender, user, kyc_before)
     return pii.apply(grant, await user_admin.user_out(session, user, for_admin=True))
+
+
+@router.patch("/{user_id}/security", response_model=UserOut, summary="회원 보안 상태 변경 (KYC·이메일 인증·2FA 해제)")
+async def update_user_security(
+    user_id: uuid.UUID,
+    body: AdminSecurityUpdateRequest,
+    admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE, reauth=True)],
+    session: Session,
+    sender: Sender,
+) -> UserOut:
+    user = await _get_user(session, user_id, lock=True)
+    grant = await rbac.load_grant(session, admin.id)
+    await admin_access.ensure_covers(session, admin, grant, user)
+    kyc_before = user.kyc_status
+    await user_security.update_security(session, user, body.model_dump(exclude_unset=True), admin)
+    await session.commit()
+    await notify.kyc_changed(session, sender, user, kyc_before)
+    return pii.apply(grant, await user_admin.user_out(session, user, for_admin=True))
+
+
+@router.get("/{user_id}/security-history", response_model=SecurityHistoryPage, summary="회원 보안 상태 변경 이력")
+async def user_security_history(
+    user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session, page: Page = 1, size: Size = 20
+) -> SecurityHistoryPage:
+    await _get_user(session, user_id)
+    items, total = await user_security.history(session, user_id, page, size)
+    return SecurityHistoryPage(items=items, total=total, page=page, size=size, pages=_pages(total, size))
 
 
 # 상태가 바뀌면 보내는 안내 메일

@@ -95,6 +95,7 @@ export const getUserApiErrorMessage = (error: unknown, fallback: string) => {
   const code = error.response?.data?.error_code;
   if (code === 'email_already_exists') return '이미 가입된 이메일입니다.';
   if (code === 'cannot_change_own_role') return '본인 계정의 Role은 변경할 수 없습니다.';
+  if (code === 'permission_denied') return '이 기능을 사용할 권한이 없습니다.';
   if (code === 'validation_error' || error.response?.status === 422) return '입력값을 확인해 주세요.';
   return error.response?.data?.message || fallback;
 };
@@ -133,6 +134,7 @@ export interface User {
   /** 개인정보 조회 권한(member_pii.view)이 없어 이메일·전화·주소가 가려진 응답 */
   pii_masked?: boolean;
   email_verified: boolean;
+  email_verified_at?: string | null;
   is_2fa_enabled: boolean;
   require_email_for_withdraw: boolean;
   created_at: string;
@@ -262,6 +264,57 @@ export const createUser = async (payload: CreateUserRequest): Promise<User> => {
 
 export const updateUser = async (userId: string, payload: UpdateUserRequest): Promise<User> => {
   const response = await api.patch<User>(`/v1/admin/users/${userId}/profile`, payload);
+  return response.data;
+};
+
+/** 회원 보안 상태 변경 (회원 상세 '보안' > 정보수정). 바꿀 항목만 보낸다. 사유 필수, OTP 재인증 대상. */
+export interface UpdateUserSecurityRequest {
+  kyc_status?: UserKycStatus;
+  kyc_reject_reason?: string;
+  /** true = 이메일 인증 완료로 처리 (미인증으로 되돌리기는 불가) */
+  email_verified?: boolean;
+  /** true = 2단계 인증 해제(초기화). 관리자가 켤 수는 없다. */
+  disable_2fa?: boolean;
+  reason: string;
+}
+
+export type SecurityHistoryItemType = 'KYC' | 'EMAIL_VERIFIED' | 'TWO_FACTOR';
+
+export interface SecurityHistoryItem {
+  id: number;
+  item: SecurityHistoryItemType;
+  from_value: string;
+  to_value: string;
+  reason: string;
+  changed_by: string | null;
+  changed_by_email: string | null;
+  created_at: string;
+}
+
+export interface SecurityHistoryResponse {
+  items: SecurityHistoryItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export const updateUserSecurity = async (
+  userId: string,
+  payload: UpdateUserSecurityRequest,
+): Promise<User> => {
+  const response = await api.patch<User>(`/v1/admin/users/${userId}/security`, payload);
+  return response.data;
+};
+
+export const getUserSecurityHistory = async (
+  userId: string,
+  params: { page: number; size: number },
+): Promise<SecurityHistoryResponse> => {
+  const response = await api.get<SecurityHistoryResponse>(
+    `/v1/admin/users/${userId}/security-history`,
+    { params },
+  );
   return response.data;
 };
 

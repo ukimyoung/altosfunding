@@ -57,6 +57,7 @@ from app.models.user import (
     RefreshToken,
     User,
     UserBackupCode,
+    UserSecurityHistory,
     UserStatusHistory,
 )
 from app.models.wallet import (
@@ -141,6 +142,7 @@ __all__ = [
     "MemberRelationHistory",
     "User",
     "UserBackupCode",
+    "UserSecurityHistory",
     "UserStatusHistory",
     "Wallet",
     "WalletTransaction",
