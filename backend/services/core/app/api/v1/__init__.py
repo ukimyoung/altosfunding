@@ -35,6 +35,7 @@ from app.api.v1.newsletter import router as newsletter_router
 from app.api.v1.orders import admin_router as admin_orders_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.payouts import router as payouts_router
+from app.api.v1.public_feed import router as public_feed_router
 from app.api.v1.rewards import admin_router as admin_rewards_router
 from app.api.v1.rewards import router as rewards_router
 from app.api.v1.system import router as admin_system_router
@@ -76,6 +77,7 @@ router.include_router(admin_partner_members_router)
 router.include_router(affiliate_router)
 router.include_router(admin_accounts_router)
 router.include_router(payouts_router)
+router.include_router(public_feed_router)
 router.include_router(admin_hedge_reviews_router)
 router.include_router(admin_krw_deposit_router)
 router.include_router(krw_deposit_router)
