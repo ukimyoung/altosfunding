@@ -9,6 +9,8 @@ from fastapi import APIRouter, Query, status
 from app.api.v1.auth import Session
 from app.deps import RequirePerm, Sender
 from app.permissions import P
+from app.models.rbac import AdminUserRole
+from sqlalchemy import delete
 from app.errors import AppError
 from app.models import User
 from app.schemas.auth import (
@@ -22,12 +24,18 @@ from app.schemas.auth import (
     UserOut,
     UserPage,
 )
-from app.services import notify, user_admin
+from app.services import admin_access, notify, rbac, user_admin
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
 Page = Annotated[int, Query(ge=1)]
 Size = Annotated[int, Query(ge=1, le=100)]
+
+
+async def _require_super(session, admin: User, grant: rbac.AdminGrant | None = None) -> None:
+    grant = grant or await rbac.load_grant(session, admin.id)
+    if not grant.is_super:
+        raise AppError(403, "super_admin_required", "관리자 지정·해제와 관리자 비밀번호 재설정은 슈퍼관리자만 할 수 있습니다.")
 
 
 def _pages(total: int, size: int) -> int:
@@ -72,7 +80,12 @@ async def list_users(
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_200_OK, summary="회원 직접 생성")
 async def create_user(body: AdminUserCreateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_CREATE)], session: Session) -> UserOut:
-    """관리자가 만든 회원은 이메일 인증을 마친 상태로 만들어진다."""
+    """관리자가 만든 회원은 이메일 인증을 마친 상태로 만들어진다.
+
+    Role을 ADMIN으로 만드는 것은 슈퍼관리자만 할 수 있다 (RBAC 2단계). 역할은 '관리자 계정'에서 정한다.
+    """
+    if body.role == "ADMIN":
+        await _require_super(session, admin)
     user = await user_admin.create_user(session, body.model_dump(), admin)
     await session.commit()
     return await user_admin.user_out(session, user, for_admin=True)
@@ -88,8 +101,20 @@ async def update_user(
     user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_UPDATE)], session: Session, sender: Sender
 ) -> UserOut:
     user = await _get_user(session, user_id, lock=True)
+    data = body.model_dump(exclude_unset=True)
+    grant = await rbac.load_grant(session, admin.id)
+    # 나보다 권한이 큰 관리자 계정은 회원 수정으로도 바꿀 수 없다 (RBAC 2단계).
+    await admin_access.ensure_covers(session, admin, grant, user)
+    role_change = data.get("role") and data["role"] != user.role
+    if role_change:
+        # Role(관리자 지정·해제)은 슈퍼관리자만. 해제할 때는 역할도 지우고, 마지막 슈퍼관리자는 해제할 수 없다.
+        await _require_super(session, admin, grant)
+        if user.role == "ADMIN" and user.id != admin.id:
+            await admin_access.ensure_not_last_super(session, await rbac.load_grant(session, user.id), user.id)
     kyc_before = user.kyc_status
-    await user_admin.update_user(session, user, body.model_dump(exclude_unset=True), admin)
+    await user_admin.update_user(session, user, data, admin)
+    if role_change and user.role == "USER":
+        await session.execute(delete(AdminUserRole).where(AdminUserRole.user_id == user.id))
     await session.commit()
     await notify.kyc_changed(session, sender, user, kyc_before)
     return await user_admin.user_out(session, user, for_admin=True)
@@ -154,6 +179,9 @@ async def reset_user_password(
     user = await _get_user(session, user_id, lock=True)
     if user.status == "WITHDRAWN":
         raise AppError(409, "account_already_withdrawn", "Account is already withdrawn")
+    if user.role == "ADMIN":
+        # 관리자 계정 비밀번호는 슈퍼관리자만 재설정한다 (계정 탈취·권한 상승 방지, RBAC 2단계).
+        await _require_super(session, admin)
     await user_admin.set_password(session, user, body.new_password)
     await session.commit()
     return {"ok": True}

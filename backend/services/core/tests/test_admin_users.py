@@ -10,6 +10,9 @@ ADMIN_EMAIL = "admin@example.com"
 def admin_headers(client, member):  # noqa: F811
     # 회원 한 명을 관리자로 바꿔 두고, 다른 회원을 관리 대상으로 쓴다.
     run_sql("update core.users set role = 'ADMIN', email = $1", ADMIN_EMAIL)
+    # Role 변경·관리자 비밀번호 재설정은 슈퍼관리자만 할 수 있다 (RBAC 2단계).
+    run_sql("insert into core.admin_user_roles (user_id, role_id) select u.id, r.id from core.users u, core.admin_roles r "
+            "where u.email = $1 and r.code = 'super_admin'", ADMIN_EMAIL)
     token = _login(client, email=ADMIN_EMAIL).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 

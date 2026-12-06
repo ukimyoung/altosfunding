@@ -75,7 +75,9 @@ async def require_admin(user: CurrentUser) -> User:
 AdminUser = Annotated[User, Depends(require_admin)]
 
 
-async def _check(request: Request, session: AsyncSession, user: User, key: str, read_audit: bool) -> User:
+async def _check(
+    request: Request, session: AsyncSession, user: User, key: str, read_audit: bool, always_enforce: bool = False
+) -> User:
     if user.role != "ADMIN":
         rbac.remember(request, rbac.AuditContext(user.id, None, key, rbac.DENIED))
         raise AppError(403, "forbidden", "Permission denied")
@@ -84,26 +86,29 @@ async def _check(request: Request, session: AsyncSession, user: User, key: str, 
     if key in grant.permissions:
         rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.ALLOWED, read_audit))
         return user
-    if rbac.enforcing():
+    if always_enforce or rbac.enforcing():
         rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.DENIED))
         raise AppError(403, "permission_denied", "이 기능을 사용할 권한이 없습니다.", {"permission": key})
     rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.WOULD_DENY))
     return user
 
 
-def require_perm(key: P, *, read_audit: bool = False):
-    """권한 키 하나를 검사하는 의존성. read_audit=True면 조회(GET)도 감사 로그에 남긴다 (회원 상세 등)."""
+def require_perm(key: P, *, read_audit: bool = False, always_enforce: bool = False):
+    """권한 키 하나를 검사하는 의존성. read_audit=True면 조회(GET)도 감사 로그에 남긴다 (회원 상세 등).
+
+    always_enforce=True면 RBAC_MODE가 shadow여도 막는다 (역할·관리자 계정·감사 로그 관리 API).
+    """
 
     async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
-        return await _check(request, session, user, key.value, read_audit)
+        return await _check(request, session, user, key.value, read_audit, always_enforce)
 
     dependency.__name__ = f"require_perm[{key.value}]"
     dependency.permission = key  # type: ignore[attr-defined]  # 누락 검사 테스트가 읽는다
     return dependency
 
 
-def RequirePerm(key: P, *, read_audit: bool = False):  # noqa: N802 — Depends처럼 쓰는 이름
-    return Depends(require_perm(key, read_audit=read_audit))
+def RequirePerm(key: P, *, read_audit: bool = False, always_enforce: bool = False):  # noqa: N802 — Depends처럼 쓰는 이름
+    return Depends(require_perm(key, read_audit=read_audit, always_enforce=always_enforce))
 
 
 def require_platform_config_perm(write: bool):
