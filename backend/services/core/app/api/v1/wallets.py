@@ -115,7 +115,7 @@ async def create_deposit(body: DepositCreate, user: CurrentUser, session: Sessio
 async def create_withdrawal(
     body: WithdrawCreate, user: CurrentUser, session: Session, sender: Sender, request: Request
 ) -> WithdrawCreated:
-    """KYC 승인 회원만. 2FA를 켰으면 totp_code, 출금 이메일 인증을 켰으면 verification_code
+    """이용 대상은 원화 출금 설정(KRW_WITHDRAWAL eligibility)을 따른다 — KYC 완료 회원만이면 KYC 승인 회원만. 2FA를 켰으면 totp_code, 출금 이메일 인증을 켰으면 verification_code
     (POST /auth/email/send-verification purpose=WITHDRAW_REQUEST로 받은 코드)가 필요하다.
     신청 금액은 잔고에서 바로 빠지고, 회원이 받는 금액은 금액 - 네트워크 수수료다."""
     req = await svc.request_withdrawal(

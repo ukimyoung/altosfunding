@@ -52,7 +52,12 @@ import { useLocale } from '@/app/i18n/LocaleContext';
 import { krwDepositTranslations } from '@/app/i18n/locales/mypage/krwDeposit';
 import { KrwDepositPanel, useKrwDepositConfig } from '@/app/components/mypage/KrwDepositPanel';
 import { krwWithdrawTranslations } from '@/app/i18n/locales/mypage/krwWithdraw';
-import { KrwWithdrawPanel, useKrwWithdrawConfig } from '@/app/components/mypage/KrwWithdrawPanel';
+import {
+  KrwWithdrawPanel,
+  krwWithdrawConfigKey,
+  useKrwWithdrawConfig,
+} from '@/app/components/mypage/KrwWithdrawPanel';
+import { getKrwWithdrawConfig } from '@/api/krwWithdrawal';
 import type { MyAssetTranslations } from '@/app/i18n/translations';
 
 type TransactionStatus = 'Completed' | 'Pending' | 'Failed';
@@ -844,9 +849,17 @@ export function MyAssetPage() {
 
     try {
       setIsCheckingKycStatus(true);
-      const kycStatusResponse = await getKycStatus();
+      // 출금 이용 대상(USDT·원화 공통)은 백오피스 '원화 입출금 설정 > 출금'의 설정을 따른다.
+      // 설정을 못 읽으면 예전처럼 KYC 승인 회원만 연다 (서버도 같은 설정으로 다시 검사).
+      const [kycStatusResponse, withdrawConfig] = await Promise.all([
+        getKycStatus(),
+        queryClient
+          .fetchQuery({ queryKey: krwWithdrawConfigKey, queryFn: getKrwWithdrawConfig, staleTime: 15_000 })
+          .catch(() => null),
+      ]);
+      const kycRequiredForWithdraw = withdrawConfig ? withdrawConfig.kyc_required : true;
 
-      if (kycStatusResponse.status !== 'APPROVED') {
+      if (kycStatusResponse.status !== 'APPROVED' && kycRequiredForWithdraw) {
         setKycActionModal({
           title: text.kycRequiredTitle,
           subtitle: text.kycRequiredSubtitle,

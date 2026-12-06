@@ -307,6 +307,7 @@ export function KrwWithdrawalSettingsPanel() {
               <div>
                 <div style={labelStyle}>이용 대상</div>
                 {segmented(draft?.eligibility ?? 'ALL', [{ value: 'ALL', label: '전체 회원' }, { value: 'KYC_APPROVED', label: 'KYC 완료 회원만' }], (v) => set('eligibility', v))}
+                <div style={hint}>USDT 출금에도 같은 이용 대상이 적용됩니다 (원화 출금을 사용 안 함으로 해도 적용).</div>
               </div>
             </div>
           </div>

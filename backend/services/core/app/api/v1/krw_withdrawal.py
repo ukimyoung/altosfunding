@@ -127,6 +127,9 @@ class KrwWithdrawMemberConfig(BaseModel):
     enabled: bool
     available: bool
     unavailable_reason: str | None = Field(description="disabled | kyc_required | rate_unavailable")
+    kyc_required: bool = Field(
+        description="이용 대상이 'KYC 완료 회원만'인데 KYC 미승인 — USDT·원화 출금 모두 막힘 (원화 출금을 꺼도 USDT에 적용)"
+    )
     applied_rate: float | None
     rate_at: datetime | None
     fee_pct: float
