@@ -11,6 +11,7 @@ import {
   Filter,
   Folder,
   FolderOpen,
+  Info,
   Plus,
   ReceiptText,
   RotateCcw,
@@ -61,6 +62,35 @@ type ToastHandler = (message: string, type?: "success" | "warning") => void;
 const NONE_LEVEL = 0;
 const levelText = (level: number | null | undefined) => (level == null ? "-" : level === NONE_LEVEL ? "NONE" : `Level ${level}`);
 const LEVEL_OPTIONS = [NONE_LEVEL, ...Array.from({ length: 40 }, (_, i) => i + 1)];
+const COMMISSION_LEVEL_TIP = "Level 1은 1%, Level 2는 2%를 의미함";
+
+// '커미션 레벨' 라벨 옆 i 아이콘. 마우스를 올리면 설명을 띄운다 (2026-12-06 요청).
+function CommissionLevelLabel() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: 4 }}>
+      커미션 레벨
+      <span
+        role="img"
+        aria-label={COMMISSION_LEVEL_TIP}
+        tabIndex={0}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={event => event.preventDefault()}
+        style={{ display: "inline-flex", color: "#9CA3AF", cursor: "help" }}
+      >
+        <Info size={13} />
+        {open && (
+          <span role="tooltip" style={{ position: "absolute", left: 0, bottom: "calc(100% + 6px)", whiteSpace: "nowrap", padding: "6px 9px", borderRadius: 6, background: "#1F2937", color: "#FFFFFF", fontSize: 11, fontWeight: 500, boxShadow: "0 4px 12px rgba(0,0,0,.18)", zIndex: 20, pointerEvents: "none" }}>
+            {COMMISSION_LEVEL_TIP}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
 
 type PartnerStatus = "Active" | "Suspended" | "Withdrawn" | "Blacklist";
 type PartnerStatusFilter = "All" | "Active" | "Inactive" | "PermanentlySuspended";
@@ -480,7 +510,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
               <input value={partnerName} readOnly placeholder="회원을 선택해주세요" style={inputStyle} />
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
-              초기 IB 레벨
+              <CommissionLevelLabel />
               <select value={level} onChange={event => setLevel(Number(event.target.value))} style={{ ...inputStyle, padding: "0 10px" }}>
                 {LEVEL_OPTIONS.map(value => <option key={value} value={value}>{levelText(value)}</option>)}
               </select>
@@ -638,7 +668,7 @@ function EditPartnerModal({ partner, t, onClose, onSave }: { partner: Partner; t
               <input value={partner.name} readOnly aria-readonly="true" style={readOnlyInputStyle} />
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
-              IB 레벨
+              <CommissionLevelLabel />
               <select value={level} onChange={event => setLevel(Number(event.target.value))} style={{ ...inputStyle, padding: "0 10px", cursor: "pointer" }}>
                 {LEVEL_OPTIONS.map(value => <option key={value} value={value}>{levelText(value)}</option>)}
               </select>
