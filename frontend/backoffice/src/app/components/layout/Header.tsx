@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, LogOut, Moon, Sun } from "lucide-react";
+import { ChevronRight, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
+import { useNavigate } from "react-router";
 import { BC } from "../../config/navigation";
 import { useLogoutMutation } from "../../queries/auth";
 import { useMeQuery } from "../../queries/profile";
@@ -16,6 +17,7 @@ export function Header({ pageId, dark, onToggleDark }: { pageId: string; dark: b
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { data: me } = useMeQuery();
   const logoutMutation = useLogoutMutation();
+  const navigate = useNavigate();
 
   const displayName = useMemo(() => {
     const fullName = [me?.first_name, me?.last_name].filter(Boolean).join(' ').trim();
@@ -113,6 +115,31 @@ export function Header({ pageId, dark, onToggleDark }: { pageId: string; dark: b
                 zIndex: 40,
               }}
             >
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); navigate('/my-security'); }}
+                style={{
+                  width: '100%',
+                  height: 36,
+                  padding: '0 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: t.text,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  fontFamily: "'Noto Sans KR',sans-serif",
+                  marginBottom: 4,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <ShieldCheck size={14} strokeWidth={2} style={{ color: t.textHint }} />
+                내 보안 설정 (2FA)
+              </button>
               <button
                 type="button"
                 onClick={handleLogout}

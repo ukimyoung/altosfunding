@@ -280,6 +280,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'admin-roles': { parts: ['시스템', '권한 관리'] },
   'admin-accounts': { parts: ['시스템', '관리자 계정'] },
   'audit-logs': { parts: ['시스템', '감사 로그'] },
+  'my-security': { parts: ['내 계정', '보안 설정'] },
 };
 
 export const ROUTE_BY_PAGE_ID: Record<string, string> = {
@@ -335,6 +336,8 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'admin-roles': '/system/roles',
   'admin-accounts': '/system/admins',
   'audit-logs': '/system/audit-logs',
+  // 모든 관리자가 쓰는 화면 (권한 표에 없음 → 막지 않음)
+  'my-security': '/my-security',
 };
 
 export type PageId = keyof typeof ROUTE_BY_PAGE_ID;

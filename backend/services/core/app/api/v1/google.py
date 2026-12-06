@@ -103,6 +103,8 @@ async def google_callback(
             session, profile, _locale(request), referral_code=payload.get("ref")
         )
         auth.ensure_can_sign_in(user)
+        # Google 로그인은 웹 전용이다: 관리자 계정은 백오피스에서만 (RBAC 4단계)
+        auth.ensure_client_allowed(user, None, None)
     except AppError as exc:
         await session.rollback()
         if exc.error_code in REFERRAL_ERRORS:
@@ -132,6 +134,6 @@ async def google_callback(
         )
         url = f"{origin}/my-page?login_success=true" + (f"&{welcome}" if welcome else "")
         response = RedirectResponse(url, status_code=302)
-        _set_cookie(response, REFRESH_COOKIE, result.refresh_token, tokens.refresh_cookie_max_age())
+        _set_cookie(response, REFRESH_COOKIE, result.refresh_token, tokens.refresh_cookie_max_age(result.refresh_expires_at))
     _delete_cookie(response, NONCE_COOKIE)
     return response

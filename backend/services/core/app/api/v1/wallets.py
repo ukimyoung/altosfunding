@@ -21,11 +21,11 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 
 from app.deps import CurrentUser, RequirePerm, Sender, Session
-from app.permissions import P
 from app.models import User
+from app.permissions import P
 from app.schemas.wallet import (
-    DepositCreate,
     DepositApproveBody,
+    DepositCreate,
     DepositCreated,
     DepositRejectBody,
     MyAssetOut,
@@ -227,7 +227,7 @@ async def admin_summary(
 
 @admin_router.post("/admin/wallets/deposits/{request_id}/approve", response_model=RequestProcessed, summary="입금 승인 (지갑 잔고 반영)")
 async def approve_deposit(
-    request_id: int, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender, body: DepositApproveBody | None = None
+    request_id: int, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE, reauth=True)], session: Session, sender: Sender, body: DepositApproveBody | None = None
 ) -> RequestProcessed:
     """원화 입금은 실제 받은 원화(received_krw)와 입금 시각(received_at)이 필요하다."""
     body = body or DepositApproveBody()
@@ -271,7 +271,7 @@ async def reject_deposit(
 
 @admin_router.post("/admin/wallets/withdrawals/{request_id}/approve", response_model=RequestProcessed, summary="출금 승인 (송금 TX hash 입력)")
 async def approve_withdrawal(
-    request_id: int, body: WithdrawalApproveBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender
+    request_id: int, body: WithdrawalApproveBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE, reauth=True)], session: Session, sender: Sender
 ) -> RequestProcessed:
     """USDT: 회원 지갑 주소로 (금액 - 수수료)를 송금한 뒤 그 TX hash를 입력해 승인한다.
     원화(KRW): 회원 은행 계좌로 받을 원화(payout_krw)를 송금한 뒤 송금 시각(sent_at, 비우면 지금)·메모로 승인한다."""

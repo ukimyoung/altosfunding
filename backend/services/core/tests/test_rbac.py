@@ -14,7 +14,7 @@ from tests.test_login import _login, member  # noqa: F401
 ADMIN_EMAIL = "admin@example.com"
 
 # 권한 키 없이 '관리자인지'만 보는 API (모든 관리자가 써야 하는 것)
-ADMIN_ONLY_ROUTES = {("GET", "/api/v1/admin/me/permissions")}
+ADMIN_ONLY_ROUTES = {("GET", "/api/v1/admin/me/permissions"), ("POST", "/api/v1/admin/me/reauth")}
 
 
 def _dependency_calls(dependant):

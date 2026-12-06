@@ -13,6 +13,7 @@ from app.api.v1.auth import (
     _delete_cookie,
     _locale,
 )
+from app.config import settings
 from app.deps import CurrentUser
 from app.errors import AppError
 from app.models import LoginHistory, User
@@ -35,7 +36,15 @@ from app.schemas.auth import (
     WithdrawEmailRequest,
     WithdrawEmailResponse,
 )
-from app.services import member_relations, notify, partner_account, password, signup, two_factor, user_admin
+from app.services import (
+    member_relations,
+    notify,
+    partner_account,
+    password,
+    signup,
+    two_factor,
+    user_admin,
+)
 from app.services.email import EmailSender, get_email_sender
 from app.services.recaptcha import verify_recaptcha
 
@@ -200,6 +209,9 @@ async def verify_2fa(body: TwoFactorCodeRequest, user: CurrentUser, session: Ses
 
 @router.post("/2fa/disable", response_model=MessageResponse, summary="2FA 끄기")
 async def disable_2fa(body: TwoFactorCodeRequest, user: CurrentUser, session: Session) -> MessageResponse:
+    if user.role == "ADMIN" and settings.admin_2fa_required:
+        # 관리자 2FA 필수(RBAC 4단계): 스스로 끌 수 없다. 기기를 잃어버렸으면 슈퍼관리자가 '2FA 초기화'를 한다.
+        raise AppError(400, "admin_2fa_cannot_disable", "관리자 계정은 2FA를 끌 수 없습니다.")
     await two_factor.disable(session, user, body.code)
     return MessageResponse(message="2FA disabled")
 

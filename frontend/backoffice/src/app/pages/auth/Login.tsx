@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import axios from 'axios';
-import { Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { useNavigate } from 'react-router';
 import { DEFAULT_APP_ROUTE } from '@/app/config/navigation';
-import { useLoginMutation } from '@/app/queries/auth';
+import { useLoginMutation, useTwoFactorLoginMutation } from '@/app/queries/auth';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -15,6 +15,10 @@ export default function Login() {
   const [rememberId, setRememberId] = useState(() => localStorage.getItem('loginRememberId') === 'true');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  // 2FA를 켠 관리자는 비밀번호 다음에 OTP 코드를 한 번 더 입력한다.
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState('');
+  const { mutateAsync: submitOtp, isPending: isOtpSubmitting } = useTwoFactorLoginMutation();
   const idRef = useRef<HTMLInputElement | null>(null);
   const pwdRef = useRef<HTMLInputElement | null>(null);
 
@@ -82,7 +86,8 @@ export default function Login() {
       }
 
       if (loginResponse.requires_2fa) {
-        setErrorMessage('2차 인증이 필요한 계정입니다.');
+        setOtp('');
+        setOtpStep(true);
         return;
       }
 
@@ -98,11 +103,81 @@ export default function Login() {
           setErrorMessage('비밀번호가 올바르지 않습니다.');
           return;
         }
+
+        const message = (error.response?.data as { message?: string } | undefined)?.message;
+        if (error.response?.status === 403 && message) {
+          // not_admin(관리자 계정 아님), admin_ip_not_allowed(허용되지 않은 IP) 등
+          setErrorMessage(message);
+          return;
+        }
       }
 
       setErrorMessage('로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
     }
   };
+
+  const handleOtpSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage('');
+    if (!otp.trim()) {
+      setErrorMessage('인증 코드를 입력해 주세요.');
+      return;
+    }
+    try {
+      await submitOtp({ temp_token: '', code: otp.trim() });
+      navigate(DEFAULT_APP_ROUTE, { replace: true });
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const code = axios.isAxiosError(error) ? (error.response?.data as { error_code?: string } | undefined)?.error_code : undefined;
+      if (code === '2fa_session_expired') {
+        setOtpStep(false);
+        setErrorMessage('인증 시간이 지났습니다. 다시 로그인해 주세요.');
+        return;
+      }
+      setErrorMessage(status === 401 || status === 400 ? '인증 코드가 올바르지 않습니다.' : '인증에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+  };
+
+  if (otpStep) {
+    return (
+      <form
+        onSubmit={handleOtpSubmit}
+        className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,_rgba(124,106,247,0.12),_transparent_28%),linear-gradient(180deg,_#FFFFFF_0%,_#F5F7FB_100%)] px-4 text-slate-900"
+      >
+        <div className="relative w-full max-w-md overflow-hidden rounded-[32px] border border-slate-200 bg-white p-8 shadow-[0_30px_120px_rgba(15,23,42,0.08)]">
+          <div className="relative mb-6 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+            <h1 className="text-2xl font-semibold text-slate-900">2단계 인증</h1>
+            <p className="mt-2 text-sm text-slate-500">인증 앱의 6자리 코드 또는 백업 코드를 입력하세요.</p>
+          </div>
+          <div className="relative space-y-5">
+            <input
+              autoFocus
+              value={otp}
+              onChange={(e) => { setOtp(e.target.value); if (errorMessage) setErrorMessage(''); }}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="123456"
+              className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-center text-lg tracking-[0.3em] text-slate-900 outline-none transition placeholder:text-slate-300 focus:border-indigo-400/50 focus:ring-2 focus:ring-indigo-400/10"
+            />
+            <button
+              type="submit"
+              disabled={isOtpSubmitting}
+              className="flex h-12 w-full items-center justify-center rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-500 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {isOtpSubmitting ? '확인 중...' : '확인'}
+            </button>
+            <button type="button" onClick={() => { setOtpStep(false); setErrorMessage(''); }} className="w-full text-center text-sm text-slate-500 hover:text-slate-800">
+              처음으로
+            </button>
+            {errorMessage ? <p className="text-sm text-rose-500" role="alert">{errorMessage}</p> : null}
+          </div>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form

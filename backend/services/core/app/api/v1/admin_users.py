@@ -5,14 +5,14 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, status
+from sqlalchemy import delete
 
 from app.api.v1.auth import Session
 from app.deps import RequirePerm, Sender
-from app.permissions import P
-from app.models.rbac import AdminUserRole
-from sqlalchemy import delete
 from app.errors import AppError
 from app.models import User
+from app.models.rbac import AdminUserRole
+from app.permissions import P
 from app.schemas.auth import (
     AdminPasswordResetRequest,
     AdminProfileUpdateRequest,
@@ -24,7 +24,7 @@ from app.schemas.auth import (
     UserOut,
     UserPage,
 )
-from app.services import admin_access, notify, rbac, user_admin
+from app.services import admin_access, notify, pii, rbac, user_admin
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
@@ -75,6 +75,8 @@ async def list_users(
         session, keyword=keyword, status=status, grade=grade, kyc_status=kyc_status,
         is_active=is_active, user_type=user_type, page=page, size=size,
     )
+    grant = await rbac.load_grant(session, admin.id)
+    items = [pii.apply(grant, i) for i in items]
     return UserPage(items=items, total=total, page=page, size=size, pages=_pages(total, size))
 
 
@@ -93,7 +95,8 @@ async def create_user(body: AdminUserCreateRequest, admin: Annotated[User, Requi
 
 @router.get("/{user_id}", response_model=UserOut, summary="회원 상세")
 async def get_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW, read_audit=True)], session: Session) -> UserOut:
-    return await user_admin.user_out(session, await _get_user(session, user_id), for_admin=True)
+    out = await user_admin.user_out(session, await _get_user(session, user_id), for_admin=True)
+    return pii.apply(await rbac.load_grant(session, admin.id), out)
 
 
 @router.patch("/{user_id}/profile", response_model=UserOut, summary="회원 정보 수정")
@@ -101,8 +104,8 @@ async def update_user(
     user_id: uuid.UUID, body: AdminProfileUpdateRequest, admin: Annotated[User, RequirePerm(P.MEMBER_UPDATE)], session: Session, sender: Sender
 ) -> UserOut:
     user = await _get_user(session, user_id, lock=True)
-    data = body.model_dump(exclude_unset=True)
     grant = await rbac.load_grant(session, admin.id)
+    data = pii.strip_update(grant, body.model_dump(exclude_unset=True))
     # 나보다 권한이 큰 관리자 계정은 회원 수정으로도 바꿀 수 없다 (RBAC 2단계).
     await admin_access.ensure_covers(session, admin, grant, user)
     role_change = data.get("role") and data["role"] != user.role
@@ -117,7 +120,7 @@ async def update_user(
         await session.execute(delete(AdminUserRole).where(AdminUserRole.user_id == user.id))
     await session.commit()
     await notify.kyc_changed(session, sender, user, kyc_before)
-    return await user_admin.user_out(session, user, for_admin=True)
+    return pii.apply(grant, await user_admin.user_out(session, user, for_admin=True))
 
 
 # 상태가 바뀌면 보내는 안내 메일

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { ShieldOff } from "lucide-react";
 import { DEFAULT_APP_ROUTE, DEFAULT_PAGE_ID, NAV, ROUTE_BY_PAGE_ID, canOpenPage, getPageIdFromPath } from "./config/navigation";
-import { useCan } from "./queries/permissions";
+import { useQueryClient } from "@tanstack/react-query";
+import { myPermissionsQueryKey, useCan } from "./queries/permissions";
+import { ReauthDialog } from "./auth/ReauthDialog";
+import { MySecurityPage } from "./pages/system/rbac/MySecurityPage";
 import { Header } from "./components/layout/Header";
 import { Sidebar } from "./components/layout/Sidebar";
 import { AppShellProvider } from "./layouts/AppShell";
@@ -51,6 +54,14 @@ export default function App() {
 
   const t = tok(dark);
   const perms = useCan();
+  const queryClient = useQueryClient();
+  // Core가 403 admin_2fa_required를 주면 권한 정보를 다시 받아 2FA 설정 화면으로 바꾼다.
+  useEffect(() => {
+    const onRequired = () => void queryClient.invalidateQueries({ queryKey: myPermissionsQueryKey });
+    window.addEventListener("admin-2fa-required", onRequired);
+    return () => window.removeEventListener("admin-2fa-required", onRequired);
+  }, [queryClient]);
+  const needs2fa = Boolean(perms.me?.two_factor_required && !perms.me.two_factor_enabled);
   const appShell = useMemo(() => ({
     dark,
   }), [dark]);
@@ -67,6 +78,12 @@ export default function App() {
       }
       return null;
     }
+    if (needs2fa) {
+      return <MySecurityPage forced />;
+    }
+    if (pageId === "my-security") {
+      return <Outlet />;
+    }
     if (perms.me && perms.me.permissions.length === 0) {
       return <NoAccess t={t} title="역할이 지정되지 않았습니다" message="이 계정에는 관리자 역할이 없어 볼 수 있는 메뉴가 없습니다. 슈퍼관리자에게 '시스템 > 관리자 계정'에서 역할을 지정해 달라고 요청하세요." />;
     }
@@ -81,11 +98,12 @@ export default function App() {
   return (
     <AppShellProvider value={appShell}>
       <div style={{ minHeight: "100vh", backgroundColor: t.pageBg, fontFamily: "'DM Sans','Noto Sans KR',sans-serif" }}>
-        <Sidebar activeId={navId} onSelect={handleNavSelect} dark={dark} can={perms.ready ? perms.can : null} />
+        <Sidebar activeId={navId} onSelect={handleNavSelect} dark={dark} can={perms.ready ? (needs2fa ? () => false : perms.can) : null} />
         <Header pageId={pageId} dark={dark} onToggleDark={() => setDark((d) => !d)} />
         <main style={{ marginLeft: 220, paddingTop: 52, minHeight: "100vh" }}>
           {renderPage()}
         </main>
+        <ReauthDialog dark={dark} />
       </div>
     </AppShellProvider>
   );

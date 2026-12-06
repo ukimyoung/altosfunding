@@ -26,6 +26,9 @@ os.environ["COOKIE_SECURE"] = "false"
 os.environ["SIGNUP_REFERRAL_REQUIRED"] = "false"
 # 양방향 거래 점검이 켜져 있으면 최종 판정 PASSED가 점검 뒤로 미뤄진다. 그 동작은 test_hedge_check.py에서 켜고 확인한다.
 os.environ["HEDGE_CHECK_SECONDS"] = "0"
+# RBAC 4단계 보안(관리자 웹 로그인 금지·재인증)은 기존 테스트에서는 끄고, tests/test_rbac_security.py에서 켜서 확인한다.
+os.environ["ADMIN_WEB_LOGIN_BLOCKED"] = "false"
+os.environ["ADMIN_REAUTH_REQUIRED"] = "false"
 
 
 def _asyncpg_dsn(url: str) -> str:

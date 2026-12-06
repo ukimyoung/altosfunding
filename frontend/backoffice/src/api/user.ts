@@ -130,6 +130,8 @@ export interface User {
   zip_code: string | null;
   phone: string | null;
   avatar_url: string | null;
+  /** 개인정보 조회 권한(member_pii.view)이 없어 이메일·전화·주소가 가려진 응답 */
+  pii_masked?: boolean;
   email_verified: boolean;
   is_2fa_enabled: boolean;
   require_email_for_withdraw: boolean;

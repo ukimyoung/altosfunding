@@ -9,6 +9,12 @@ export interface MyPermissions {
   permissions: string[];
   /** shadow: 서버가 아직 권한으로 막지 않음(기록만), enforce: 막음 */
   mode: 'shadow' | 'enforce' | string;
+  two_factor_enabled?: boolean;
+  /** 서버 설정 ADMIN_2FA_REQUIRED. true인데 2FA를 안 켰으면 2FA 설정 화면만 쓸 수 있다 */
+  two_factor_required?: boolean;
+  reauth_required?: boolean;
+  /** 재인증 방법: 2FA를 켠 관리자는 otp, 아니면 password */
+  reauth_method?: 'otp' | 'password';
 }
 
 export interface CatalogPermission {
@@ -209,3 +215,16 @@ export const AUDIT_RESULT_LABEL: Record<string, string> = {
   WOULD_DENY: '권한 밖(기록만)',
   ERROR: '오류',
 };
+
+export const requestReauth = async (body: { code?: string; password?: string }) =>
+  (await api.post<{ reauth_token: string; expires_at: string }>(`${BASE}/me/reauth`, body)).data;
+
+export interface TwoFactorSetup {
+  secret: string;
+  qr_uri: string;
+  backup_codes: string[];
+}
+
+export const setupTwoFactor = async () => (await api.post<TwoFactorSetup>('/v1/auth/2fa/setup')).data;
+
+export const verifyTwoFactor = async (code: string) => (await api.post('/v1/auth/2fa/verify', { code })).data;
