@@ -146,7 +146,7 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("schedule", "대회", "스케줄 관리(휴장일 포함)", ("competition-schedule",)),
     Resource("hedge_review", "대회", "양방향 거래 검토", ("hedge-review",)),
     Resource("member", "트레이더 관리", "회원 목록·상세", ("member-list", "member-detail")),
-    Resource("member_pii", "트레이더 관리", "회원 개인정보 보기(이메일·전화·지갑·계좌)", ()),
+    Resource("member_pii", "트레이더 관리", "회원 개인정보 보기(이메일·전화·주소)", ()),
     Resource("partner_member", "트레이더 관리", "제휴사 회원", ("partner-members",)),
     Resource("trading_account", "트레이더 관리", "계좌 관리", ("challenge-account", "funded-account", "live-account", "demo-account")),
     Resource("violation", "트레이더 관리", "규정 위반 이력", ("violations",)),

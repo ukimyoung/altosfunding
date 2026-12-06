@@ -142,8 +142,9 @@ class Settings(BaseSettings):
     # 같은 시기 다른 챌린지 계좌 거래와 비교해 짝을 기록한다. 결정은 관리자가 한다 (시스템이 상태를 바꾸지 않음). 0이면 끔.
     hedge_check_seconds: float = 60
     # 백오피스 역할별 권한(RBAC, 2026-12-06 사용자 결정). shadow = 권한이 없어도 막지 않고 감사 로그에 '막았을 요청'으로만
-    # 남긴다 (1~3단계). enforce = 권한이 없으면 403 permission_denied. 바꾸면 재배포 없이 Render 환경변수로 되돌릴 수 있다.
-    rbac_mode: str = "shadow"
+    # 남긴다 (1~4단계). enforce = 권한이 없으면 403 permission_denied. 5단계(2026-12-06 사용자 승인)부터 기본 enforce.
+    # 문제가 생기면 재배포 없이 Render 환경변수 RBAC_MODE=shadow로 되돌릴 수 있다.
+    rbac_mode: str = "enforce"
     # 관리자 감사 로그: 이 개월 수가 지난 행은 Worker가 보관 표(admin_audit_logs_archive)로 옮긴다 (삭제 안 함,
     # 2026-12-06 사용자 결정 3개월). 확인 주기(초), 0이면 끔.
     audit_log_online_months: int = 3

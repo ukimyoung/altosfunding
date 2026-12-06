@@ -29,6 +29,8 @@ os.environ["HEDGE_CHECK_SECONDS"] = "0"
 # RBAC 4단계 보안(관리자 웹 로그인 금지·재인증)은 기존 테스트에서는 끄고, tests/test_rbac_security.py에서 켜서 확인한다.
 os.environ["ADMIN_WEB_LOGIN_BLOCKED"] = "false"
 os.environ["ADMIN_REAUTH_REQUIRED"] = "false"
+# 기존 테스트는 역할 없이 role=ADMIN만 준 관리자로 관리자 API를 부른다. 권한 검사는 test_rbac*에서 enforce로 따로 확인한다.
+os.environ["RBAC_MODE"] = "shadow"
 
 
 def _asyncpg_dsn(url: str) -> str:

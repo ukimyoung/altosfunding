@@ -228,3 +228,10 @@ def test_audit_logs_are_append_only(client, member):  # noqa: F811
         run_sql("update core.admin_audit_logs set result = 'ALLOWED'")
     with pytest.raises(Exception, match="append-only"):
         run_sql("delete from core.admin_audit_logs")
+
+
+def test_rbac_mode_defaults_to_enforce():
+    """5단계(2026-12-06)부터 기본은 enforce. 테스트 환경만 conftest에서 shadow로 둔다."""
+    from app.config import Settings
+
+    assert Settings.model_fields["rbac_mode"].default == "enforce"
