@@ -27,7 +27,9 @@ from app.models import (
 )
 from app.services import member_relations
 
-LEVELS = range(1, 41)
+LEVELS = range(1, 41)  # 커미션 비율이 있는 레벨
+NONE_LEVEL = 0  # 백오피스 'NONE': IB로 등록됐지만 레벨 없음 → 비율 0%로 계산 (2026-12-06)
+PROFILE_LEVELS = range(NONE_LEVEL, 41)
 STATUSES = ("ACTIVE", "INACTIVE", "BANNED")
 ACTIVE, INACTIVE, BANNED = STATUSES
 RATE_STEP = Decimal("0.0001")
@@ -311,8 +313,8 @@ def _check_status(status: str) -> str:
 
 
 async def add_partner(session: AsyncSession, *, user_id: uuid.UUID, level: int, status: str, actor: User) -> IbProfile:
-    if level not in LEVELS:
-        raise AppError(422, "invalid_level", "레벨은 1~40이어야 합니다.")
+    if level not in PROFILE_LEVELS:
+        raise AppError(422, "invalid_level", "레벨은 NONE(0) 또는 1~40이어야 합니다.")
     status = _check_status(status)
     user = await session.get(User, user_id)
     if user is None or user.status == "WITHDRAWN":
@@ -340,8 +342,8 @@ async def update_partner(
     profile = await _get_profile(session, user_id, lock=True)
     new_level = profile.level if level is None else level
     new_status = profile.status if status is None else _check_status(status)
-    if new_level not in LEVELS:
-        raise AppError(422, "invalid_level", "레벨은 1~40이어야 합니다.")
+    if new_level not in PROFILE_LEVELS:
+        raise AppError(422, "invalid_level", "레벨은 NONE(0) 또는 1~40이어야 합니다.")
     if profile.status == BANNED and new_status != BANNED:
         raise AppError(409, "ib_banned", "영구정지된 IB는 다시 활성화할 수 없습니다.")
     if new_level == profile.level and new_status == profile.status:

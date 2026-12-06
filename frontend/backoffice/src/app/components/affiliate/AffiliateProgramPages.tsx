@@ -57,6 +57,11 @@ import {
 import type { CommissionFlow, CommissionItem, IbCandidate, IbPartner, IbStatus, NetworkNode } from "../../../api/affiliate";
 
 type ToastHandler = (message: string, type?: "success" | "warning") => void;
+// IB 레벨 0 = NONE (IB로 등록됐지만 레벨 없음, 커미션 0%). 2026-12-06
+const NONE_LEVEL = 0;
+const levelText = (level: number | null | undefined) => (level == null ? "-" : level === NONE_LEVEL ? "NONE" : `Level ${level}`);
+const LEVEL_OPTIONS = [NONE_LEVEL, ...Array.from({ length: 40 }, (_, i) => i + 1)];
+
 type PartnerStatus = "Active" | "Suspended" | "Withdrawn" | "Blacklist";
 type PartnerStatusFilter = "All" | "Active" | "Inactive" | "PermanentlySuspended";
 type NetworkStatus = "Active" | "Inactive" | "PermanentlySuspended";
@@ -154,7 +159,7 @@ function toNetworkTreeNode(node: NetworkNode, rootDepth = node.depth): NetworkTr
     name: displayName(node),
     email: node.email,
     userType: node.is_ib
-      ? `${node.depth === rootDepth ? "IB" : "Downline IB"} - Level ${node.level}`
+      ? `${node.depth === rootDepth ? "IB" : "Downline IB"} - ${levelText(node.level)}`
       : "Direct User",
     status: nodeStatus(node),
     generatedVolume: "",
@@ -239,7 +244,7 @@ function TreeView({ node, t, depth = 0, compact = false }: { node: TreeNode; t: 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
             <span style={{ color: t.text, fontSize: 12, fontWeight: 650 }}>{node.name}</span>
-            <span style={{ color: node.level != null ? t.accent : t.textHint, fontSize: 10, fontWeight: 700 }}>{node.level != null ? `LV.${node.level}` : "일반 회원"}</span>
+            <span style={{ color: node.level != null ? t.accent : t.textHint, fontSize: 10, fontWeight: 700 }}>{node.level != null ? (node.level === NONE_LEVEL ? "NONE" : `LV.${node.level}`) : "일반 회원"}</span>
           </div>
           <div style={{ color: t.textHint, fontSize: 10, marginTop: 2, fontFamily: "'DM Mono',monospace" }}>{node.id} · 커미션 {node.volume}</div>
         </div>
@@ -345,7 +350,7 @@ function PartnerDrawer({ partner, t, onClose }: { partner: Partner; t: T; onClos
             {[
               ["연락처", partner.phone],
               ["이메일", partner.email],
-              ["커미션레벨", `Level ${partner.level}`],
+              ["커미션레벨", levelText(partner.level)],
               ["누적 커미션", usd(partner.commission)],
             ].map(([label, value]) => (
               <div key={label} style={{ padding: "12px 13px", borderRadius: 9, background: t.surface2, border: `1px solid ${t.border}` }}>
@@ -477,7 +482,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
               초기 IB 레벨
               <select value={level} onChange={event => setLevel(Number(event.target.value))} style={{ ...inputStyle, padding: "0 10px" }}>
-                {Array.from({ length: 40 }, (_, i) => <option key={i + 1} value={i + 1}>Level {i + 1}</option>)}
+                {LEVEL_OPTIONS.map(value => <option key={value} value={value}>{levelText(value)}</option>)}
               </select>
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
@@ -635,7 +640,7 @@ function EditPartnerModal({ partner, t, onClose, onSave }: { partner: Partner; t
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
               IB 레벨
               <select value={level} onChange={event => setLevel(Number(event.target.value))} style={{ ...inputStyle, padding: "0 10px", cursor: "pointer" }}>
-                {Array.from({ length: 40 }, (_, index) => <option key={index + 1} value={index + 1}>Level {index + 1}</option>)}
+                {LEVEL_OPTIONS.map(value => <option key={value} value={value}>{levelText(value)}</option>)}
               </select>
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
@@ -795,7 +800,7 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
                   </td>
                   <td style={{ ...td, color: p.uplineId ? t.textSec : t.textHint, fontFamily: "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.uplineId ? formatUid(p.uplineId) : "-"}</td>
                   <td style={{ ...td, color: p.downlineIbId ? t.textSec : t.textHint, fontFamily: "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.downlineIbId ? formatUid(p.downlineIbId) : "-"}{p.downlineIbCount > 1 && <span style={{ color: t.textHint, marginLeft: 4, fontFamily: "'Noto Sans KR',sans-serif" }}>외 {p.downlineIbCount - 1}</span>}</td>
-                  <td style={td}><span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 9px", borderRadius: 7, border: `1px solid ${t.accentBd}`, background: t.accentBg, color: t.accent, fontSize: 11, fontWeight: 700 }}>Level {p.level}</span></td>
+                  <td style={td}><span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 9px", borderRadius: 7, border: `1px solid ${t.accentBd}`, background: t.accentBg, color: t.accent, fontSize: 11, fontWeight: 700 }}>{levelText(p.level)}</span></td>
                   <td style={td}><span style={{ fontWeight: 650 }}>{p.downline}</span><span style={{ color: t.textHint, marginLeft: 3 }}>명</span></td>
                   <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{p.registeredAt}</td>
                   <td style={td}><StatusBadge status={p.status} /></td>
@@ -874,7 +879,7 @@ export function AffiliateNetworkPage({ dark, onToast }: { dark: boolean; onToast
     .then(res => {
       const members = res.items.map(p => ({
         id: uidLabel(p.uid), userId: p.user_id, isIb: true, name: displayName(p), email: p.email,
-        userType: `IB - Level ${p.level}`, status: (p.status === "ACTIVE" ? "Active" : p.status === "BANNED" ? "PermanentlySuspended" : "Inactive") as NetworkStatus,
+        userType: `IB - ${levelText(p.level)}`, status: (p.status === "ACTIVE" ? "Active" : p.status === "BANNED" ? "PermanentlySuspended" : "Inactive") as NetworkStatus,
         generatedVolume: "", commission: "",
       }));
       setRelocationMembers(members);
@@ -1323,7 +1328,7 @@ export function AffiliateCommissionFlowPage({ dark, onToast }: { dark: boolean; 
                   uid: uidLabel(line.member?.uid),
                   name: displayName(line.member),
                   step: `${line.depth}차 상위${line.is_ib ? " IB" : " 회원"}${line.depth === 1 ? " · Direct" : ""}`,
-                  level: line.level != null ? `Level ${line.level}` : "일반 회원",
+                  level: line.level != null ? levelText(line.level) : "일반 회원",
                   rate: skipped ? "-" : `${pct(line.applied_rate)} (${pct(line.level_rate)} − ${pct(line.prev_max_rate)})`,
                   amount: skipped ? "-" : usd(line.amount),
                   width: Math.max(540, 620 - (flowLines.length - 1 - index) * 20),
@@ -1413,7 +1418,7 @@ function toCommissionRow(item: CommissionItem) {
     member: displayName(item.ib),
     email: item.ib?.email ?? "",
     ibNumber: uidLabel(item.ib?.uid),
-    userType: `${item.depth}차 상위 IB - Level ${item.level ?? "-"}`,
+    userType: `${item.depth}차 상위 IB - ${levelText(item.level)}`,
     accountType: item.product_name ?? "-",
     orderId: item.order_id,
     buyer: `${displayName(item.buyer)} · ${uidLabel(item.buyer?.uid)}`,
