@@ -1,6 +1,16 @@
 import type { RewardTranslations } from './types';
 
 export const rewardEn: RewardTranslations = {
+  tabReferralReward: 'Referral Rewards',
+  tabMileageReward: 'Mileage Rewards',
+  mileageHistory: 'Mileage Reward History',
+  mileageHistorySubtitle: 'View your mileage earned and used.',
+  mileageEarned: 'Earned',
+  mileageUsed: 'Used',
+  mileageExpired: 'Expired',
+  mileageStatusCancelled: 'Cancelled',
+  mileageComingSoon: 'Coming soon',
+
   rewardHistory: 'Reward History',
   rewardHistorySubtitle: 'Track all your earnings and reward sources',
 

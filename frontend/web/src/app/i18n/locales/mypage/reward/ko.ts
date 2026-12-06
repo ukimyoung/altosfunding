@@ -1,6 +1,16 @@
 import type { RewardTranslations } from './types';
 
 export const rewardKo: RewardTranslations = {
+  tabReferralReward: '레퍼럴 리워드',
+  tabMileageReward: '마일리지 리워드',
+  mileageHistory: '마일리지 리워드 내역',
+  mileageHistorySubtitle: '마일리지 적립 및 사용 내역을 확인하세요.',
+  mileageEarned: '적립',
+  mileageUsed: '사용',
+  mileageExpired: '소멸',
+  mileageStatusCancelled: '취소',
+  mileageComingSoon: '추가 예정',
+
   rewardHistory: '리워드 내역',
   rewardHistorySubtitle: '모든 수익 및 리워드 발생 출처를 확인하세요.',
 
