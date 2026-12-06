@@ -25,6 +25,8 @@ export interface HelpArticleSection {
   narrow?: boolean;
   buttonLabel?: string;
   href?: string;
+  // p 본문 안에서 text와 똑같은 문구를 찾아 외부 링크(새 탭)로 바꾼다.
+  links?: Array<{ text: string; href: string }>;
 }
 
 export interface HelpArticle {
