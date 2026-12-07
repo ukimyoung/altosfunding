@@ -71,6 +71,12 @@ class P(StrEnum):
     IB_RATE_VIEW = "ib_rate.view"
     IB_RATE_UPDATE = "ib_rate.update"
 
+    # 제휴 프로그램(파트너): 제휴사별 메뉴 (2026-12-07 사용자 결정)
+    PARTNER_10POWER_NETWORK_VIEW = "partner_10power_network.view"
+    PARTNER_10POWER_NETWORK_UPDATE = "partner_10power_network.update"
+    PARTNER_XNSOFT_NETWORK_VIEW = "partner_xnsoft_network.view"
+    PARTNER_XNSOFT_NETWORK_UPDATE = "partner_xnsoft_network.update"
+
     # 운영 관리
     NOTICE_VIEW = "notice.view"
     NOTICE_CREATE = "notice.create"
@@ -158,6 +164,8 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("ib_network", "재무/정산", "네트워크 및 조직도 관리", ("affiliate-network",)),
     Resource("ib_commission", "재무/정산", "커미션 상세·플로우", ("affiliate-commission-detail", "affiliate-commission-flow")),
     Resource("ib_rate", "재무/정산", "커미션 비율·마케팅 비율", ("affiliate-commission-rates", "marketing-rate-management")),
+    Resource("partner_10power_network", "제휴 프로그램(파트너)", "파트너(10power) · 네트워크 및 조직도 관리", ("partner-10power-network",)),
+    Resource("partner_xnsoft_network", "제휴 프로그램(파트너)", "파트너(xnsoft) · 네트워크 및 조직도 관리", ("partner-xnsoft-network",)),
     Resource("notice", "운영 관리", "공지사항", ("notice-list",)),
     Resource("popup", "운영 관리", "마케팅 팝업 관리", ("marketing-popup",)),
     Resource("reward", "운영 관리", "리워드/래퍼럴 관리", ("reward-referral",)),
@@ -177,6 +185,12 @@ RESOURCES: tuple[Resource, ...] = (
 
 RESOURCE_BY_KEY = {r.key: r for r in RESOURCES}
 
+# 제휴 프로그램(파트너) 메뉴: 제휴사 코드(partner_members.site) → (조회, 수정) 권한
+PARTNER_NETWORK_PERMS: dict[str, tuple[P, P]] = {
+    "10power": (P.PARTNER_10POWER_NETWORK_VIEW, P.PARTNER_10POWER_NETWORK_UPDATE),
+    "xnsoft": (P.PARTNER_XNSOFT_NETWORK_VIEW, P.PARTNER_XNSOFT_NETWORK_UPDATE),
+}
+
 # 돈·계정·권한에 직접 영향을 주는 권한 (Matrix에서 빨간 점, 3단계 이후 재인증 대상 후보)
 SENSITIVE: frozenset[P] = frozenset(
     {
@@ -189,6 +203,8 @@ SENSITIVE: frozenset[P] = frozenset(
         P.REWARD_APPROVE,
         P.IB_NETWORK_UPDATE,
         P.IB_RATE_UPDATE,
+        P.PARTNER_10POWER_NETWORK_UPDATE,
+        P.PARTNER_XNSOFT_NETWORK_UPDATE,
         P.FEE_SETTING_UPDATE,
         P.KRW_SETTING_UPDATE,
         P.EMAIL_EXECUTE,

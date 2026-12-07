@@ -585,6 +585,8 @@ async def network(session: AsyncSession, root: User) -> dict:
         profile = profiles.get(uid)
         nodes[uid] = {
             **_user_brief(user),
+            # 제휴사 회원 Member ID (탈퇴한 제휴 회원은 탈퇴 전 값). 일반 회원은 null.
+            "partner_member_id": user.partner_member_id or user.withdrawn_partner_member_id,
             "depth": r.depth,
             "is_ib": profile is not None,
             "level": profile.level if profile else None,

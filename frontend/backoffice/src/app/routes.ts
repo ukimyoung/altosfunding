@@ -48,6 +48,8 @@ import {
   AffiliateCommissionFlowPage,
   AffiliateCommissionRatePage,
   AffiliateNetworkPage,
+  Partner10powerNetworkPage,
+  PartnerXnsoftNetworkPage,
   IbPartnerManagementPage,
 } from './pages/affiliate/AffiliatePages';
 import { MarketingRatePage } from './pages/affiliate/MarketingRatePage';
@@ -191,6 +193,14 @@ export const router = createBrowserRouter([
       {
         path: appPath(ROUTE_BY_PAGE_ID['affiliate-network']),
         Component: AffiliateNetworkPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['partner-10power-network']),
+        Component: Partner10powerNetworkPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['partner-xnsoft-network']),
+        Component: PartnerXnsoftNetworkPage,
       },
       {
         path: appPath(ROUTE_BY_PAGE_ID['affiliate-commission-detail']),

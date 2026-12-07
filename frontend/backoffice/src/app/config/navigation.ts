@@ -123,6 +123,26 @@ export const NAV: NavSection[] = [
     ],
   },
   {
+    // 제휴사별 파트너 메뉴 (2026-12-07 사용자 결정). 화면은 '제휴 프로그램 > 네트워크 및 조직도 관리'와 같다.
+    sectionLabel: '제휴 프로그램(파트너)',
+    items: [
+      {
+        id: 'partner-10power',
+        label: '파트너(10power)',
+        icon: Handshake,
+        expandable: true,
+        children: [{ id: 'partner-10power-network', label: '네트워크 및 조직도 관리' }],
+      },
+      {
+        id: 'partner-xnsoft',
+        label: '파트너(xnsoft)',
+        icon: Handshake,
+        expandable: true,
+        children: [{ id: 'partner-xnsoft-network', label: '네트워크 및 조직도 관리' }],
+      },
+    ],
+  },
+  {
     sectionLabel: '운영 관리',
     items: [
       { id: 'notice-list', label: '공지사항', icon: Bell },
@@ -202,6 +222,8 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'affiliate-commission-flow': 'ib_commission.view',
   'affiliate-commission-rates': 'ib_rate.view',
   'marketing-rate-management': 'ib_rate.view',
+  'partner-10power-network': 'partner_10power_network.view',
+  'partner-xnsoft-network': 'partner_xnsoft_network.view',
   'notice-list': 'notice.view',
   'marketing-popup': 'popup.view',
   'reward-referral': 'reward.view',
@@ -258,6 +280,10 @@ export const BC: Record<string, { parts: string[] }> = {
   'affiliate-commission-flow': { parts: ['재무/정산', '제휴 프로그램', '커미션 플로우'] },
   'affiliate-commission-rates': { parts: ['재무/정산', '제휴 프로그램', '커미션 비율 관리'] },
   // 'asset-settlement': { parts: ['재무/정산', '어셋현황 및 정산요청'] },
+  'partner-10power': { parts: ['제휴 프로그램(파트너)', '파트너(10power)'] },
+  'partner-10power-network': { parts: ['제휴 프로그램(파트너)', '파트너(10power)', '네트워크 및 조직도 관리'] },
+  'partner-xnsoft': { parts: ['제휴 프로그램(파트너)', '파트너(xnsoft)'] },
+  'partner-xnsoft-network': { parts: ['제휴 프로그램(파트너)', '파트너(xnsoft)', '네트워크 및 조직도 관리'] },
   'notice-list': { parts: ['운영 관리', '공지사항'] },
   'marketing-popup': { parts: ['운영 관리', '마케팅 팝업 관리'] },
   'reward-referral': { parts: ['운영 관리', '리워드/래퍼럴 관리'] },
@@ -314,6 +340,8 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'affiliate-commission-flow': '/affiliate/commission-flow',
   'affiliate-commission-rates': '/affiliate/commission-rates',
   'asset-settlement': '/asset-settlement',
+  'partner-10power-network': '/partner/10power/network',
+  'partner-xnsoft-network': '/partner/xnsoft/network',
   'notice-list': '/notice-list',
   'marketing-popup': '/marketing-popup',
   'reward-referral': '/reward-referral',

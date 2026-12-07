@@ -15,7 +15,7 @@ from app.config import settings
 from app.db import get_session
 from app.errors import AppError
 from app.models import User
-from app.permissions import P
+from app.permissions import PARTNER_NETWORK_PERMS, P
 from app.services import rbac, tokens
 from app.services.email import EmailSender, get_email_sender
 
@@ -171,6 +171,21 @@ def require_platform_config_perm(write: bool):
     dependency.permission = (  # type: ignore[attr-defined]
         (P.DEMO_OPTION_UPDATE, P.SYSTEM_UPDATE) if write else (P.DEMO_OPTION_VIEW, P.SYSTEM_VIEW)
     )
+    return dependency
+
+
+def require_partner_network_perm(write: bool):
+    """/admin/partner-network/{site}: 제휴사마다 메뉴·권한이 다르다 (파트너(10power)·파트너(xnsoft))."""
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        perms = PARTNER_NETWORK_PERMS.get(request.path_params.get("site", ""))
+        if perms is None:
+            raise AppError(404, "partner_site_not_found", "알 수 없는 제휴사입니다.")
+        return await _check(request, session, user, perms[1 if write else 0].value, False)
+
+    dependency.__name__ = "require_perm[partner_network]"
+    dependency.reauth = False  # type: ignore[attr-defined]
+    dependency.permission = tuple(p[1 if write else 0] for p in PARTNER_NETWORK_PERMS.values())  # type: ignore[attr-defined]
     return dependency
 
 
