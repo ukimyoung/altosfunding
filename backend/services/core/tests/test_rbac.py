@@ -96,7 +96,10 @@ def test_default_roles(db):
         keys = {r["permission_key"] for r in run_sql(
             "select permission_key from core.admin_role_permissions p join core.admin_roles r on r.id = p.role_id "
             "where r.code = $1", f"partner_{site}")}
-        assert keys == {f"partner_{site}_network.view", f"partner_{site}_network.update"}
+        assert keys == {
+            f"partner_{site}_network.view", f"partner_{site}_network.update",
+            f"partner_{site}_ib.view", f"partner_{site}_ib.create", f"partner_{site}_ib.update",
+        }
     assert codes["super_admin"]["is_system"] is True
     assert codes["affiliate"]["name"] == "제휴 관리자"
     keys = {r["permission_key"] for r in run_sql(

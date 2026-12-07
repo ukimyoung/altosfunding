@@ -59,7 +59,7 @@ import {
   updatePartner,
   usd,
 } from "../../../api/affiliate";
-import type { CommissionFlow, CommissionItem, IbCandidate, IbPartner, IbStatus, NetworkNode, PartnerNetworkMember, PartnerSite } from "../../../api/affiliate";
+import type { CommissionFlow, CommissionItem, IbCandidate, IbPartner, IbStatus, NetworkNode, PartnerNetworkMember, PartnerSite, UserBrief } from "../../../api/affiliate";
 
 type ToastHandler = (message: string, type?: "success" | "warning") => void;
 // IB 레벨 0 = NONE (IB로 등록됐지만 레벨 없음, 커미션 0%). 2026-12-06
@@ -106,8 +106,13 @@ interface Partner {
   name: string;
   phone: string;
   email: string;
+  /** 파트너 메뉴: 이메일 대신 제휴사 Member ID */
+  memberId?: string | null;
   uplineId: string | null;
   downlineIbId: string | null;
+  /** 파트너 메뉴: 상위·첫 하위 IB가 범위 밖 회원 */
+  uplineMasked?: boolean;
+  downlineIbMasked?: boolean;
   downlineIbCount: number;
   level: number;
   status: PartnerStatus;
@@ -122,6 +127,7 @@ interface TreeNode {
   level: number | null;
   status: PartnerStatus;
   volume: string;
+  masked?: boolean;
   children?: TreeNode[];
 }
 
@@ -153,6 +159,9 @@ const PARTNER_STATUS: Record<IbStatus, PartnerStatus> = { ACTIVE: "Active", INAC
 const STATUS_TO_API: Record<PartnerStatus, IbStatus> = { Active: "ACTIVE", Suspended: "INACTIVE", Withdrawn: "INACTIVE", Blacklist: "BANNED" };
 const FILTER_TO_API: Record<PartnerStatusFilter, IbStatus | undefined> = { All: undefined, Active: "ACTIVE", Inactive: "INACTIVE", PermanentlySuspended: "BANNED" };
 
+const MASKED_LABEL = "범위 밖 회원";
+const briefLabel = (b: UserBrief | null | undefined) => (b ? (b.masked ? MASKED_LABEL : uidLabel(b.uid)) : null);
+
 function toPartner(p: IbPartner): Partner {
   return {
     id: uidLabel(p.uid),
@@ -160,8 +169,11 @@ function toPartner(p: IbPartner): Partner {
     name: displayName(p),
     phone: p.phone || "-",
     email: p.email,
-    uplineId: p.upline ? uidLabel(p.upline.uid) : null,
-    downlineIbId: p.downline_ibs[0] ? uidLabel(p.downline_ibs[0].uid) : null,
+    memberId: p.partner_member_id,
+    uplineId: briefLabel(p.upline),
+    downlineIbId: briefLabel(p.downline_ibs[0]),
+    uplineMasked: Boolean(p.upline?.masked),
+    downlineIbMasked: Boolean(p.downline_ibs[0]?.masked),
     downlineIbCount: p.downline_ib_count,
     level: p.level,
     status: PARTNER_STATUS[p.status],
@@ -176,15 +188,17 @@ function nodeStatus(node: NetworkNode): NetworkStatus {
   return node.member_status === "ACTIVE" ? "Active" : "Inactive";
 }
 
-function toTreeNode(node: NetworkNode): TreeNode {
+function toTreeNode(node: NetworkNode, path = "0"): TreeNode {
   const status = nodeStatus(node);
   return {
-    id: uidLabel(node.uid),
-    name: displayName(node),
-    level: node.level,
+    // 범위 밖 회원은 UID가 없어 위치로 키를 만든다
+    id: node.masked ? `masked-${path}` : uidLabel(node.uid),
+    name: node.masked ? MASKED_LABEL : displayName(node),
+    level: node.masked ? null : node.level,
     status: status === "Active" ? "Active" : status === "PermanentlySuspended" ? "Blacklist" : "Suspended",
     volume: usd(node.commission_total),
-    children: node.children.map(toTreeNode),
+    masked: node.masked,
+    children: node.children.map((child, i) => toTreeNode(child, `${path}-${i}`)),
   };
 }
 
@@ -306,16 +320,18 @@ function TreeView({ node, t, depth = 0, compact = false }: { node: TreeNode; t: 
       <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 9, padding: compact ? "8px 10px" : "10px 12px", marginLeft: depth * 25, borderRadius: 9, border: `1px solid ${depth === 0 ? t.accentBd : t.border}`, background: depth === 0 ? t.accentBg : t.surface, marginBottom: 6 }}>
         {depth > 0 && <span style={{ position: "absolute", left: -14, top: -8, width: 14, height: 26, borderLeft: `1px solid ${t.border2}`, borderBottom: `1px solid ${t.border2}`, borderBottomLeftRadius: 6 }} />}
         <button onClick={() => setOpen(v => !v)} disabled={!hasChildren} style={{ width: 22, height: 22, border: "none", background: "transparent", padding: 0, color: hasChildren ? t.accent : t.textHint, display: "flex", alignItems: "center", justifyContent: "center", cursor: hasChildren ? "pointer" : "default" }}>
-          {hasChildren ? (open ? <FolderOpen size={17} /> : <Folder size={17} />) : <UserRound size={16} />}
+          {node.masked ? <Lock size={15} /> : hasChildren ? (open ? <FolderOpen size={17} /> : <Folder size={17} />) : <UserRound size={16} />}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-            <span style={{ color: t.text, fontSize: 12, fontWeight: 650 }}>{node.name}</span>
-            <span style={{ color: node.level != null ? t.accent : t.textHint, fontSize: 10, fontWeight: 700 }}>{node.level != null ? (node.level === NONE_LEVEL ? "NONE" : `LV.${node.level}`) : "일반 회원"}</span>
+            <span style={{ color: node.masked ? t.textHint : t.text, fontSize: 12, fontWeight: 650 }}>{node.name}</span>
+            {!node.masked && <span style={{ color: node.level != null ? t.accent : t.textHint, fontSize: 10, fontWeight: 700 }}>{node.level != null ? (node.level === NONE_LEVEL ? "NONE" : `LV.${node.level}`) : "일반 회원"}</span>}
           </div>
-          <div style={{ color: t.textHint, fontSize: 10, marginTop: 2, fontFamily: "'DM Mono',monospace" }}>{node.id} · 커미션 {node.volume}</div>
+          {node.masked
+            ? <div style={{ color: t.textHint, fontSize: 10, marginTop: 2 }}>다른 제휴사 또는 일반 회원</div>
+            : <div style={{ color: t.textHint, fontSize: 10, marginTop: 2, fontFamily: "'DM Mono',monospace" }}>{node.id} · 커미션 {node.volume}</div>}
         </div>
-        <StatusBadge status={node.status} />
+        {!node.masked && <StatusBadge status={node.status} />}
         {hasChildren && <ChevronDown size={14} color={t.textHint} style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s" }} />}
       </div>
       {open && node.children?.map(child => <TreeView key={child.id} node={child} t={t} depth={depth + 1} compact={compact} />)}
@@ -388,16 +404,20 @@ function NetworkTreeTable({ root }: { root: NetworkTreeNode }) {
   );
 }
 
-function PartnerDrawer({ partner, t, onClose }: { partner: Partner; t: T; onClose: () => void }) {
+function PartnerDrawer({ partner, t, onClose, partnerSite }: { partner: Partner; t: T; onClose: () => void; partnerSite?: PartnerSite }) {
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [treeError, setTreeError] = useState("");
   useEffect(() => {
     let alive = true;
-    getNetwork({ user_id: partner.userId })
-      .then(res => { if (alive) setTree(toTreeNode(res.root)); })
+    (partnerSite ? getPartnerNetwork(partnerSite, { user_id: partner.userId }) : getNetwork({ user_id: partner.userId }))
+      .then(res => { if (alive && res.root) setTree(toTreeNode(res.root)); })
       .catch(error => { if (alive) setTreeError(apiErrorMessage(error, "조직도를 불러오지 못했습니다.")); });
     return () => { alive = false; };
-  }, [partner.userId]);
+  }, [partner.userId, partnerSite]);
+  // 파트너 메뉴: 이메일 대신 Member ID, 연락처는 표시하지 않음 (2026-12-07 사용자 결정)
+  const infoRows: [string, string][] = partnerSite
+    ? [["Member ID", partner.memberId || "-"], ["커미션레벨", levelText(partner.level)], ["누적 커미션", usd(partner.commission)]]
+    : [["연락처", partner.phone], ["이메일", partner.email], ["커미션레벨", levelText(partner.level)], ["누적 커미션", usd(partner.commission)]];
   return (
     <>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.38)", zIndex: 900 }} />
@@ -419,12 +439,7 @@ function PartnerDrawer({ partner, t, onClose }: { partner: Partner; t: T; onClos
             <StatusBadge status={partner.status} />
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: "18px 0 22px" }}>
-            {[
-              ["연락처", partner.phone],
-              ["이메일", partner.email],
-              ["커미션레벨", levelText(partner.level)],
-              ["누적 커미션", usd(partner.commission)],
-            ].map(([label, value]) => (
+            {infoRows.map(([label, value]) => (
               <div key={label} style={{ padding: "12px 13px", borderRadius: 9, background: t.surface2, border: `1px solid ${t.border}` }}>
                 <div style={{ color: t.textHint, fontSize: 10, marginBottom: 5 }}>{label}</div>
                 <div style={{ color: t.text, fontSize: 12, fontWeight: 550, wordBreak: "break-all" }}>{value}</div>
@@ -447,7 +462,7 @@ function PartnerDrawer({ partner, t, onClose }: { partner: Partner; t: T; onClos
   );
 }
 
-function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () => void; onSave: () => void; onToast: ToastHandler }) {
+function AddPartnerModal({ t, onClose, onSave, onToast, partnerSite }: { t: T; onClose: () => void; onSave: () => void; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const [memberQuery, setMemberQuery] = useState("");
   const [results, setResults] = useState<IbCandidate[]>([]);
   const [searched, setSearched] = useState(false);
@@ -478,7 +493,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
   function handleSearch() {
     const query = memberQuery.trim();
     if (!query) return;
-    searchCandidates(query)
+    searchCandidates(query, partnerSite)
       .then(items => { setResults(items); setSearched(true); })
       .catch(error => onToast(apiErrorMessage(error, "회원 검색에 실패했습니다."), "warning"));
   }
@@ -499,7 +514,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
       return;
     }
     setSaving(true);
-    addPartner({ user_id: selectedMemberId, level, status })
+    addPartner({ user_id: selectedMemberId, level, status }, partnerSite)
       .then(() => onSave())
       .catch(error => onToast(apiErrorMessage(error, "IB 파트너 등록에 실패했습니다."), "warning"))
       .finally(() => { setSaving(false); setConfirmOpen(false); });
@@ -523,7 +538,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
                   value={memberQuery}
                   onChange={event => setMemberQuery(event.target.value)}
                   onKeyDown={event => event.key === "Enter" && handleSearch()}
-                  placeholder="회원 이름, 이메일 또는 UID 입력"
+                  placeholder={partnerSite ? "회원 이름, 이메일, UID 또는 Member ID 입력" : "회원 이름, 이메일 또는 UID 입력"}
                   style={{ ...inputStyle, width: "100%", paddingLeft: 34 }}
                 />
               </div>
@@ -535,13 +550,13 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
                 return (
                   <div key={member.user_id} style={{ padding: "10px 11px", borderRadius: 9, border: `1px solid ${selected ? t.accentBd : t.border}`, background: selected ? t.accentBg : t.surface2, display: "grid", gridTemplateColumns: "minmax(100px,.8fr) minmax(180px,1.5fr) minmax(88px,.7fr) auto", alignItems: "center", gap: 10 }}>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, fontWeight: 650, color: t.text }}>{displayName(member)}</span>
-                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: t.textHint }}>{member.email}</span>
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: t.textHint }}>{partnerSite ? member.partner_member_id || "-" : member.email}</span>
                     <span style={{ whiteSpace: "nowrap", fontSize: 10, color: t.textSec, fontFamily: "'DM Mono',monospace" }}>{uidLabel(member.uid)}</span>
                     <button onClick={() => handleSelectMember(member)} disabled={member.is_ib} style={{ height: 28, padding: "0 11px", borderRadius: 7, border: `1px solid ${selected ? t.accent : t.border2}`, background: selected ? t.accent : t.surface, color: selected ? "#fff" : t.textSec, fontSize: 10, fontWeight: 650, cursor: member.is_ib ? "not-allowed" : "pointer", opacity: member.is_ib ? 0.5 : 1 }}>{member.is_ib ? "IB 등록됨" : selected ? "선택됨" : "선택"}</button>
                   </div>
                 );
               })}
-              {results.length === 0 && <div style={{ padding: "22px 12px", borderRadius: 9, background: t.surface2, color: t.textHint, textAlign: "center", fontSize: 11 }}>{searched ? "검색 결과가 없습니다." : "회원 이름, 이메일 또는 UID로 검색하세요."}</div>}
+              {results.length === 0 && <div style={{ padding: "22px 12px", borderRadius: 9, background: t.surface2, color: t.textHint, textAlign: "center", fontSize: 11 }}>{searched ? "검색 결과가 없습니다." : partnerSite ? `${partnerSite} 제휴 회원을 이름, 이메일, UID 또는 Member ID로 검색하세요.` : "회원 이름, 이메일 또는 UID로 검색하세요."}</div>}
             </div>
           </section>
 
@@ -568,7 +583,7 @@ function AddPartnerModal({ t, onClose, onSave, onToast }: { t: T; onClose: () =>
             <label style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6, color: t.textSec, fontSize: 11 }}>
               Upline
               <input
-                value={selectedMember ? (selectedMember.upline ? `${displayName(selectedMember.upline)} · ${uidLabel(selectedMember.upline.uid)}` : "Upline 없음 (Root)") : ""}
+                value={selectedMember ? (selectedMember.upline ? (selectedMember.upline.masked ? MASKED_LABEL : `${displayName(selectedMember.upline)} · ${uidLabel(selectedMember.upline.uid)}`) : "Upline 없음 (Root)") : ""}
                 readOnly
                 placeholder="회원을 선택하면 기존 Upline(수당 조직 상위)이 표시됩니다"
                 style={{ ...inputStyle, background: t.surface3, color: t.textSec, cursor: "not-allowed" }}
@@ -783,7 +798,8 @@ function RelocationConfirmModal({
   );
 }
 
-export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onToast: ToastHandler }) {
+// partnerSite: 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) > IB 파트너 관리에서 열 때 그 제휴사 코드 (그 제휴사 회원만).
+export function IbPartnerManagementPage({ dark, onToast, partnerSite }: { dark: boolean; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const PAGE_SIZE = 20;
   const t = tokens(dark);
   const [query, setQuery] = useState("");
@@ -799,7 +815,7 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
   useEffect(() => {
     let alive = true;
     const timer = window.setTimeout(() => {
-      listPartners({ keyword: query.trim() || undefined, status: FILTER_TO_API[status], page: currentPage, size: PAGE_SIZE })
+      listPartners({ keyword: query.trim() || undefined, status: FILTER_TO_API[status], page: currentPage, size: PAGE_SIZE }, partnerSite)
         .then(res => {
           if (!alive) return;
           setPartners(res.items.map(toPartner));
@@ -809,7 +825,7 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
         .catch(error => { if (alive) onToast(apiErrorMessage(error, "IB 파트너 목록을 불러오지 못했습니다."), "warning"); });
     }, query ? 250 : 0);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [query, status, currentPage, reloadKey, onToast]);
+  }, [query, status, currentPage, reloadKey, onToast, partnerSite]);
   const filtered = partners;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -819,7 +835,10 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
   const td: React.CSSProperties = { padding: "13px", color: t.text, fontSize: 12, borderBottom: `1px solid ${dark ? t.border : "#E2E8F0"}`, verticalAlign: "middle" };
   return (
     <div style={{ padding: "24px 28px 48px", minHeight: "100vh", color: t.text, background: t.pageBg }}>
-      <PageHeader title="IB 파트너 관리" description="IB 파트너 정보, 레벨, 상태 및 전체 Downline 조직을 관리합니다." action={<PrimaryButton onClick={() => setAdding(true)}><Plus size={15} /> 신규 IB 추가</PrimaryButton>} />
+      <PageHeader
+        title={partnerSite ? `IB 파트너 관리 · 파트너(${partnerSite})` : "IB 파트너 관리"}
+        description={partnerSite ? `${partnerSite} 제휴 회원 중 IB 파트너의 정보, 레벨, 상태 및 Downline 조직을 관리합니다.` : "IB 파트너 정보, 레벨, 상태 및 전체 Downline 조직을 관리합니다."}
+        action={<PrimaryButton onClick={() => setAdding(true)}><Plus size={15} /> 신규 IB 추가</PrimaryButton>} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 18 }}>
         {[
           ["전체 파트너", summary.total, Users, t.text],
@@ -836,7 +855,7 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
         <div style={{ padding: "14px 18px", display: "flex", gap: 10, alignItems: "center", borderBottom: `1px solid ${t.border}` }}>
           <div style={{ position: "relative", flex: 1 }}>
             <Search size={15} color={t.textHint} style={{ position: "absolute", left: 12, top: 11 }} />
-            <input value={query} onChange={e => { setQuery(e.target.value); setCurrentPage(1); }} placeholder="파트너명, UID, 이메일, 상위·하위 IB 검색" style={{ width: "100%", height: 36, padding: "0 12px 0 35px", borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, fontSize: 12, outline: "none" }} />
+            <input value={query} onChange={e => { setQuery(e.target.value); setCurrentPage(1); }} placeholder={partnerSite ? "파트너명, UID, 이메일, Member ID, 상위 IB 검색" : "파트너명, UID, 이메일, 상위·하위 IB 검색"} style={{ width: "100%", height: 36, padding: "0 12px 0 35px", borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, fontSize: 12, outline: "none" }} />
           </div>
           <select value={status} onChange={e => { setStatus(e.target.value as PartnerStatusFilter); setCurrentPage(1); }} style={{ height: 36, minWidth: 170, padding: "0 12px", borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, fontSize: 12, fontWeight: 500, cursor: "pointer", outline: "none" }}>
             <option value="All">전체 상태</option>
@@ -865,13 +884,15 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
                     <button onClick={() => setDrawer(p)} style={{ border: "none", background: "transparent", padding: 0, textAlign: "left", cursor: "pointer", maxWidth: "100%" }}>
                       <div style={{ display: "flex", alignItems: "baseline", gap: 5, whiteSpace: "nowrap", overflow: "hidden" }}>
                         <span style={{ color: t.text, fontSize: 12, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
-                        <span style={{ color: t.textHint, fontSize: 10, fontWeight: 450, overflow: "hidden", textOverflow: "ellipsis" }}>({p.email})</span>
+                        {partnerSite
+                          ? p.memberId && <span style={{ color: "#64748B", fontSize: 12, fontWeight: 450, overflow: "hidden", textOverflow: "ellipsis" }}>({p.memberId})</span>
+                          : <span style={{ color: t.textHint, fontSize: 10, fontWeight: 450, overflow: "hidden", textOverflow: "ellipsis" }}>({p.email})</span>}
                       </div>
                       <div style={{ color: t.textSec, fontFamily: "'DM Mono',monospace", fontSize: 10, fontWeight: 550, marginTop: 4 }}>{formatUid(p.id)}</div>
                     </button>
                   </td>
-                  <td style={{ ...td, color: p.uplineId ? t.textSec : t.textHint, fontFamily: "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.uplineId ? formatUid(p.uplineId) : "-"}</td>
-                  <td style={{ ...td, color: p.downlineIbId ? t.textSec : t.textHint, fontFamily: "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.downlineIbId ? formatUid(p.downlineIbId) : "-"}{p.downlineIbCount > 1 && <span style={{ color: t.textHint, marginLeft: 4, fontFamily: "'Noto Sans KR',sans-serif" }}>외 {p.downlineIbCount - 1}</span>}</td>
+                  <td style={{ ...td, color: p.uplineId && !p.uplineMasked ? t.textSec : t.textHint, fontFamily: p.uplineMasked ? undefined : "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.uplineId ? formatUid(p.uplineId) : "-"}</td>
+                  <td style={{ ...td, color: p.downlineIbId && !p.downlineIbMasked ? t.textSec : t.textHint, fontFamily: p.downlineIbMasked ? undefined : "'DM Mono',monospace", fontSize: 11, whiteSpace: "nowrap" }}>{p.downlineIbId ? formatUid(p.downlineIbId) : "-"}{p.downlineIbCount > 1 && <span style={{ color: t.textHint, marginLeft: 4, fontFamily: "'Noto Sans KR',sans-serif" }}>외 {p.downlineIbCount - 1}</span>}</td>
                   <td style={td}><span style={{ display: "inline-flex", alignItems: "center", height: 26, padding: "0 9px", borderRadius: 7, border: `1px solid ${t.accentBd}`, background: t.accentBg, color: t.accent, fontSize: 11, fontWeight: 700 }}>{levelText(p.level)}</span></td>
                   <td style={td}><span style={{ fontWeight: 650 }}>{p.downline}</span><span style={{ color: t.textHint, marginLeft: 3 }}>명</span></td>
                   <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{p.registeredAt}</td>
@@ -894,15 +915,15 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
           items={buildPaginationItems({ currentPage: safePage, totalPages, onPageChange: setCurrentPage })}
         />
       </div>
-      {drawer && <PartnerDrawer partner={drawer} t={t} onClose={() => setDrawer(null)} />}
-      {adding && <AddPartnerModal t={t} onToast={onToast} onClose={() => setAdding(false)} onSave={() => { setAdding(false); setReloadKey(key => key + 1); onToast("신규 IB 파트너가 등록되었습니다.", "success"); }} />}
+      {drawer && <PartnerDrawer partner={drawer} t={t} partnerSite={partnerSite} onClose={() => setDrawer(null)} />}
+      {adding && <AddPartnerModal t={t} onToast={onToast} partnerSite={partnerSite} onClose={() => setAdding(false)} onSave={() => { setAdding(false); setReloadKey(key => key + 1); onToast("신규 IB 파트너가 등록되었습니다.", "success"); }} />}
       {editingPartner && (
         <EditPartnerModal
           partner={editingPartner}
           t={t}
           onClose={() => setEditingPartner(null)}
           onSave={updatedPartner => {
-            updatePartner(updatedPartner.userId, { level: updatedPartner.level, status: STATUS_TO_API[updatedPartner.status] })
+            updatePartner(updatedPartner.userId, { level: updatedPartner.level, status: STATUS_TO_API[updatedPartner.status] }, partnerSite)
               .then(res => {
                 setPartners(current => current.map(partner => partner.userId === res.user_id ? toPartner(res) : partner));
                 setEditingPartner(null);
