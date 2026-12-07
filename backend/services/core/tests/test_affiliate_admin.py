@@ -157,3 +157,21 @@ def test_ib_sponsor_gets_no_referral_reward(client, admin_headers, buyer, round_
     assert _join(client, buyer, round_["challenge_id"]).status_code == 201
     _work()
     assert run_sql("select count(*) as n from core.reward_records")[0]["n"] == 0
+
+
+def test_network_shows_partner_member_id(client, admin_headers, tree):  # noqa: F811
+    """조직도 노드에 제휴사 회원 Member ID를 내려 준다 (일반 회원은 null, 탈퇴 제휴 회원은 탈퇴 전 값)."""
+    a, b, _c, _d = tree
+    for member_id, email in (("pm_a", a), ("pm_b", b)):
+        run_sql(
+            "insert into core.partner_members (member_id, site, name, email, status, joined_at, partner_updated_at)"
+            " values ($1, '10power', $1, $2, 'active', now(), now())",
+            member_id, email,
+        )
+    run_sql("update core.users set partner_member_id = 'pm_a' where email = $1", a)
+    run_sql("update core.users set withdrawn_partner_member_id = 'pm_b' where email = $1", b)
+    root = client.get(f"{API}/network", headers=admin_headers, params={"keyword": a}).json()["root"]
+    node_b = root["children"][0]
+    assert root["partner_member_id"] == "pm_a"
+    assert node_b["partner_member_id"] == "pm_b"
+    assert node_b["children"][0]["partner_member_id"] is None

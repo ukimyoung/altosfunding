@@ -127,6 +127,7 @@ interface NetworkTreeNode {
   isIb: boolean;
   name: string;
   email: string;
+  memberId?: string | null;
   userType: string;
   status: NetworkStatus;
   generatedVolume: string;
@@ -188,6 +189,7 @@ function toNetworkTreeNode(node: NetworkNode, rootDepth = node.depth): NetworkTr
     isIb: node.is_ib,
     name: displayName(node),
     email: node.email,
+    memberId: node.partner_member_id,
     userType: node.is_ib
       ? `${node.depth === rootDepth ? "IB" : "Downline IB"} - ${levelText(node.level)}`
       : "Direct User",
@@ -311,7 +313,8 @@ function NetworkTreeRows({ node, depth = 0 }: { node: NetworkTreeNode; depth?: n
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6, whiteSpace: "nowrap", overflow: "hidden" }}>
               <span style={{ fontSize: 12, fontWeight: 600, color: "#1A1A1A", overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
-              <span style={{ fontSize: 10, color: "#94A3B8", overflow: "hidden", textOverflow: "ellipsis" }}>({node.email})</span>
+              {/* 이메일 대신 제휴사 회원 Member ID (2026-12-07 사용자 요청, 글자 크기는 이름과 같게). 일반 회원은 표시 없음 */}
+              {node.memberId && <span style={{ fontSize: 12, color: "#64748B", overflow: "hidden", textOverflow: "ellipsis" }}>({node.memberId})</span>}
             </div>
             <div style={{ fontSize: 10, color: "#64748B", fontFamily: "'DM Mono',monospace", fontWeight: 550, marginTop: 4 }}>{formatUid(node.id)}</div>
           </div>
