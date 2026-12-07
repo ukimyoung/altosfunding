@@ -9,10 +9,15 @@ export interface UserBrief {
   uid: string;
   name: string | null;
   email: string;
+  /** 파트너 메뉴(제휴사 범위): 이메일 대신 제휴사 Member ID */
+  partner_member_id?: string | null;
+  /** 파트너 메뉴: 범위 밖 회원(다른 제휴사·일반 회원)이라 가림 */
+  masked?: boolean;
 }
 
 export interface IbPartner extends UserBrief {
-  phone: string | null;
+  /** 파트너 메뉴에서는 보내지 않음 */
+  phone?: string | null;
   level: number;
   status: IbStatus;
   registered_at: string;
@@ -150,17 +155,20 @@ export interface CommissionFlow {
 
 const BASE = '/v1/admin/affiliate';
 
-export const listPartners = async (params: { keyword?: string; status?: IbStatus; page?: number; size?: number }) =>
-  (await api.get<IbPartnerList>(`${BASE}/partners`, { params })).data;
+// site가 있으면 제휴 프로그램(파트너) > 파트너(site) > IB 파트너 관리 — 그 제휴사 회원만 (Core /admin/partner-ib/{site})
+const partnersBase = (site?: PartnerSite) => (site ? `/v1/admin/partner-ib/${site}` : BASE);
 
-export const searchCandidates = async (keyword: string) =>
-  (await api.get<{ items: IbCandidate[] }>(`${BASE}/partners/candidates`, { params: { keyword } })).data.items;
+export const listPartners = async (params: { keyword?: string; status?: IbStatus; page?: number; size?: number }, site?: PartnerSite) =>
+  (await api.get<IbPartnerList>(`${partnersBase(site)}/partners`, { params })).data;
 
-export const addPartner = async (body: { user_id: string; level: number; status: IbStatus }) =>
-  (await api.post<IbPartner>(`${BASE}/partners`, body)).data;
+export const searchCandidates = async (keyword: string, site?: PartnerSite) =>
+  (await api.get<{ items: IbCandidate[] }>(`${partnersBase(site)}/partners/candidates`, { params: { keyword } })).data.items;
 
-export const updatePartner = async (userId: string, body: { level?: number; status?: IbStatus; reason?: string }) =>
-  (await api.patch<IbPartner>(`${BASE}/partners/${userId}`, body)).data;
+export const addPartner = async (body: { user_id: string; level: number; status: IbStatus }, site?: PartnerSite) =>
+  (await api.post<IbPartner>(`${partnersBase(site)}/partners`, body)).data;
+
+export const updatePartner = async (userId: string, body: { level?: number; status?: IbStatus; reason?: string }, site?: PartnerSite) =>
+  (await api.patch<IbPartner>(`${partnersBase(site)}/partners/${userId}`, body)).data;
 
 export const getNetwork = async (params: { user_id?: string; keyword?: string }) =>
   (await api.get<NetworkResponse>(`${BASE}/network`, { params })).data;

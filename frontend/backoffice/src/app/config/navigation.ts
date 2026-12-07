@@ -123,7 +123,7 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    // 제휴사별 파트너 메뉴 (2026-12-07 사용자 결정). 화면은 '제휴 프로그램 > 네트워크 및 조직도 관리'와 같다.
+    // 제휴사별 파트너 메뉴 (2026-12-07 사용자 결정). 화면은 '제휴 프로그램 > IB 파트너 관리·네트워크 및 조직도 관리'와 같다(그 제휴사 회원만).
     sectionLabel: '제휴 프로그램(파트너)',
     items: [
       {
@@ -131,14 +131,20 @@ export const NAV: NavSection[] = [
         label: '파트너(10power)',
         icon: Handshake,
         expandable: true,
-        children: [{ id: 'partner-10power-network', label: '네트워크 및 조직도 관리' }],
+        children: [
+          { id: 'partner-10power-ib', label: 'IB 파트너 관리' },
+          { id: 'partner-10power-network', label: '네트워크 및 조직도 관리' },
+        ],
       },
       {
         id: 'partner-xnsoft',
         label: '파트너(xnsoft)',
         icon: Handshake,
         expandable: true,
-        children: [{ id: 'partner-xnsoft-network', label: '네트워크 및 조직도 관리' }],
+        children: [
+          { id: 'partner-xnsoft-ib', label: 'IB 파트너 관리' },
+          { id: 'partner-xnsoft-network', label: '네트워크 및 조직도 관리' },
+        ],
       },
     ],
   },
@@ -222,7 +228,9 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'affiliate-commission-flow': 'ib_commission.view',
   'affiliate-commission-rates': 'ib_rate.view',
   'marketing-rate-management': 'ib_rate.view',
+  'partner-10power-ib': 'partner_10power_ib.view',
   'partner-10power-network': 'partner_10power_network.view',
+  'partner-xnsoft-ib': 'partner_xnsoft_ib.view',
   'partner-xnsoft-network': 'partner_xnsoft_network.view',
   'notice-list': 'notice.view',
   'marketing-popup': 'popup.view',
@@ -281,8 +289,10 @@ export const BC: Record<string, { parts: string[] }> = {
   'affiliate-commission-rates': { parts: ['재무/정산', '제휴 프로그램', '커미션 비율 관리'] },
   // 'asset-settlement': { parts: ['재무/정산', '어셋현황 및 정산요청'] },
   'partner-10power': { parts: ['제휴 프로그램(파트너)', '파트너(10power)'] },
+  'partner-10power-ib': { parts: ['제휴 프로그램(파트너)', '파트너(10power)', 'IB 파트너 관리'] },
   'partner-10power-network': { parts: ['제휴 프로그램(파트너)', '파트너(10power)', '네트워크 및 조직도 관리'] },
   'partner-xnsoft': { parts: ['제휴 프로그램(파트너)', '파트너(xnsoft)'] },
+  'partner-xnsoft-ib': { parts: ['제휴 프로그램(파트너)', '파트너(xnsoft)', 'IB 파트너 관리'] },
   'partner-xnsoft-network': { parts: ['제휴 프로그램(파트너)', '파트너(xnsoft)', '네트워크 및 조직도 관리'] },
   'notice-list': { parts: ['운영 관리', '공지사항'] },
   'marketing-popup': { parts: ['운영 관리', '마케팅 팝업 관리'] },
@@ -340,7 +350,9 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'affiliate-commission-flow': '/affiliate/commission-flow',
   'affiliate-commission-rates': '/affiliate/commission-rates',
   'asset-settlement': '/asset-settlement',
+  'partner-10power-ib': '/partner/10power/ib-partners',
   'partner-10power-network': '/partner/10power/network',
+  'partner-xnsoft-ib': '/partner/xnsoft/ib-partners',
   'partner-xnsoft-network': '/partner/xnsoft/network',
   'notice-list': '/notice-list',
   'marketing-popup': '/marketing-popup',

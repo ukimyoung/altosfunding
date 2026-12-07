@@ -46,8 +46,8 @@ export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; o
   const accountActive = activeId === "challenge-account" || activeId === "funded-account" || activeId === "live-account" || activeId === "demo-account";
   const systemSettingsActive = activeId === "supported-languages";
   const affiliateActive = activeId === "ib-partner-management" || activeId === "affiliate-network" || activeId === "affiliate-commission-detail" || activeId === "affiliate-commission-flow" || activeId === "affiliate-commission-rates";
-  const partner10Active = activeId === "partner-10power-network";
-  const partnerXnActive = activeId === "partner-xnsoft-network";
+  const partner10Active = activeId === "partner-10power-network" || activeId === "partner-10power-ib";
+  const partnerXnActive = activeId === "partner-xnsoft-network" || activeId === "partner-xnsoft-ib";
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     "partner-10power": partner10Active,
     "partner-xnsoft": partnerXnActive,
