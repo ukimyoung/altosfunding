@@ -39,6 +39,8 @@ export interface IbCandidate extends UserBrief {
 export interface NetworkNode extends UserBrief {
   /** 제휴사 회원 Member ID (일반 회원은 null) */
   partner_member_id: string | null;
+  /** 파트너 메뉴에서 범위 밖 회원 (이름·UID·이메일 없음) */
+  masked?: boolean;
   depth: number;
   is_ib: boolean;
   level: number | null;
@@ -165,6 +167,29 @@ export const getNetwork = async (params: { user_id?: string; keyword?: string })
 
 export const relocate = async (body: { member_id: string; new_parent_id: string; reason: string }) =>
   (await api.post<IbPartner>(`${BASE}/network/relocate`, body)).data;
+
+// 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) > 네트워크 및 조직도 관리 — 그 제휴사 회원만
+export type PartnerSite = '10power' | 'xnsoft';
+
+export interface PartnerNetworkMember extends UserBrief {
+  partner_member_id: string | null;
+  is_ib: boolean;
+  /** IB가 아니면 null */
+  level: number | null;
+  status: IbStatus | null;
+}
+
+const PARTNER_BASE = '/v1/admin/partner-network';
+
+export const getPartnerNetwork = async (site: PartnerSite, params: { user_id?: string; keyword?: string }) =>
+  (await api.get<Omit<NetworkResponse, 'root'> & { root: NetworkNode | null }>(`${PARTNER_BASE}/${site}/network`, { params })).data;
+
+/** purpose: 'member' = 이동 대상(그 제휴사 회원 전체), 'upline' = 새 Upline(그 제휴사 IB만) */
+export const searchPartnerMembers = async (site: PartnerSite, purpose: 'member' | 'upline', keyword?: string) =>
+  (await api.get<{ items: PartnerNetworkMember[] }>(`${PARTNER_BASE}/${site}/members`, { params: { for: purpose, keyword: keyword || undefined } })).data.items;
+
+export const relocatePartner = async (site: PartnerSite, body: { member_id: string; new_parent_id: string; reason: string }) =>
+  (await api.post<{ ok: boolean }>(`${PARTNER_BASE}/${site}/relocate`, body)).data;
 
 export const getLevelRates = async () => (await api.get<LevelRatesOverview>(`${BASE}/level-rates`)).data;
 
