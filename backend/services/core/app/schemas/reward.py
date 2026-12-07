@@ -26,8 +26,8 @@ class ReferralItemOut(BaseModel):
     email: str
     register_date: datetime | None
     total_challenge_count: int
-    # 피추천인 회원의 현재 상태 (users.status)
-    status: Literal["ACTIVE", "INACTIVE", "BANNED", "WITHDRAWN"]
+    # 피추천인 회원의 현재 상태 (users.status). PENDING_ACTIVATION = 활성화 전 사전 가입 제휴 계정 (응답 전용)
+    status: Literal["ACTIVE", "INACTIVE", "BANNED", "WITHDRAWN", "PENDING_ACTIVATION"]
 
 
 class ReferralPage(BaseModel):

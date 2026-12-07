@@ -3,7 +3,9 @@
 - 누적 리워드(total_earned) = 승인된 추천인 리워드 합계
 - 대기 중 추천 = 초대한 친구 중 추천인 리워드가 아직 승인되지 않은 수 (구매 전 + 승인 대기)
 - 피추천인 챌린지 구매 수 = 완료(COMPLETED)된 챌린지 주문 수
-- 상태 = 피추천인 회원의 현재 상태(users.status: ACTIVE·INACTIVE·BANNED·WITHDRAWN)
+- 상태 = 피추천인 회원의 현재 상태(users.status: ACTIVE·INACTIVE·BANNED·WITHDRAWN).
+  단 활성화 전 사전 가입 제휴 계정(User.is_partner_pending)이 ACTIVE면 PENDING_ACTIVATION('활성화 전')으로 내보낸다.
+  users.status 값은 바꾸지 않는다 (응답에서만 구분).
 """
 
 import math
@@ -61,6 +63,12 @@ async def referral_stats(session: AsyncSession, user: User) -> ReferralStatsOut:
     )
 
 
+def _display_status(u: User) -> str:
+    if u.status == "ACTIVE" and u.is_partner_pending:
+        return "PENDING_ACTIVATION"
+    return u.status
+
+
 async def list_referrals(session: AsyncSession, user: User, page: int, size: int) -> ReferralPage:
     total = await _count_invited(session, user)
     rows = (
@@ -94,7 +102,7 @@ async def list_referrals(session: AsyncSession, user: User, page: int, size: int
                 email=u.email,
                 register_date=u.created_at,
                 total_challenge_count=count,
-                status=u.status,
+                status=_display_status(u),
             )
         )
     return ReferralPage(items=items, total=total, page=page, size=size, pages=math.ceil(total / size) if total else 0)
