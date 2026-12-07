@@ -173,14 +173,18 @@ export const updatePartner = async (userId: string, body: { level?: number; stat
 export const getNetwork = async (params: { user_id?: string; keyword?: string }) =>
   (await api.get<NetworkResponse>(`${BASE}/network`, { params })).data;
 
+/** 조직도 재배치 '이동 대상 멤버' 검색: 전체 회원(탈퇴 제외), IB 먼저 */
+export const searchNetworkMembers = async (keyword?: string) =>
+  (await api.get<{ items: PartnerNetworkMember[] }>(`${BASE}/network/members`, { params: { keyword: keyword || undefined } })).data.items;
+
 export const relocate = async (body: { member_id: string; new_parent_id: string; reason: string }) =>
-  (await api.post<IbPartner>(`${BASE}/network/relocate`, body)).data;
+  (await api.post<IbPartner | { ok: boolean; user_id: string }>(`${BASE}/network/relocate`, body)).data;
 
 // 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) > 네트워크 및 조직도 관리 — 그 제휴사 회원만
 export type PartnerSite = '10power' | 'xnsoft';
 
 export interface PartnerNetworkMember extends UserBrief {
-  partner_member_id: string | null;
+  partner_member_id?: string | null;
   is_ib: boolean;
   /** IB가 아니면 null */
   level: number | null;
