@@ -5,7 +5,9 @@ import { motion } from 'motion/react';
 import {
   Users,
   CheckCircle,
-  Clock,
+  Ban,
+  UserX,
+  MinusCircle,
   Copy,
   Check,
   Gift,
@@ -104,12 +106,41 @@ export function ReferralPage() {
     total: String(totalReferrals),
   };
 
+  // 상태 = 피추천인 회원의 현재 상태
   const getStatusLabel = (status: ReferralStatus) => {
     switch (status) {
-      case 'Active':
+      case 'ACTIVE':
         return text.statusActive;
+      case 'BANNED':
+        return text.statusBanned;
+      case 'WITHDRAWN':
+        return text.statusWithdrawn;
       default:
-        return text.statusPending;
+        return text.statusInactive;
+    }
+  };
+
+  const getStatusBadgeClass = (status: ReferralStatus) => {
+    switch (status) {
+      case 'ACTIVE':
+        return 'bg-[#00FF94]/10 text-[#00FF94] border border-[#00FF94]/30';
+      case 'BANNED':
+        return 'bg-[#FF4D4F]/10 text-[#FF4D4F] border border-[#FF4D4F]/30';
+      default:
+        return 'bg-gray-500/10 text-gray-400 border border-gray-500/30';
+    }
+  };
+
+  const renderStatusIcon = (status: ReferralStatus, size: number) => {
+    switch (status) {
+      case 'ACTIVE':
+        return <CheckCircle size={size} />;
+      case 'BANNED':
+        return <Ban size={size} />;
+      case 'WITHDRAWN':
+        return <UserX size={size} />;
+      default:
+        return <MinusCircle size={size} />;
     }
   };
 
@@ -395,17 +426,9 @@ export function ReferralPage() {
                     <td className="px-6 py-5 whitespace-nowrap">
                       <div className="flex justify-center">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                            referral.status === 'Active'
-                              ? 'bg-[#00FF94]/10 text-[#00FF94] border border-[#00FF94]/30'
-                              : 'bg-[#FFB800]/10 text-[#FFB800] border border-[#FFB800]/30'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${getStatusBadgeClass(referral.status)}`}
                         >
-                          {referral.status === 'Active' ? (
-                            <CheckCircle size={14} />
-                          ) : (
-                            <Clock size={14} />
-                          )}
+                          {renderStatusIcon(referral.status, 14)}
                           {getStatusLabel(referral.status)}
                         </span>
                       </div>
@@ -451,17 +474,9 @@ export function ReferralPage() {
                     </div>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${
-                      referral.status === 'Active'
-                        ? 'bg-[#00FF94]/10 text-[#00FF94] border border-[#00FF94]/30'
-                        : 'bg-[#FFB800]/10 text-[#FFB800] border border-[#FFB800]/30'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${getStatusBadgeClass(referral.status)}`}
                   >
-                    {referral.status === 'Active' ? (
-                      <CheckCircle size={12} />
-                    ) : (
-                      <Clock size={12} />
-                    )}
+                    {renderStatusIcon(referral.status, 12)}
                     {getStatusLabel(referral.status)}
                   </span>
                 </div>
