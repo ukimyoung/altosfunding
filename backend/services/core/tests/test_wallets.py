@@ -296,7 +296,7 @@ def test_usdt_minimum_follows_krw_settings(client, admin_headers, trader):  # no
 
     res = _withdraw(client, trader, amount=29.99)
     assert res.status_code == 400 and res.json()["error_code"] == "amount_below_minimum"
-    assert "30 USDT" in res.json()["message"]
+    assert "30.00 USDT" in res.json()["message"]
     assert _withdraw(client, trader, amount=12).json()["error_code"] == "amount_below_minimum"
 
     # 웹은 같은 값을 원화 탭 설정 응답(min_usdt)에서 읽는다

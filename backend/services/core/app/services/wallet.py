@@ -234,7 +234,7 @@ async def request_deposit(
     minimum = Decimal(str((await krw_deposit.get_settings(session))["min_usdt"]))
     if value < minimum:
         raise AppError(
-            400, "amount_below_minimum", f"최소 입금 금액은 {minimum:g} USDT입니다.", {"min_usdt": float(minimum)}
+            400, "amount_below_minimum", f"최소 입금 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)}
         )
     tx_hash = (tx_hash or "").strip()
     if not tx_hash:
@@ -436,7 +436,7 @@ async def request_withdrawal(
     minimum = Decimal(str((await krw_withdrawal.get_settings(session))["min_usdt"]))
     if value < minimum:
         raise AppError(
-            400, "amount_below_minimum", f"최소 출금 금액은 {minimum:g} USDT입니다.", {"min_usdt": float(minimum)}
+            400, "amount_below_minimum", f"최소 출금 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)}
         )
     if value <= fee:
         raise AppError(400, "amount_not_above_fee", "출금 금액은 네트워크 수수료보다 커야 합니다.")
