@@ -60,9 +60,15 @@ def test_first_purchase_creates_pending_reward_and_approve(
     my = client.get("/api/v1/rewards/referrals/stats", headers=referrer).json()
     assert (my["total_invited"], my["pending_referrals"], my["total_earned"]) == (2, 2, 0.0)
     items = client.get("/api/v1/rewards/referrals", headers=referrer).json()["items"]
+    # 상태 = 피추천인 회원의 현재 상태 (구매 여부와 무관)
     assert {(i["email"], i["status"], i["total_challenge_count"]) for i in items} == {
-        (BUYER, "Active", 2), (WAITING, "Pending", 0)
+        (BUYER, "ACTIVE", 2), (WAITING, "ACTIVE", 0)
     }
+    run_sql(f"update core.users set status = 'BANNED' where email = '{BUYER}'")
+    run_sql(f"update core.users set status = 'INACTIVE' where email = '{WAITING}'")
+    items = client.get("/api/v1/rewards/referrals", headers=referrer).json()["items"]
+    assert {(i["email"], i["status"]) for i in items} == {(BUYER, "BANNED"), (WAITING, "INACTIVE")}
+    run_sql(f"update core.users set status = 'ACTIVE' where email in ('{BUYER}', '{WAITING}')")
 
     assert _balance(client, referrer) == 0
     res = client.post(f"/api/v1/admin/rewards/referrals/{reward['id']}/approve", headers=admin_headers)

@@ -31,7 +31,8 @@ export const referralKo: ReferralTranslations = {
 
     statusActive: '활성화',
     statusInactive: '비활성',
-    statusPending: '대기 중',
+    statusBanned: '영구정지',
+    statusWithdrawn: '탈퇴',
 
     totalChallenges: '총 챌린지 횟수',
 

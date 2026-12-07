@@ -38,7 +38,8 @@ export interface ReferralTranslations {
   // Status badge labels
   statusActive: string;
   statusInactive: string;
-  statusPending: string;
+  statusBanned: string;
+  statusWithdrawn: string;
 
   // Mobile card label
   totalChallenges: string;

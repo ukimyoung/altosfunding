@@ -2,7 +2,8 @@
 
 - 누적 리워드(total_earned) = 승인된 추천인 리워드 합계
 - 대기 중 추천 = 초대한 친구 중 추천인 리워드가 아직 승인되지 않은 수 (구매 전 + 승인 대기)
-- 피추천인 챌린지 구매 수 = 완료(COMPLETED)된 챌린지 주문 수, 1건 이상이면 Active
+- 피추천인 챌린지 구매 수 = 완료(COMPLETED)된 챌린지 주문 수
+- 상태 = 피추천인 회원의 현재 상태(users.status: ACTIVE·INACTIVE·BANNED·WITHDRAWN)
 """
 
 import math
@@ -93,7 +94,7 @@ async def list_referrals(session: AsyncSession, user: User, page: int, size: int
                 email=u.email,
                 register_date=u.created_at,
                 total_challenge_count=count,
-                status="Active" if count > 0 else "Pending",
+                status=u.status,
             )
         )
     return ReferralPage(items=items, total=total, page=page, size=size, pages=math.ceil(total / size) if total else 0)
