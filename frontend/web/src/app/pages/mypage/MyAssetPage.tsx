@@ -218,6 +218,11 @@ const USDT_DEPOSIT_NETWORK_CONFIGS = {
   },
 } satisfies Record<string, DepositNetworkConfig>;
 
+const DEFAULT_MIN_USDT = 10;
+const formatMinUsdt = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+const formatMinUsdt2 = (value: number) =>
+  value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const getDepositNetworkConfig = (network: string) => {
   const normalizedNetwork = normalizeNetworkCode(network).toUpperCase();
   const configKey = normalizedNetwork as keyof typeof USDT_DEPOSIT_NETWORK_CONFIGS;
@@ -318,6 +323,10 @@ export function MyAssetPage() {
   const krwWithdrawText = krwWithdrawTranslations[locale] ?? krwWithdrawTranslations.en;
   const krwWithdrawTabVisible = Boolean(krwWithdrawConfigQuery.data?.enabled);
   const activeWithdrawTab = krwWithdrawTabVisible ? withdrawTab : 'USDT';
+  // USDT 입금·출금 최소 금액 = 백오피스 '원화 입출금 설정'의 1회 최소 (원화 탭이 꺼져 있어도 같은 값, Core도 같은 값으로 검사).
+  // 설정을 불러오기 전·실패 시에는 Core 기본값 10 USDT로 보여 준다.
+  const minDepositUsdt = krwConfigQuery.data?.min_usdt ?? DEFAULT_MIN_USDT;
+  const minWithdrawUsdt = krwWithdrawConfigQuery.data?.min_usdt ?? DEFAULT_MIN_USDT;
   const [isCheckingKycStatus, setIsCheckingKycStatus] = useState(false);
   const [kycActionModal, setKycActionModal] = useState<{
     title: string;
@@ -796,9 +805,8 @@ export function MyAssetPage() {
       return false;
     }
 
-    const minDeposit = 10;
-    if (numAmount < minDeposit) {
-      setDepositAmountError(formatAssetTranslation(text.errDepositMinimum, { min: minDeposit }));
+    if (numAmount < minDepositUsdt) {
+      setDepositAmountError(formatAssetTranslation(text.errDepositMinimum, { min: formatMinUsdt(minDepositUsdt) }));
       return false;
     }
 
@@ -1066,9 +1074,8 @@ export function MyAssetPage() {
       return false;
     }
 
-    const minWithdraw = 10;
-    if (numAmount < minWithdraw) {
-      setAmountError(formatAssetTranslation(text.errWithdrawMinimum, { min: minWithdraw }));
+    if (numAmount < minWithdrawUsdt) {
+      setAmountError(formatAssetTranslation(text.errWithdrawMinimum, { min: formatMinUsdt(minWithdrawUsdt) }));
       return false;
     }
 
@@ -2255,7 +2262,9 @@ export function MyAssetPage() {
                           <span>{depositAmountError}</span>
                         </div>
                       ) : (
-                        <p className="text-gray-500 text-xs mt-1.5">{text.depositMinimum}</p>
+                        <p className="text-gray-500 text-xs mt-1.5">
+                          {formatAssetTranslation(text.depositMinimum, { min: formatMinUsdt(minDepositUsdt) })}
+                        </p>
                       )}
                     </div>
 
@@ -2376,7 +2385,7 @@ export function MyAssetPage() {
                               network: depositNetwork,
                             })}
                           </li>
-                          <li>• {text.depositInfo2}</li>
+                          <li>• {formatAssetTranslation(text.depositInfo2, { min: formatMinUsdt2(minDepositUsdt) })}</li>
                           <li>• {text.depositInfo3}</li>
                           <li>• {text.depositInfo4}</li>
                           <li className="text-red-400 font-medium">• {text.depositInfoBinance}</li>
@@ -2567,7 +2576,7 @@ export function MyAssetPage() {
                           if (e.target.value) validateAmount(e.target.value);
                           else setAmountError('');
                         }}
-                        min="10"
+                        min={minWithdrawUsdt}
                         max={totalAsset}
                       />
                       <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 font-medium">
@@ -2581,7 +2590,11 @@ export function MyAssetPage() {
                           <span>{amountError}</span>
                         </div>
                       ) : (
-                        <p className="text-gray-500 text-xs">{text.withdrawMinimum}</p>
+                        <p className="text-gray-500 text-xs">
+                          {formatAssetTranslation(text.withdrawMinimum, {
+                            min: formatMinUsdt2(minWithdrawUsdt),
+                          })}
+                        </p>
                       )}
                       <button
                         className="text-[#0052FF] text-xs font-medium hover:text-[#0052FF]/80 transition-colors"
@@ -2723,7 +2736,7 @@ export function MyAssetPage() {
                         <p className="text-white text-sm font-medium mb-1">{text.importantInfo}</p>
                         <ul className="text-gray-400 text-xs space-y-1">
                           <li>• {text.withdrawInfo1}</li>
-                          <li>• {text.withdrawInfo2}</li>
+                          <li>• {formatAssetTranslation(text.withdrawInfo2, { min: formatMinUsdt2(minWithdrawUsdt) })}</li>
                           <li>• {text.withdrawInfo3}</li>
                           <li>• {text.withdrawInfo4}</li>
                         </ul>

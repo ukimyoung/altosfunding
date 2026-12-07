@@ -103,7 +103,7 @@ async def my_transactions(
 
 @router.post("/wallets/me/deposit", response_model=DepositCreated, summary="입금 확인 요청 (관리자 승인 대기)")
 async def create_deposit(body: DepositCreate, user: CurrentUser, session: Session) -> DepositCreated:
-    """회사 주소로 USDT를 보낸 뒤 TX hash를 입력한다. 최소 금액은 WALLET.min_deposit_amount (기본 10 USDT)."""
+    """회사 주소로 USDT를 보낸 뒤 TX hash를 입력한다. 최소 금액은 원화 입출금 설정 > 입금의 1회 최소(min_usdt, 기본 10 USDT)."""
     req = await svc.request_deposit(session, user, body.amount, body.tx_hash, body.network)
     logger.info("입금 요청 #%s user=%s amount=%s network=%s", req.id, user.id, req.amount, req.network)
     return DepositCreated(
