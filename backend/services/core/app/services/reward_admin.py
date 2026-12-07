@@ -147,10 +147,8 @@ def _referral_query(status: str | None, keyword: str | None):
         normalized = status.upper()
         if normalized == AWAITING_PURCHASE:
             stmt = stmt.where(RewardRecord.id.is_(None))
-        elif normalized == PENDING:
-            # 기존 서버와 같이 '대기'에는 구매 전 추천도 함께 보인다.
-            stmt = stmt.where(or_(RewardRecord.id.is_(None), RewardRecord.status == PENDING))
         elif normalized in STATUSES:
+            # '대기'(PENDING)는 실제 승인 대기 리워드만. 구매 전 추천은 AWAITING_PURCHASE로 따로 조회한다.
             stmt = stmt.where(RewardRecord.status == normalized)
         else:
             raise AppError(422, "invalid_status", "상태는 PENDING, APPROVED, REJECTED, AWAITING_PURCHASE 중 하나여야 합니다.")
