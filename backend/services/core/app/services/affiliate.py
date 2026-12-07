@@ -614,13 +614,48 @@ async def relocate(
     reason = (reason or "").strip()
     if not reason:
         raise AppError(422, "reason_required", "재배치 사유를 입력해 주세요.")
-    if not await is_ib(session, member_id):
-        raise AppError(422, "relocate_member_not_ib", "IB 파트너만 재배치할 수 있습니다.")
+    # 이동 대상은 IB가 아닌 회원도 된다 (2026-12-07 사용자 결정). 새 Upline은 IB만.
+    member = await session.get(User, member_id)
+    if member is None or member.status == "WITHDRAWN":
+        raise AppError(404, "user_not_found", "회원을 찾을 수 없습니다.")
     if not await is_ib(session, new_parent_id):
         raise AppError(422, "relocate_parent_not_ib", "새 Upline은 IB 파트너여야 합니다.")
     return await member_relations.set_placement_parent(
         session, member_id, new_parent_id, actor_id=actor.id, reason=reason
     )
+
+
+async def relocation_members(session: AsyncSession, keyword: str | None, limit: int = 50) -> list[dict]:
+    """조직도 재배치 '이동 대상 멤버' 검색: 전체 회원(탈퇴 제외), IB 먼저. 이름·이메일·UID로 찾는다."""
+    stmt = (
+        select(User, IbProfile)
+        .outerjoin(IbProfile, IbProfile.user_id == User.id)
+        .where(User.status != "WITHDRAWN", User.role == "USER")
+    )
+    keyword = (keyword or "").strip()
+    if keyword:
+        pattern = _like(keyword)
+        stmt = stmt.where(
+            or_(
+                User.uid.ilike(pattern),
+                User.email.ilike(pattern),
+                func.concat(User.first_name, " ", User.last_name).ilike(pattern),
+            )
+        )
+    rows = (
+        await session.execute(
+            stmt.order_by(IbProfile.user_id.is_(None), IbProfile.created_at, User.created_at).limit(limit)
+        )
+    ).all()
+    return [
+        {
+            **_user_brief(user),
+            "is_ib": profile is not None,
+            "level": profile.level if profile else None,
+            "status": profile.status if profile else None,
+        }
+        for user, profile in rows
+    ]
 
 
 async def candidates(session: AsyncSession, keyword: str, limit: int = 20) -> list[dict]:
