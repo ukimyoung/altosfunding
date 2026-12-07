@@ -49,10 +49,13 @@ def test_first_purchase_creates_pending_reward_and_approve(
     assert len(rows) == 1 and float(rows[0]["amount"]) == 40 and rows[0]["status"] == "PENDING"
 
     pending = _rewards(client, admin_headers, status="PENDING")
-    assert pending["total"] == 2  # 승인 대기 1 + 구매 전 1
-    reward = next(i for i in pending["items"] if i["id"])
+    assert pending["total"] == 1  # 승인 대기만 (구매 전 추천은 제외)
+    assert {i["status"] for i in pending["items"]} == {"PENDING"}
+    reward = pending["items"][0]
     assert reward["source_user_email"] == BUYER and reward["amount"] == 40 and reward["referral_code"]
-    assert _rewards(client, admin_headers, status="AWAITING_PURCHASE")["items"][0]["source_user_email"] == WAITING
+    awaiting = _rewards(client, admin_headers, status="AWAITING_PURCHASE")
+    assert awaiting["total"] == 1 and awaiting["items"][0]["source_user_email"] == WAITING
+    assert _rewards(client, admin_headers, status="APPROVED")["total"] == 0
     assert _rewards(client, admin_headers, keyword="waiting")["total"] == 1
 
     stats = client.get("/api/v1/admin/rewards/referrals/stats", headers=admin_headers).json()
