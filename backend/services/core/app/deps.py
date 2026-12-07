@@ -15,7 +15,7 @@ from app.config import settings
 from app.db import get_session
 from app.errors import AppError
 from app.models import User
-from app.permissions import PARTNER_NETWORK_PERMS, P
+from app.permissions import PARTNER_IB_PERMS, PARTNER_NETWORK_PERMS, P
 from app.services import rbac, tokens
 from app.services.email import EmailSender, get_email_sender
 
@@ -186,6 +186,21 @@ def require_partner_network_perm(write: bool):
     dependency.__name__ = "require_perm[partner_network]"
     dependency.reauth = False  # type: ignore[attr-defined]
     dependency.permission = tuple(p[1 if write else 0] for p in PARTNER_NETWORK_PERMS.values())  # type: ignore[attr-defined]
+    return dependency
+
+
+def require_partner_ib_perm(action: str):
+    """/admin/partner-ib/{site}: 제휴사마다 'IB 파트너 관리' 메뉴 권한이 다르다 (action = view·create·update)."""
+
+    async def dependency(request: Request, session: Session, user: CurrentUser) -> User:
+        perms = PARTNER_IB_PERMS.get(request.path_params.get("site", ""))
+        if perms is None:
+            raise AppError(404, "partner_site_not_found", "알 수 없는 제휴사입니다.")
+        return await _check(request, session, user, perms[action].value, False)
+
+    dependency.__name__ = f"require_perm[partner_ib.{action}]"
+    dependency.reauth = False  # type: ignore[attr-defined]
+    dependency.permission = tuple(p[action] for p in PARTNER_IB_PERMS.values())  # type: ignore[attr-defined]
     return dependency
 
 

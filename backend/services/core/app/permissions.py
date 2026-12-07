@@ -76,6 +76,12 @@ class P(StrEnum):
     PARTNER_10POWER_NETWORK_UPDATE = "partner_10power_network.update"
     PARTNER_XNSOFT_NETWORK_VIEW = "partner_xnsoft_network.view"
     PARTNER_XNSOFT_NETWORK_UPDATE = "partner_xnsoft_network.update"
+    PARTNER_10POWER_IB_VIEW = "partner_10power_ib.view"
+    PARTNER_10POWER_IB_CREATE = "partner_10power_ib.create"
+    PARTNER_10POWER_IB_UPDATE = "partner_10power_ib.update"
+    PARTNER_XNSOFT_IB_VIEW = "partner_xnsoft_ib.view"
+    PARTNER_XNSOFT_IB_CREATE = "partner_xnsoft_ib.create"
+    PARTNER_XNSOFT_IB_UPDATE = "partner_xnsoft_ib.update"
 
     # 운영 관리
     NOTICE_VIEW = "notice.view"
@@ -164,7 +170,9 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("ib_network", "재무/정산", "네트워크 및 조직도 관리", ("affiliate-network",)),
     Resource("ib_commission", "재무/정산", "커미션 상세·플로우", ("affiliate-commission-detail", "affiliate-commission-flow")),
     Resource("ib_rate", "재무/정산", "커미션 비율·마케팅 비율", ("affiliate-commission-rates", "marketing-rate-management")),
+    Resource("partner_10power_ib", "제휴 프로그램(파트너)", "파트너(10power) · IB 파트너 관리", ("partner-10power-ib",)),
     Resource("partner_10power_network", "제휴 프로그램(파트너)", "파트너(10power) · 네트워크 및 조직도 관리", ("partner-10power-network",)),
+    Resource("partner_xnsoft_ib", "제휴 프로그램(파트너)", "파트너(xnsoft) · IB 파트너 관리", ("partner-xnsoft-ib",)),
     Resource("partner_xnsoft_network", "제휴 프로그램(파트너)", "파트너(xnsoft) · 네트워크 및 조직도 관리", ("partner-xnsoft-network",)),
     Resource("notice", "운영 관리", "공지사항", ("notice-list",)),
     Resource("popup", "운영 관리", "마케팅 팝업 관리", ("marketing-popup",)),
@@ -189,6 +197,12 @@ RESOURCE_BY_KEY = {r.key: r for r in RESOURCES}
 PARTNER_NETWORK_PERMS: dict[str, tuple[P, P]] = {
     "10power": (P.PARTNER_10POWER_NETWORK_VIEW, P.PARTNER_10POWER_NETWORK_UPDATE),
     "xnsoft": (P.PARTNER_XNSOFT_NETWORK_VIEW, P.PARTNER_XNSOFT_NETWORK_UPDATE),
+}
+
+# 제휴 프로그램(파트너) > IB 파트너 관리: 제휴사 코드 → {view, create, update} 권한
+PARTNER_IB_PERMS: dict[str, dict[str, P]] = {
+    "10power": {"view": P.PARTNER_10POWER_IB_VIEW, "create": P.PARTNER_10POWER_IB_CREATE, "update": P.PARTNER_10POWER_IB_UPDATE},
+    "xnsoft": {"view": P.PARTNER_XNSOFT_IB_VIEW, "create": P.PARTNER_XNSOFT_IB_CREATE, "update": P.PARTNER_XNSOFT_IB_UPDATE},
 }
 
 # 돈·계정·권한에 직접 영향을 주는 권한 (Matrix에서 빨간 점, 3단계 이후 재인증 대상 후보)

@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.account import router as account_router
 from app.api.v1.admin_accounts import router as admin_accounts_router
 from app.api.v1.admin_affiliate import router as admin_affiliate_router
+from app.api.v1.admin_partner_ib import router as admin_partner_ib_router
 from app.api.v1.admin_partner_network import router as admin_partner_network_router
 from app.api.v1.admin_hedge_reviews import router as admin_hedge_reviews_router
 from app.api.v1.admin_partner_members import router as admin_partner_members_router
@@ -75,6 +76,7 @@ router.include_router(admin_dashboard_router)
 router.include_router(admin_mt4_account_issued_history_router)
 router.include_router(admin_affiliate_router)
 router.include_router(admin_partner_network_router)
+router.include_router(admin_partner_ib_router)
 router.include_router(admin_partner_members_router)
 router.include_router(affiliate_router)
 router.include_router(admin_accounts_router)
