@@ -44,8 +44,6 @@ WITHDRAWAL_FEE = "REVENUE:WITHDRAWAL_FEE"
 # 날짜 필터(YYYYMMDD / YYYY-MM-DD)는 화면 표시와 같은 한국 시간 기준 하루로 본다.
 KST = ZoneInfo("Asia/Seoul")
 
-DEFAULT_MIN_DEPOSIT = Decimal("10")
-DEFAULT_MIN_WITHDRAWAL = Decimal("10")
 
 
 def _now() -> datetime:
@@ -112,14 +110,6 @@ async def find_active_network(session: AsyncSession, network: str) -> dict:
         if item["is_active"] and normalize_network(item["name"]) == key:
             return item
     raise AppError(400, "unsupported_network", "지원하지 않거나 사용 중지된 네트워크입니다.")
-
-
-async def _min_amount(session: AsyncSession, key: str, default: Decimal) -> Decimal:
-    value = await _config(session, "WALLET", key, None)
-    try:
-        return Decimal(str(value)) if value is not None else default
-    except InvalidOperation:
-        return default
 
 
 # ── 원장 공통 ───────────────────────────────────────────────
@@ -236,10 +226,16 @@ async def _change_balance(
 async def request_deposit(
     session: AsyncSession, user: User, amount: object, tx_hash: str, network: str | None
 ) -> DepositRequest:
+    # 최소 금액은 백오피스 '원화 입출금 설정 > 입금'의 1회 최소(USDT)를 USDT 입금에도 똑같이 쓴다.
+    # 원화 입금이 꺼져 있어도 적용. 함수 안에서 import: krw_deposit이 wallet을 import하므로 순환을 피한다.
+    from app.services import krw_deposit
+
     value = money(amount, "입금 금액")
-    minimum = await _min_amount(session, "min_deposit_amount", DEFAULT_MIN_DEPOSIT)
+    minimum = Decimal(str((await krw_deposit.get_settings(session))["min_usdt"]))
     if value < minimum:
-        raise AppError(400, "amount_below_minimum", f"최소 입금 금액은 {minimum:g} USDT입니다.")
+        raise AppError(
+            400, "amount_below_minimum", f"최소 입금 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)}
+        )
     tx_hash = (tx_hash or "").strip()
     if not tx_hash:
         raise AppError(422, "tx_hash_required", "TxID(TX hash)를 입력해 주세요.")
@@ -436,9 +432,12 @@ async def request_withdrawal(
     net = await find_active_network(session, network)
     fee = Decimal(str(net["fee"])).quantize(CENT, ROUND_HALF_UP)
     address = validate_address(net["name"], wallet_address)
-    minimum = await _min_amount(session, "min_withdrawal_amount", DEFAULT_MIN_WITHDRAWAL)
+    # 최소 금액도 '원화 입출금 설정 > 출금'의 1회 최소(USDT)를 쓴다 (원화 출금이 꺼져 있어도 적용).
+    minimum = Decimal(str((await krw_withdrawal.get_settings(session))["min_usdt"]))
     if value < minimum:
-        raise AppError(400, "amount_below_minimum", f"최소 출금 금액은 {minimum:g} USDT입니다.")
+        raise AppError(
+            400, "amount_below_minimum", f"최소 출금 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)}
+        )
     if value <= fee:
         raise AppError(400, "amount_not_above_fee", "출금 금액은 네트워크 수수료보다 커야 합니다.")
 

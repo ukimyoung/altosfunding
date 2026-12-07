@@ -464,10 +464,10 @@ def _check_amount(current: dict, amount: object) -> Decimal:
     value = money(amount, "충전 금액")
     minimum = Decimal(str(current["min_usdt"]))
     if value < minimum:
-        raise AppError(400, "amount_below_minimum", f"최소 충전 금액은 {minimum:g} USDT입니다.", {"min_usdt": float(minimum)})
+        raise AppError(400, "amount_below_minimum", f"최소 충전 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)})
     if current["max_usdt"] is not None and value > Decimal(str(current["max_usdt"])):
         raise AppError(
-            400, "amount_above_maximum", f"1회 최대 충전 금액은 {current['max_usdt']:g} USDT입니다.",
+            400, "amount_above_maximum", f"1회 최대 충전 금액은 {current['max_usdt']:,.2f} USDT입니다.",
             {"max_usdt": current["max_usdt"]},
         )
     return value

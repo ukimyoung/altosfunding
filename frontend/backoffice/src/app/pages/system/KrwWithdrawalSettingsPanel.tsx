@@ -357,6 +357,7 @@ export function KrwWithdrawalSettingsPanel() {
               <div>
                 <div style={labelStyle}>1회 최소 <span style={{ color: t.red }}>*</span></div>
                 {unitInput('min_usdt', 'USDT', '10')}
+                <div style={hint}>USDT 출금에도 같은 최소 금액이 적용됩니다 (원화 출금을 사용 안 함으로 해도 적용).</div>
               </div>
               <div>
                 <div style={labelStyle}>1회 최대</div>
