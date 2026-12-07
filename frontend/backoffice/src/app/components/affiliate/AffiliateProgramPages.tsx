@@ -12,6 +12,7 @@ import {
   Folder,
   FolderOpen,
   Info,
+  Lock,
   Plus,
   ReceiptText,
   RotateCcw,
@@ -45,6 +46,9 @@ import {
   getCommissionFlow,
   getLevelRates,
   getNetwork,
+  getPartnerNetwork,
+  searchPartnerMembers,
+  relocatePartner,
   listCommissionFlows,
   listCommissions,
   listPartners,
@@ -55,7 +59,7 @@ import {
   updatePartner,
   usd,
 } from "../../../api/affiliate";
-import type { CommissionFlow, CommissionItem, IbCandidate, IbPartner, IbStatus, NetworkNode } from "../../../api/affiliate";
+import type { CommissionFlow, CommissionItem, IbCandidate, IbPartner, IbStatus, NetworkNode, PartnerNetworkMember, PartnerSite } from "../../../api/affiliate";
 
 type ToastHandler = (message: string, type?: "success" | "warning") => void;
 // IB 레벨 0 = NONE (IB로 등록됐지만 레벨 없음, 커미션 0%). 2026-12-06
@@ -128,6 +132,8 @@ interface NetworkTreeNode {
   name: string;
   email: string;
   memberId?: string | null;
+  /** 파트너 메뉴: 다른 제휴사·일반 회원 (누구인지 표시하지 않음) */
+  masked?: boolean;
   userType: string;
   status: NetworkStatus;
   generatedVolume: string;
@@ -182,7 +188,34 @@ function toTreeNode(node: NetworkNode): TreeNode {
   };
 }
 
-function toNetworkTreeNode(node: NetworkNode, rootDepth = node.depth): NetworkTreeNode {
+// 파트너 메뉴 재배치 검색 결과 → 콤보박스 항목 (이름 옆에 Member ID)
+function toPartnerOption(m: PartnerNetworkMember): NetworkTreeNode {
+  return {
+    id: uidLabel(m.uid), userId: m.user_id, isIb: true,
+    name: m.partner_member_id ? `${displayName(m)} (${m.partner_member_id})` : displayName(m),
+    email: m.email, memberId: m.partner_member_id,
+    userType: `IB - ${levelText(m.level)}`,
+    status: (m.status === "ACTIVE" ? "Active" : m.status === "BANNED" ? "PermanentlySuspended" : "Inactive") as NetworkStatus,
+    generatedVolume: "", commission: "",
+  };
+}
+
+function toNetworkTreeNode(node: NetworkNode, rootDepth = node.depth, path = "0"): NetworkTreeNode {
+  if (node.masked) {
+    return {
+      id: `masked-${path}`,
+      userId: "",
+      isIb: false,
+      name: "범위 밖 회원",
+      email: "",
+      masked: true,
+      userType: "범위 밖 회원",
+      status: "Inactive",
+      generatedVolume: "",
+      commission: "-",
+      children: node.children.map((child, i) => toNetworkTreeNode(child, rootDepth, `${path}.${i}`)),
+    };
+  }
   return {
     id: uidLabel(node.uid),
     userId: node.user_id,
@@ -196,7 +229,7 @@ function toNetworkTreeNode(node: NetworkNode, rootDepth = node.depth): NetworkTr
     status: nodeStatus(node),
     generatedVolume: "",
     commission: node.is_ib ? `+${usd(node.commission_total)}` : "-",
-    children: node.children.map(child => toNetworkTreeNode(child, rootDepth)),
+    children: node.children.map((child, i) => toNetworkTreeNode(child, rootDepth, `${path}.${i}`)),
   };
 }
 
@@ -243,7 +276,7 @@ function StatusBadge({ status }: { status: PartnerStatus }) {
   return <span style={{ display: "inline-flex", alignItems: "center", padding: "3px 9px", borderRadius: 999, background: s.bg, color: s.color, border: `1px solid ${s.border}`, fontSize: 11, fontWeight: 600 }}>{statusLabelMap[status]}</span>;
 }
 
-export type PartnerSite = "10power" | "xnsoft";
+export type { PartnerSite };
 
 function PageHeader({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
@@ -307,26 +340,30 @@ function NetworkTreeRows({ node, depth = 0 }: { node: NetworkTreeNode; depth?: n
           <button onClick={() => setOpen(value => !value)} disabled={!hasChildren} style={{ width: 18, height: 28, padding: 0, border: "none", background: "transparent", color: hasChildren ? "#8B8FA8" : "transparent", cursor: hasChildren ? "pointer" : "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <ChevronDown size={14} style={{ transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s" }} />
           </button>
-          <div style={{ width: 42, height: 42, borderRadius: 12, border: "1px solid rgba(37,99,235,.2)", background: "rgba(37,99,235,.07)", color: "#2563EB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            {hasChildren && open ? <FolderOpen size={20} strokeWidth={1.8} /> : <Folder size={20} strokeWidth={1.8} />}
+          <div style={{ width: 42, height: 42, borderRadius: 12, border: `1px solid ${node.masked ? "#E2E8F0" : "rgba(37,99,235,.2)"}`, background: node.masked ? "#F1F5F9" : "rgba(37,99,235,.07)", color: node.masked ? "#94A3B8" : "#2563EB", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            {node.masked ? <Lock size={18} strokeWidth={1.8} /> : hasChildren && open ? <FolderOpen size={20} strokeWidth={1.8} /> : <Folder size={20} strokeWidth={1.8} />}
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6, whiteSpace: "nowrap", overflow: "hidden" }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "#1A1A1A", overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: node.masked ? "#94A3B8" : "#1A1A1A", overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
               {/* 이메일 대신 제휴사 회원 Member ID (2026-12-07 사용자 요청, 글자 크기는 이름과 같게). 일반 회원은 표시 없음 */}
               {node.memberId && <span style={{ fontSize: 12, color: "#64748B", overflow: "hidden", textOverflow: "ellipsis" }}>({node.memberId})</span>}
             </div>
-            <div style={{ fontSize: 10, color: "#64748B", fontFamily: "'DM Mono',monospace", fontWeight: 550, marginTop: 4 }}>{formatUid(node.id)}</div>
+            {node.masked
+              ? <div style={{ fontSize: 10, color: "#A0A0AA", marginTop: 4 }}>다른 제휴사 또는 일반 회원</div>
+              : <div style={{ fontSize: 10, color: "#64748B", fontFamily: "'DM Mono',monospace", fontWeight: 550, marginTop: 4 }}>{formatUid(node.id)}</div>}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", padding: "0 14px" }}>
-          <span style={{ display: "inline-flex", padding: "4px 9px", borderRadius: 7, border: `1px solid ${node.userType === "Direct User" ? "#E2E8F0" : "rgba(37,99,235,.18)"}`, background: node.userType === "Direct User" ? "#F1F5F9" : "rgba(37,99,235,.07)", color: node.userType === "Direct User" ? "#64748B" : "#2563EB", fontSize: 10, fontWeight: 550, whiteSpace: "nowrap" }}>{node.userType}</span>
+          <span style={{ display: "inline-flex", padding: "4px 9px", borderRadius: 7, border: `1px solid ${(node.userType === "Direct User" || node.masked) ? "#E2E8F0" : "rgba(37,99,235,.18)"}`, background: (node.userType === "Direct User" || node.masked) ? "#F1F5F9" : "rgba(37,99,235,.07)", color: (node.userType === "Direct User" || node.masked) ? "#64748B" : "#2563EB", fontSize: 10, fontWeight: 550, whiteSpace: "nowrap" }}>{node.userType}</span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "0 16px", color: "#16A34A", fontSize: 12, fontWeight: 700, fontFamily: "'DM Mono',monospace", whiteSpace: "nowrap" }}>{node.commission}</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "0 16px", color: node.masked ? "#A0A0AA" : "#16A34A", fontSize: 12, fontWeight: 700, fontFamily: "'DM Mono',monospace", whiteSpace: "nowrap" }}>{node.commission}</div>
         <div style={{ display: "flex", alignItems: "center", padding: "0 12px" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 8px", borderRadius: 7, border: `1px solid ${statusStyle.border}`, background: statusStyle.bg, color: statusStyle.color, fontSize: 10, whiteSpace: "nowrap" }}>
-            <span style={{ width: 5, height: 5, borderRadius: "50%", background: "currentColor" }} />{statusStyle.label}
-          </span>
+          {node.masked ? <span style={{ color: "#A0A0AA", fontSize: 11 }}>-</span> : (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 8px", borderRadius: 7, border: `1px solid ${statusStyle.border}`, background: statusStyle.bg, color: statusStyle.color, fontSize: 10, whiteSpace: "nowrap" }}>
+              <span style={{ width: 5, height: 5, borderRadius: "50%", background: "currentColor" }} />{statusStyle.label}
+            </span>
+          )}
         </div>
       </div>
       {open && node.children?.map(child => <NetworkTreeRows key={child.id} node={child} depth={depth + 1} />)}
@@ -899,18 +936,40 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
   const [targetQuery, setTargetQuery] = useState("");
   const [targetComboboxOpen, setTargetComboboxOpen] = useState(false);
   const [showRelocationConfirm, setShowRelocationConfirm] = useState(false);
+  // 파트너 메뉴: 이동 대상·새 Upline은 서버에서 그 제휴사 IB만 검색한다 (200명 제한 없음)
+  const [sourceOptions, setSourceOptions] = useState<NetworkTreeNode[]>([]);
+  const [targetOptions, setTargetOptions] = useState<NetworkTreeNode[]>([]);
   const control: React.CSSProperties = { width: "100%", height: 38, borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, padding: "0 10px", fontSize: 12 };
-  const filteredRelocationMembers = relocationMembers.filter(member => {
+  const searchPlaceholder = partnerSite ? "이름, 이메일, UID 또는 Member ID 입력" : "이름, 이메일 또는 UID 입력";
+  const clientSourceMembers = relocationMembers.filter(member => {
     const query = sourceQuery.toLowerCase().replace(/\s/g, "");
     return !query || `${member.name}${member.email}${member.id}${member.id.replace("UID-", "")}`.toLowerCase().replace(/\s/g, "").includes(query);
   });
-  const filteredUplineMembers = relocationMembers.filter(member => {
+  const clientUplineMembers = relocationMembers.filter(member => {
     const query = targetQuery.toLowerCase().replace(/\s/g, "");
     const matchesQuery = !query || `${member.name}${member.email}${member.id}${member.id.replace("UID-", "")}`.toLowerCase().replace(/\s/g, "").includes(query);
     return member.id !== source && matchesQuery;
   });
-  const selectedSource = relocationMembers.find(member => member.id === source);
-  const selectedTarget = relocationMembers.find(member => member.id === target);
+  const filteredRelocationMembers = partnerSite ? sourceOptions : clientSourceMembers;
+  const filteredUplineMembers = partnerSite ? targetOptions.filter(member => member.id !== source) : clientUplineMembers;
+  const selectedSource = (partnerSite ? sourceOptions : relocationMembers).find(member => member.id === source);
+  const selectedTarget = (partnerSite ? targetOptions : relocationMembers).find(member => member.id === target);
+
+  // 파트너 메뉴: 입력할 때마다(0.25초 뒤) 서버 검색. 이미 고른 뒤에는 다시 찾지 않는다.
+  useEffect(() => {
+    if (!partnerSite || source) return;
+    const timer = setTimeout(() => {
+      searchPartnerMembers(partnerSite, sourceQuery.trim()).then(items => setSourceOptions(items.map(toPartnerOption))).catch(() => setSourceOptions([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [partnerSite, source, sourceQuery]);
+  useEffect(() => {
+    if (!partnerSite || target) return;
+    const timer = setTimeout(() => {
+      searchPartnerMembers(partnerSite, targetQuery.trim()).then(items => setTargetOptions(items.map(toPartnerOption))).catch(() => setTargetOptions([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [partnerSite, target, targetQuery]);
 
   const loadPartners = useCallback(() => listPartners({ size: 200 })
     .then(res => {
@@ -923,14 +982,20 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
       return res.items;
     }), []);
 
-  const loadTree = useCallback((params: { user_id?: string; keyword?: string }) => getNetwork(params).then(res => {
-    setTreeRoot(toNetworkTreeNode(res.root));
-    setRootUserId(res.root.user_id);
-    setNetworkStats({ total: res.total, active: res.active });
-    return res;
-  }), []);
+  const loadTree = useCallback((params: { user_id?: string; keyword?: string }) =>
+    (partnerSite ? getPartnerNetwork(partnerSite, params) : getNetwork(params)).then(res => {
+      setTreeRoot(res.root ? toNetworkTreeNode(res.root) : null);
+      setRootUserId(res.root?.user_id ?? null);
+      setNetworkStats({ total: res.total, active: res.active });
+      return res;
+    }), [partnerSite]);
 
   useEffect(() => {
+    if (partnerSite) {
+      // 파트너 메뉴: 서버가 그 제휴사의 첫 최상위 IB(Upline이 없거나 Upline이 범위 밖) 조직도를 준다.
+      loadTree({}).catch(error => onToast(apiErrorMessage(error, "조직도를 불러오지 못했습니다."), "warning"));
+      return;
+    }
     // 처음에는 Upline이 없는(최상위) IB 중 첫 번째의 조직도를 보여준다.
     loadPartners()
       .then(items => {
@@ -939,7 +1004,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
         return undefined;
       })
       .catch(error => onToast(apiErrorMessage(error, "조직도를 불러오지 못했습니다."), "warning"));
-  }, [loadPartners, loadTree, onToast]);
+  }, [loadPartners, loadTree, onToast, partnerSite]);
 
   function handleNetworkSearch() {
     const query = networkQuery.trim();
@@ -952,11 +1017,12 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
   function handleRelocate() {
     if (!selectedSource || !selectedTarget || saving) return;
     setSaving(true);
-    relocate({ member_id: selectedSource.userId, new_parent_id: selectedTarget.userId, reason: reason.trim() })
+    const body = { member_id: selectedSource.userId, new_parent_id: selectedTarget.userId, reason: reason.trim() };
+    (partnerSite ? relocatePartner(partnerSite, body) : relocate(body))
       .then(() => {
         onToast(`${selectedSource.id} 조직이 ${selectedTarget.id} 하위로 재배치되었습니다.`, "success");
         setSource(""); setSourceQuery(""); setTarget(""); setTargetQuery(""); setReason("");
-        loadPartners().catch(() => undefined);
+        if (!partnerSite) loadPartners().catch(() => undefined);
         if (rootUserId) loadTree({ user_id: rootUserId }).catch(() => undefined);
       })
       .catch(error => onToast(apiErrorMessage(error, "재배치에 실패했습니다."), "warning"))
@@ -972,13 +1038,13 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
       <div style={{ background: t.surface, border: `1px solid ${t.border2}`, borderRadius: 13, padding: "14px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ color: t.accent, width: 34, height: 34, borderRadius: 9, background: t.accentBg, display: "flex", alignItems: "center", justifyContent: "center" }}><Search size={16} /></div>
         <div style={{ flex: 1, minWidth: 260 }}>
-          <div style={{ fontSize: 11, color: t.textHint, marginBottom: 5 }}>이름, 이메일 또는 UID 입력</div>
+          <div style={{ fontSize: 11, color: t.textHint, marginBottom: 5 }}>{searchPlaceholder}</div>
           <div style={{ display: "flex", gap: 8, maxWidth: 560 }}>
             <input
               value={networkQuery}
               onChange={event => setNetworkQuery(event.target.value)}
               onKeyDown={event => event.key === "Enter" && handleNetworkSearch()}
-              placeholder="이름, 이메일 또는 UID 입력"
+              placeholder={searchPlaceholder}
               style={{ ...control, flex: 1, minWidth: 0, outline: "none" }}
             />
             <button onClick={handleNetworkSearch} style={{ height: 38, padding: "0 18px", borderRadius: 8, border: "none", background: t.accent, color: "#fff", fontSize: 12, fontWeight: 650, cursor: "pointer" }}>검색</button>
@@ -1017,7 +1083,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
                     setSource("");
                     setSourceComboboxOpen(true);
                   }}
-                  placeholder="이름, 이메일 또는 UID 입력"
+                  placeholder={searchPlaceholder}
                   role="combobox"
                   aria-expanded={sourceComboboxOpen}
                   aria-controls="relocation-member-options"
@@ -1073,7 +1139,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
                     setTarget("");
                     setTargetComboboxOpen(true);
                   }}
-                  placeholder="이름, 이메일 또는 UID 입력"
+                  placeholder={searchPlaceholder}
                   role="combobox"
                   aria-expanded={targetComboboxOpen}
                   aria-controls="relocation-upline-options"
