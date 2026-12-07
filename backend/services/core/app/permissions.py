@@ -185,6 +185,12 @@ RESOURCES: tuple[Resource, ...] = (
 
 RESOURCE_BY_KEY = {r.key: r for r in RESOURCES}
 
+# 제휴 프로그램(파트너) 메뉴: 제휴사 코드(partner_members.site) → (조회, 수정) 권한
+PARTNER_NETWORK_PERMS: dict[str, tuple[P, P]] = {
+    "10power": (P.PARTNER_10POWER_NETWORK_VIEW, P.PARTNER_10POWER_NETWORK_UPDATE),
+    "xnsoft": (P.PARTNER_XNSOFT_NETWORK_VIEW, P.PARTNER_XNSOFT_NETWORK_UPDATE),
+}
+
 # 돈·계정·권한에 직접 영향을 주는 권한 (Matrix에서 빨간 점, 3단계 이후 재인증 대상 후보)
 SENSITIVE: frozenset[P] = frozenset(
     {
