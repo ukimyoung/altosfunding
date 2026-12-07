@@ -277,3 +277,28 @@ def test_admin_member_list_total_assets(client, admin_headers, trader):  # noqa:
     assert listed() == 250.75
     user_id = run_sql("select id from core.users where email = $1", TRADER)[0]["id"]
     assert client.get(f"/api/v1/admin/users/{user_id}", headers=admin_headers).json()["total_assets"] == 250.75
+
+
+def test_usdt_minimum_follows_krw_settings(client, admin_headers, trader):  # noqa: F811
+    """USDT 입금·출금 최소 금액 = '원화 입출금 설정'의 1회 최소 (원화 기능이 꺼져 있어도 적용)."""
+    run_sql(
+        "insert into core.platform_config (scope, key, value) values"
+        " ('KRW_DEPOSIT', 'settings', '{\"enabled\": false, \"min_usdt\": 25}'::jsonb),"
+        " ('KRW_WITHDRAWAL', 'settings', '{\"enabled\": false, \"min_usdt\": 30}'::jsonb)"
+        " on conflict (scope, key) do update set value = excluded.value"
+    )
+    res = _deposit(client, trader, amount=24.99)
+    assert res.status_code == 400 and res.json()["error_code"] == "amount_below_minimum"
+    assert res.json()["data"]["min_usdt"] == 25.0
+    dep = _deposit(client, trader, amount=25)
+    assert dep.status_code == 200, dep.text
+    client.post(f"/api/v1/admin/wallets/deposits/{dep.json()['request_id']}/approve", headers=admin_headers)
+
+    res = _withdraw(client, trader, amount=29.99)
+    assert res.status_code == 400 and res.json()["error_code"] == "amount_below_minimum"
+    assert "30 USDT" in res.json()["message"]
+    assert _withdraw(client, trader, amount=12).json()["error_code"] == "amount_below_minimum"
+
+    # 웹은 같은 값을 원화 탭 설정 응답(min_usdt)에서 읽는다
+    assert client.get("/api/v1/wallets/me/krw-deposit/config", headers=trader).json()["min_usdt"] == 25.0
+    assert client.get("/api/v1/wallets/me/krw-withdraw/config", headers=trader).json()["min_usdt"] == 30.0
