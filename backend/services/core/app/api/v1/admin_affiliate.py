@@ -148,13 +148,22 @@ async def get_network(
     return await svc.network(session, root)
 
 
-@router.post("/network/relocate", summary="IB 재배치 (placement Upline 변경, 사유 필수)")
+@router.get("/network/members", summary="재배치 '이동 대상 멤버' 검색 (전체 회원, IB 먼저)")
+async def relocation_members(
+    admin: Annotated[User, RequirePerm(P.IB_NETWORK_VIEW)], session: Session, keyword: str | None = None
+) -> dict:
+    return {"items": await svc.relocation_members(session, keyword)}
+
+
+@router.post("/network/relocate", summary="재배치 (이동 대상=회원 누구나, 새 Upline=IB, 사유 필수)")
 async def relocate(body: RelocateBody, admin: Annotated[User, RequirePerm(P.IB_NETWORK_UPDATE)], session: Session) -> dict:
     await svc.relocate(
         session, member_id=body.member_id, new_parent_id=body.new_parent_id, reason=body.reason, actor=admin
     )
     await session.commit()
-    return await svc.partner_detail(session, body.member_id)
+    if await svc.is_ib(session, body.member_id):
+        return await svc.partner_detail(session, body.member_id)
+    return {"ok": True, "user_id": str(body.member_id)}
 
 
 # ── 커미션 (3단계) ──

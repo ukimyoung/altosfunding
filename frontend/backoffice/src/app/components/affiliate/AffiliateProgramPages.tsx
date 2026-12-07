@@ -47,6 +47,7 @@ import {
   getLevelRates,
   getNetwork,
   getPartnerNetwork,
+  searchNetworkMembers,
   searchPartnerMembers,
   relocatePartner,
   listCommissionFlows,
@@ -942,7 +943,7 @@ export function IbPartnerManagementPage({ dark, onToast, partnerSite }: { dark: 
 // 없으면 재무/정산 > 제휴 프로그램 > 네트워크 및 조직도 관리(전체 회원).
 export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boolean; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const t = tokens(dark);
-  // 재배치: 기존 메뉴는 IB만 (이동 대상·새 Upline 모두 IB 파트너 목록에서 고른다).
+  // 재배치: 기존 메뉴는 이동 대상=전체 회원(서버 검색, 2026-12-07 사용자 결정), 새 Upline=IB 파트너 목록.
   // 파트너 메뉴는 이동 대상=그 제휴사 회원 전체(일반 회원 포함), 새 Upline=그 제휴사 IB만 (2026-12-07 사용자 결정)
   const [relocationMembers, setRelocationMembers] = useState<NetworkTreeNode[]>([]);
   const [networkQuery, setNetworkQuery] = useState("");
@@ -963,25 +964,22 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
   const [targetOptions, setTargetOptions] = useState<NetworkTreeNode[]>([]);
   const control: React.CSSProperties = { width: "100%", height: 38, borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, padding: "0 10px", fontSize: 12 };
   const searchPlaceholder = partnerSite ? "이름, 이메일, UID 또는 Member ID 입력" : "이름, 이메일 또는 UID 입력";
-  const clientSourceMembers = relocationMembers.filter(member => {
-    const query = sourceQuery.toLowerCase().replace(/\s/g, "");
-    return !query || `${member.name}${member.email}${member.id}${member.id.replace("UID-", "")}`.toLowerCase().replace(/\s/g, "").includes(query);
-  });
   const clientUplineMembers = relocationMembers.filter(member => {
     const query = targetQuery.toLowerCase().replace(/\s/g, "");
     const matchesQuery = !query || `${member.name}${member.email}${member.id}${member.id.replace("UID-", "")}`.toLowerCase().replace(/\s/g, "").includes(query);
     return member.id !== source && matchesQuery;
   });
-  const filteredRelocationMembers = partnerSite ? sourceOptions : clientSourceMembers;
+  const filteredRelocationMembers = sourceOptions;
   const filteredUplineMembers = partnerSite ? targetOptions.filter(member => member.id !== source) : clientUplineMembers;
-  const selectedSource = (partnerSite ? sourceOptions : relocationMembers).find(member => member.id === source);
+  const selectedSource = sourceOptions.find(member => member.id === source);
   const selectedTarget = (partnerSite ? targetOptions : relocationMembers).find(member => member.id === target);
 
-  // 파트너 메뉴: 입력할 때마다(0.25초 뒤) 서버 검색. 이미 고른 뒤에는 다시 찾지 않는다.
+  // 이동 대상: 입력할 때마다(0.25초 뒤) 서버 검색. 이미 고른 뒤에는 다시 찾지 않는다.
   useEffect(() => {
-    if (!partnerSite || source) return;
+    if (source) return;
     const timer = setTimeout(() => {
-      searchPartnerMembers(partnerSite, "member", sourceQuery.trim()).then(items => setSourceOptions(items.map(toPartnerOption))).catch(() => setSourceOptions([]));
+      (partnerSite ? searchPartnerMembers(partnerSite, "member", sourceQuery.trim()) : searchNetworkMembers(sourceQuery.trim()))
+        .then(items => setSourceOptions(items.map(toPartnerOption))).catch(() => setSourceOptions([]));
     }, 250);
     return () => clearTimeout(timer);
   }, [partnerSite, source, sourceQuery]);
@@ -1018,14 +1016,8 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
       loadTree({}).catch(error => onToast(apiErrorMessage(error, "조직도를 불러오지 못했습니다."), "warning"));
       return;
     }
-    // 처음에는 Upline이 없는(최상위) IB 중 첫 번째의 조직도를 보여준다.
-    loadPartners()
-      .then(items => {
-        const first = items.find(item => !item.upline) ?? items[0];
-        if (first) return loadTree({ user_id: first.user_id });
-        return undefined;
-      })
-      .catch(error => onToast(apiErrorMessage(error, "조직도를 불러오지 못했습니다."), "warning"));
+    // 처음에는 빈 상태로 둔다. 검색해야 조직도를 보여 준다 (2026-12-07 사용자 결정). 새 Upline 목록만 불러온다.
+    loadPartners().catch(error => onToast(apiErrorMessage(error, "IB 파트너 목록을 불러오지 못했습니다."), "warning"));
   }, [loadPartners, loadTree, onToast, partnerSite]);
 
   function handleNetworkSearch() {
@@ -1087,7 +1079,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
           </div>
           {treeRoot
             ? <NetworkTreeTable root={treeRoot} />
-            : <div style={{ padding: "48px 16px", textAlign: "center", color: "#A0A0AA", fontSize: 12 }}>표시할 조직이 없습니다. IB 파트너를 등록하거나 회원을 검색하세요.</div>}
+            : <div style={{ padding: "48px 16px", textAlign: "center", color: "#A0A0AA", fontSize: 12 }}>{partnerSite ? "표시할 조직이 없습니다. IB 파트너를 등록하거나 회원을 검색하세요." : "조회 결과가 없습니다. 위에서 회원을 검색하면 그 회원의 Downline 조직도가 표시됩니다."}</div>}
         </div>
         <div style={{ background: t.surface, border: `1px solid ${t.border2}`, borderRadius: 13 }}>
           <div style={{ padding: "15px 17px", borderBottom: `1px solid ${t.border}`, display: "flex", gap: 9, alignItems: "center" }}><ArrowRightLeft size={16} color={t.accent} /><div><div style={{ fontSize: 13, fontWeight: 700 }}>Downline 재배치</div><div style={{ fontSize: 10, color: t.textHint, marginTop: 2 }}>선택한 조직과 전체 하위 노드를 이동합니다.</div></div></div>
@@ -1142,7 +1134,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
                         </button>
                       );
                     })}
-                    {filteredRelocationMembers.length === 0 && <div style={{ padding: "18px 10px", textAlign: "center", color: t.textHint, fontSize: 10 }}>{partnerSite ? "일치하는 회원이 없습니다." : "일치하는 IB 파트너가 없습니다."}</div>}
+                    {filteredRelocationMembers.length === 0 && <div style={{ padding: "18px 10px", textAlign: "center", color: t.textHint, fontSize: 10 }}>일치하는 회원이 없습니다.</div>}
                   </div>
                 )}
               </div>

@@ -129,8 +129,11 @@ def test_network_and_relocate(client, admin_headers, tree):  # noqa: F811
 
     res = client.post(f"{API}/network/relocate", headers=admin_headers, json={"member_id": str(_id(d)), "new_parent_id": str(_id(a)), "reason": " "})
     assert res.status_code == 422 and res.json()["error_code"] == "reason_required"
-    res = client.post(f"{API}/network/relocate", headers=admin_headers, json={"member_id": str(_id(c)), "new_parent_id": str(_id(a)), "reason": "x"})
-    assert res.json()["error_code"] == "relocate_member_not_ib"
+    # 이동 대상은 IB가 아닌 회원도 된다 (2026-12-07)
+    members = client.get(f"{API}/network/members", headers=admin_headers, params={"keyword": c}).json()["items"]
+    assert [m["email"] for m in members] == [c] and members[0]["is_ib"] is False
+    all_members = client.get(f"{API}/network/members", headers=admin_headers).json()["items"]
+    assert all_members[0]["is_ib"] is True and c in {m["email"] for m in all_members}
     res = client.post(f"{API}/network/relocate", headers=admin_headers, json={"member_id": str(_id(d)), "new_parent_id": str(_id(c)), "reason": "x"})
     assert res.json()["error_code"] == "relocate_parent_not_ib"
     res = client.post(f"{API}/network/relocate", headers=admin_headers, json={"member_id": str(_id(a)), "new_parent_id": str(_id(d)), "reason": "x"})
@@ -143,6 +146,11 @@ def test_network_and_relocate(client, admin_headers, tree):  # noqa: F811
     assert str(rel["sponsor_id"]) == str(_id(c))  # 추천인은 그대로
     hist = run_sql("select change_type, reason from core.member_relation_history where member_id = $1 order by id desc limit 1", _id(d))[0]
     assert (hist["change_type"], hist["reason"]) == ("PLACEMENT_CHANGE", "조직 정리")
+
+    res = client.post(f"{API}/network/relocate", headers=admin_headers, json={"member_id": str(_id(c)), "new_parent_id": str(_id(a)), "reason": "일반 회원 이동"})
+    assert res.status_code == 200 and res.json() == {"ok": True, "user_id": str(_id(c))}
+    parent = run_sql("select placement_parent_id from core.member_relations where member_id = $1", _id(c))[0]
+    assert str(parent["placement_parent_id"]) == str(_id(a))
 
 
 def test_ib_sponsor_gets_no_referral_reward(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811
