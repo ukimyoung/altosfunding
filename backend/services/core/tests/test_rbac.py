@@ -87,7 +87,16 @@ def test_migration_permissions_match_code(db):
 def test_default_roles(db):
     rows = run_sql("select code, name, is_system from core.admin_roles order by code")
     codes = {r["code"]: r for r in rows}
-    assert set(codes) == {"super_admin", "operations", "finance", "risk", "cs", "marketing", "affiliate", "auditor"}
+    assert set(codes) == {
+        "super_admin", "operations", "finance", "risk", "cs", "marketing", "affiliate", "auditor",
+        "partner_10power", "partner_xnsoft",
+    }
+    assert codes["partner_10power"]["name"] == "파트너 관리자 (10power)"
+    for site in ("10power", "xnsoft"):
+        keys = {r["permission_key"] for r in run_sql(
+            "select permission_key from core.admin_role_permissions p join core.admin_roles r on r.id = p.role_id "
+            "where r.code = $1", f"partner_{site}")}
+        assert keys == {f"partner_{site}_network.view", f"partner_{site}_network.update"}
     assert codes["super_admin"]["is_system"] is True
     assert codes["affiliate"]["name"] == "제휴 관리자"
     keys = {r["permission_key"] for r in run_sql(

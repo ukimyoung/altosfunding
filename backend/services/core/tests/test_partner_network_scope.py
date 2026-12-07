@@ -124,15 +124,10 @@ def test_relocate_scope(client, admin_headers, forest):  # noqa: F811
 def test_partner_admin_role_sees_only_its_site(client, admin_headers, forest, monkeypatch):  # noqa: F811
     monkeypatch.setattr(settings, "rbac_mode", "enforce")
     _create(client, admin_headers, email="tp-admin@example.com", role="ADMIN")
-    run_sql("insert into core.admin_roles (name) values ('파트너 관리자 (10power)')")
-    run_sql(
-        "insert into core.admin_role_permissions (role_id, permission_key) select id, k from core.admin_roles,"
-        " unnest(array['partner_10power_network.view', 'partner_10power_network.update']) as k"
-        " where name = '파트너 관리자 (10power)'"
-    )
+    # 기본 역할 '파트너 관리자 (10power)' (마이그레이션 20261207020000)
     run_sql(
         "insert into core.admin_user_roles (user_id, role_id) select u.id, r.id from core.users u, core.admin_roles r"
-        " where u.email = 'tp-admin@example.com' and r.name = '파트너 관리자 (10power)'"
+        " where u.email = 'tp-admin@example.com' and r.code = 'partner_10power'"
     )
     token = _login(client, email="tp-admin@example.com", password="Target123!").json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
