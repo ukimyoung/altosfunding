@@ -85,7 +85,10 @@ async def _config(session: AsyncSession, scope: str, key: str, default: object) 
 
 
 async def get_network_fees(session: AsyncSession) -> list[dict]:
-    """PAYOUT.network_fees: [{name, desc, fee, is_active}]"""
+    """PAYOUT.network_fees: [{name, desc, fee, is_active, deposit_address}]
+
+    deposit_address = 회원 USDT 입금 주소 (백오피스 '암호화폐 입출금 설정'). 없으면 None — 웹 입금 목록에서 빠진다.
+    """
     raw = await _config(session, "PAYOUT", "network_fees", [])
     if not isinstance(raw, list):
         return []
@@ -99,6 +102,7 @@ async def get_network_fees(session: AsyncSession) -> list[dict]:
                 "desc": str(item.get("desc") or "").strip(),
                 "fee": float(item.get("fee") or 0),
                 "is_active": bool(item.get("is_active", True)),
+                "deposit_address": str(item.get("deposit_address") or "").strip() or None,
             }
         )
     return items
@@ -224,7 +228,8 @@ async def _change_balance(
 
 
 async def request_deposit(
-    session: AsyncSession, user: User, amount: object, tx_hash: str, network: str | None
+    session: AsyncSession, user: User, amount: object, tx_hash: str, network: str | None,
+    deposit_address: str | None = None,
 ) -> DepositRequest:
     # 최소 금액은 백오피스 '원화 입출금 설정 > 입금'의 1회 최소(USDT)를 USDT 입금에도 똑같이 쓴다.
     # 원화 입금이 꺼져 있어도 적용. 함수 안에서 import: krw_deposit이 wallet을 import하므로 순환을 피한다.
@@ -241,7 +246,17 @@ async def request_deposit(
         raise AppError(422, "tx_hash_required", "TxID(TX hash)를 입력해 주세요.")
     if len(tx_hash) > 200 or re.search(r"\s", tx_hash):
         raise AppError(422, "invalid_tx_hash", "TxID(TX hash) 형식이 올바르지 않습니다.")
-    network_name = (await find_active_network(session, network))["name"] if network else None
+    shown_address: str | None = None
+    network_name: str | None = None
+    if network:
+        net = await find_active_network(session, network)
+        network_name = net["name"]
+        if not net.get("deposit_address"):
+            raise AppError(400, "deposit_address_unavailable", "이 네트워크는 지금 입금을 받지 않습니다.")
+        # 회원 화면에 보인 주소를 남긴다 (팝업을 연 뒤 주소가 바뀐 경우 관리자가 이전 주소를 확인하도록).
+        shown_address = (deposit_address or "").strip() or net["deposit_address"]
+        if len(shown_address) > 200 or re.search(r"\s", shown_address):
+            raise AppError(422, "invalid_deposit_address", "입금 주소 형식이 올바르지 않습니다.")
 
     duplicate = await session.scalar(
         select(func.count()).where(
@@ -251,7 +266,10 @@ async def request_deposit(
     if duplicate:
         raise AppError(409, "duplicate_tx_hash", "이미 입금 요청된 TxID입니다.")
 
-    req = DepositRequest(user_id=user.id, amount=value, tx_hash=tx_hash, network=network_name, status="PENDING")
+    req = DepositRequest(
+        user_id=user.id, amount=value, tx_hash=tx_hash, network=network_name, deposit_address=shown_address,
+        status="PENDING",
+    )
     session.add(req)
     try:
         await session.commit()

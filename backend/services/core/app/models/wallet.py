@@ -95,6 +95,8 @@ class DepositRequest(Base):
     method: Mapped[str] = mapped_column(server_default="USDT")
     tx_hash: Mapped[str | None]
     network: Mapped[str | None]
+    # USDT 입금 신청 때 회원 화면에 보인 입금 주소 (20261208010000_core_crypto_deposit_address.sql)
+    deposit_address: Mapped[str | None]
     # PENDING | APPROVED | REJECTED | EXPIRED(원화 견적 기한 지남) | CANCELLED(회원 취소)
     status: Mapped[str] = mapped_column(server_default="PENDING")
     reject_reason: Mapped[str | None]

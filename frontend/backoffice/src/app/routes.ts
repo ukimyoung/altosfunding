@@ -56,6 +56,7 @@ import {
 } from './pages/affiliate/AffiliatePages';
 import { MarketingRatePage } from './pages/affiliate/MarketingRatePage';
 import { KrwDepositSettingsPage } from './pages/system/KrwDepositSettingsPage';
+import { CryptoSettingsPage } from './pages/system/CryptoSettingsPage';
 import { RolePermissionPage } from './pages/system/rbac/RolePermissionPage';
 import { AdminAccountPage } from './pages/system/rbac/AdminAccountPage';
 import { AuditLogPage } from './pages/system/rbac/AuditLogPage';
@@ -275,6 +276,10 @@ export const router = createBrowserRouter([
       {
         path: appPath(ROUTE_BY_PAGE_ID['krw-deposit-settings']),
         Component: KrwDepositSettingsPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['crypto-settings']),
+        Component: CryptoSettingsPage,
       },
       {
         path: appPath(ROUTE_BY_PAGE_ID['admin-roles']),

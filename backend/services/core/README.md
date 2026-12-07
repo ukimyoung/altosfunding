@@ -91,7 +91,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 | GET | `/api/v1/admin/wallets/requests/pending`, `/history`, `/summary` | 입출금 승인 대기(오래된 순)·처리 이력·대기 건수 |
 | POST | `/api/v1/admin/wallets/deposits/{id}/approve`, `/reject` | 입금 승인(잔고 반영)·반려(`reason`) |
 | POST | `/api/v1/admin/wallets/withdrawals/{id}/approve`, `/reject` | 출금 승인(송금 `tx_hash`)·반려(`note`, 잔고 되돌림) |
-| GET·PUT | `/api/v1/admin/payout-settings/network-fees`, `/profit-split` | 네트워크별 출금 수수료, 기본 수익 분배 비율 (`/profit-split/history` 변경 이력) |
+| GET·PUT | `/api/v1/admin/payout-settings/profit-split`, `/payout-rules` | 기본 수익 분배 비율·펀디드 출금 조건 (`/profit-split/history` 변경 이력) |
+| GET·PUT | `/api/v1/admin/crypto-settings/networks` | 네트워크별 USDT 입금 주소·출금 수수료 (주소 변경은 사유+재인증, `/history` 변경 이력) |
 | GET·PUT | `/api/v1/admin/krw-deposit/settings` | 원화(KRW) 입금 설정 (사용 여부·이용 대상·입금 계좌·환율 방식·가산율·수수료율·한도·금액 고정 시간). 저장은 사유 필수, `/settings/history` 변경 이력. 응답에 현재 기준·적용 환율과 100 USDT 계산 예시 |
 | POST | `/api/v1/admin/krw-deposit/rate/refresh` | 업비트 USDT/KRW 현재가를 지금 받기 (Worker는 1분마다 `FX_RATE_SECONDS`) |
 | GET | `/api/v1/wallets/me/krw-deposit/config` | 회원 원화 입금 이용 정보 (이용 가능 여부·사유, 적용 환율, 수수료율, 한도·오늘 남은 금액, 안내 문구, 진행 중 신청) |

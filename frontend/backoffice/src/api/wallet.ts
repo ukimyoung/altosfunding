@@ -36,6 +36,9 @@ export interface WalletTransaction {
   account_number?: string | null;
   account_holder?: string | null;
   krw_withdrawal?: KrwWithdrawalDetail;
+  // USDT 입금: 회원 화면에 보인 입금 주소, 지금 '암호화폐 입출금 설정'의 주소와 같은지 (false = 이전 주소)
+  deposit_address?: string | null;
+  deposit_address_is_current?: boolean | null;
 }
 
 export interface KrwWithdrawalDetail {

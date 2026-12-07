@@ -67,9 +67,14 @@ def _wallet_config_seed() -> str:
     """마이그레이션이 넣는 입출금 네트워크·최소 금액 기본값을 테스트마다 다시 넣는다."""
     sql = next(MIGRATIONS_DIR.glob("*_core_wallet_ledger.sql")).read_text(encoding="utf-8")
     start = sql.index("insert into core.platform_config")
+    # 네트워크별 입금 주소 (암호화폐 입출금 설정 마이그레이션이 웹 소스의 주소를 옮겨 넣음)
+    addr = next(MIGRATIONS_DIR.glob("*_core_crypto_deposit_address.sql")).read_text(encoding="utf-8")
+    addr_start = addr.index("with addr(")
     return (
         "delete from core.platform_config where scope in ('PAYOUT', 'WALLET');\n"
         + sql[start : sql.index(";", start) + 1]
+        + "\n"
+        + addr[addr_start : addr.index(";", addr_start) + 1]
     )
 
 

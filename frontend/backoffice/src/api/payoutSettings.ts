@@ -35,22 +35,6 @@ export interface PayoutRules {
   min_payout_amount: number;
 }
 
-export interface NetworkFeeSettings {
-  name: string;
-  desc: string;
-  fee: number;
-  is_active: boolean;
-}
-
-export interface UpdateNetworkFeeSettingsRequest {
-  networks: Array<{
-    name: string;
-    desc: string;
-    fee: number;
-    is_active: boolean;
-  }>;
-}
-
 export const getProfitSplitSettings = async (): Promise<ProfitSplitSettings> => {
   const response = await api.get<ProfitSplitSettings>('/v1/admin/payout-settings/profit-split');
   return response.data;
@@ -85,20 +69,5 @@ export const getPayoutRules = async (): Promise<PayoutRules> => {
 
 export const updatePayoutRules = async (payload: PayoutRules): Promise<PayoutRules> => {
   const response = await api.put<PayoutRules>('/v1/admin/payout-settings/payout-rules', payload);
-  return response.data;
-};
-
-export const listNetworkFeeSettings = async (): Promise<NetworkFeeSettings[]> => {
-  const response = await api.get<NetworkFeeSettings[]>('/v1/admin/payout-settings/network-fees');
-  return response.data;
-};
-
-export const updateNetworkFeeSettings = async (
-  payload: UpdateNetworkFeeSettingsRequest,
-): Promise<NetworkFeeSettings[]> => {
-  const response = await api.put<NetworkFeeSettings[]>(
-    '/v1/admin/payout-settings/network-fees',
-    payload,
-  );
   return response.data;
 };
