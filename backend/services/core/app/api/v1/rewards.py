@@ -116,7 +116,7 @@ async def get_referral_rewards(
     session: Session,
     status: Annotated[
         str | None,
-        Query(description="PENDING | APPROVED | REJECTED | AWAITING_PURCHASE (PENDING에는 구매 전 추천도 포함)"),
+        Query(description="PENDING | APPROVED | REJECTED | AWAITING_PURCHASE (구매 전 추천은 AWAITING_PURCHASE로만 조회)"),
     ] = None,
     keyword: Annotated[str | None, Query(description="추천인/피추천인 이메일·이름·추천 코드")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
