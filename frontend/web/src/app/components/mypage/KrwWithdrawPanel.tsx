@@ -293,8 +293,8 @@ function RequestForm({
     if (!amount) return t.errAmountRequired;
     if (!AMOUNT_PATTERN.test(amount)) return t.errAmountInvalid;
     const value = Number(amount);
-    if (value < config.min_usdt) return fill(t.errAmountMin, { min: config.min_usdt });
-    if (config.max_usdt != null && value > config.max_usdt) return fill(t.errAmountMax, { max: config.max_usdt });
+    if (value < config.min_usdt) return fill(t.errAmountMin, { min: usdt(config.min_usdt) });
+    if (config.max_usdt != null && value > config.max_usdt) return fill(t.errAmountMax, { max: usdt(config.max_usdt) });
     if (value > balance) return t.errInsufficient;
     if (config.daily_remaining_usdt != null && value > config.daily_remaining_usdt) {
       return fill(t.errAmountDaily, { amount: usdt(config.daily_remaining_usdt) });
@@ -369,10 +369,10 @@ function RequestForm({
   const amountHint = [
     config.max_usdt != null
       ? fill(t.amountRange, {
-          min: config.min_usdt.toLocaleString('en-US'),
-          max: config.max_usdt.toLocaleString('en-US'),
+          min: usdt(config.min_usdt),
+          max: usdt(config.max_usdt),
         })
-      : fill(t.amountMin, { min: config.min_usdt.toLocaleString('en-US') }),
+      : fill(t.amountMin, { min: usdt(config.min_usdt) }),
     config.daily_remaining_usdt != null ? fill(t.dailyRemaining, { amount: usdt(config.daily_remaining_usdt) }) : null,
   ]
     .filter(Boolean)

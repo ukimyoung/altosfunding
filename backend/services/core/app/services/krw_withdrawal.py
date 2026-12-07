@@ -332,10 +332,10 @@ def _check_amount(current: dict, amount: object) -> Decimal:
     value = wallet_svc.money(amount, "출금 금액")
     minimum = Decimal(str(current["min_usdt"]))
     if value < minimum:
-        raise AppError(400, "amount_below_minimum", f"최소 출금 금액은 {minimum:g} USDT입니다.", {"min_usdt": float(minimum)})
+        raise AppError(400, "amount_below_minimum", f"최소 출금 금액은 {minimum:,.2f} USDT입니다.", {"min_usdt": float(minimum)})
     if current["max_usdt"] is not None and value > Decimal(str(current["max_usdt"])):
         raise AppError(
-            400, "amount_above_maximum", f"1회 최대 출금 금액은 {current['max_usdt']:g} USDT입니다.",
+            400, "amount_above_maximum", f"1회 최대 출금 금액은 {current['max_usdt']:,.2f} USDT입니다.",
             {"max_usdt": current["max_usdt"]},
         )
     return value
@@ -416,7 +416,7 @@ async def create_request(
     remaining = _daily_remaining(current, await _used_today(session, user.id, now))
     if remaining is not None and value > remaining:
         raise AppError(
-            400, "daily_limit_exceeded", f"오늘 원화 출금 가능 금액은 {remaining:g} USDT입니다.",
+            400, "daily_limit_exceeded", f"오늘 원화 출금 가능 금액은 {remaining:,.2f} USDT입니다.",
             {"daily_remaining_usdt": float(remaining)},
         )
 

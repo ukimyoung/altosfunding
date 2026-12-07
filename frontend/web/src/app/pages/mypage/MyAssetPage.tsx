@@ -219,8 +219,8 @@ const USDT_DEPOSIT_NETWORK_CONFIGS = {
 } satisfies Record<string, DepositNetworkConfig>;
 
 const DEFAULT_MIN_USDT = 10;
-const formatMinUsdt = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-const formatMinUsdt2 = (value: number) =>
+// 최소 금액은 항상 소수점 두 자리로 표시한다 (예: 50.00).
+const formatMinUsdt = (value: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const getDepositNetworkConfig = (network: string) => {
@@ -2385,7 +2385,7 @@ export function MyAssetPage() {
                               network: depositNetwork,
                             })}
                           </li>
-                          <li>• {formatAssetTranslation(text.depositInfo2, { min: formatMinUsdt2(minDepositUsdt) })}</li>
+                          <li>• {formatAssetTranslation(text.depositInfo2, { min: formatMinUsdt(minDepositUsdt) })}</li>
                           <li>• {text.depositInfo3}</li>
                           <li>• {text.depositInfo4}</li>
                           <li className="text-red-400 font-medium">• {text.depositInfoBinance}</li>
@@ -2592,7 +2592,7 @@ export function MyAssetPage() {
                       ) : (
                         <p className="text-gray-500 text-xs">
                           {formatAssetTranslation(text.withdrawMinimum, {
-                            min: formatMinUsdt2(minWithdrawUsdt),
+                            min: formatMinUsdt(minWithdrawUsdt),
                           })}
                         </p>
                       )}
@@ -2736,7 +2736,7 @@ export function MyAssetPage() {
                         <p className="text-white text-sm font-medium mb-1">{text.importantInfo}</p>
                         <ul className="text-gray-400 text-xs space-y-1">
                           <li>• {text.withdrawInfo1}</li>
-                          <li>• {formatAssetTranslation(text.withdrawInfo2, { min: formatMinUsdt2(minWithdrawUsdt) })}</li>
+                          <li>• {formatAssetTranslation(text.withdrawInfo2, { min: formatMinUsdt(minWithdrawUsdt) })}</li>
                           <li>• {text.withdrawInfo3}</li>
                           <li>• {text.withdrawInfo4}</li>
                         </ul>
