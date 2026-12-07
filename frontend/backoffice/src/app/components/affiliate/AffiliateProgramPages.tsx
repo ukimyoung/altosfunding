@@ -241,6 +241,8 @@ function StatusBadge({ status }: { status: PartnerStatus }) {
   return <span style={{ display: "inline-flex", alignItems: "center", padding: "3px 9px", borderRadius: 999, background: s.bg, color: s.color, border: `1px solid ${s.border}`, fontSize: 11, fontWeight: 600 }}>{statusLabelMap[status]}</span>;
 }
 
+export type PartnerSite = "10power" | "xnsoft";
+
 function PageHeader({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
     <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20, marginBottom: 22 }}>
@@ -875,7 +877,9 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
   );
 }
 
-export function AffiliateNetworkPage({ dark, onToast }: { dark: boolean; onToast: ToastHandler }) {
+// partnerSite: 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) 메뉴에서 열 때 그 제휴사 코드.
+// 없으면 재무/정산 > 제휴 프로그램 > 네트워크 및 조직도 관리(전체 회원).
+export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boolean; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const t = tokens(dark);
   // 재배치는 IB만 (이동 대상·새 Upline 모두 IB 파트너 목록에서 고른다)
   const [relocationMembers, setRelocationMembers] = useState<NetworkTreeNode[]>([]);
@@ -958,7 +962,10 @@ export function AffiliateNetworkPage({ dark, onToast }: { dark: boolean; onToast
 
   return (
     <div style={{ padding: "24px 28px 48px", minHeight: "100vh", color: t.text, background: t.pageBg }}>
-      <PageHeader title="네트워크 및 조직도 관리" description="IB별 전체 Downline 계층을 탐색하고 조직 연결을 관리합니다." />
+      <PageHeader
+        title={partnerSite ? `네트워크 및 조직도 관리 · 파트너(${partnerSite})` : "네트워크 및 조직도 관리"}
+        description={partnerSite ? `${partnerSite} 제휴 회원의 Downline 계층을 탐색하고 조직 연결을 관리합니다.` : "IB별 전체 Downline 계층을 탐색하고 조직 연결을 관리합니다."}
+      />
       <div style={{ background: t.surface, border: `1px solid ${t.border2}`, borderRadius: 13, padding: "14px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ color: t.accent, width: 34, height: 34, borderRadius: 9, background: t.accentBg, display: "flex", alignItems: "center", justifyContent: "center" }}><Search size={16} /></div>
         <div style={{ flex: 1, minWidth: 260 }}>

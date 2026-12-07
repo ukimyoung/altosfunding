@@ -35,6 +35,15 @@ export function AffiliateNetworkPage() {
   return <WithToast render={(dark, onToast) => <Network dark={dark} onToast={onToast} />} />;
 }
 
+// 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) > 네트워크 및 조직도 관리 (2026-12-07)
+export function Partner10powerNetworkPage() {
+  return <WithToast render={(dark, onToast) => <Network dark={dark} onToast={onToast} partnerSite="10power" />} />;
+}
+
+export function PartnerXnsoftNetworkPage() {
+  return <WithToast render={(dark, onToast) => <Network dark={dark} onToast={onToast} partnerSite="xnsoft" />} />;
+}
+
 export function AffiliateCommissionDetailPage() {
   return <WithToast render={(dark, onToast) => <CommissionDetail dark={dark} onToast={onToast} />} />;
 }
