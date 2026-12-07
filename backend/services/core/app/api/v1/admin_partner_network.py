@@ -5,9 +5,9 @@
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.deps import Session, require_partner_network_perm
@@ -49,12 +49,18 @@ async def get_network(
     return await svc.network(session, site, root, show_pii=await _show_pii(session, admin))
 
 
-@router.get("/members", summary="재배치 대상·새 Upline 검색 (그 제휴사 IB만)")
-async def search_members(site: str, admin: ViewAdmin, session: Session, keyword: str | None = None) -> dict:
-    return {"items": await svc.members(session, site, keyword, show_pii=await _show_pii(session, admin))}
+@router.get("/members", summary="재배치 검색: for=member 이동 대상(그 제휴사 회원 전체), for=upline 새 Upline(그 제휴사 IB만)")
+async def search_members(
+    site: str, admin: ViewAdmin, session: Session, keyword: str | None = None,
+    purpose: Literal["member", "upline"] = Query(default="upline", alias="for"),
+) -> dict:
+    items = await svc.members(
+        session, site, keyword, ib_only=purpose == "upline", show_pii=await _show_pii(session, admin)
+    )
+    return {"items": items}
 
 
-@router.post("/relocate", summary="IB 재배치 (이동 대상·새 Upline 모두 그 제휴사 회원, 사유 필수)")
+@router.post("/relocate", summary="재배치 (이동 대상=그 제휴사 회원, 새 Upline=그 제휴사 IB, 사유 필수)")
 async def relocate(site: str, body: RelocateBody, admin: UpdateAdmin, session: Session) -> dict:
     await svc.relocate(
         session, site, member_id=body.member_id, new_parent_id=body.new_parent_id, reason=body.reason, actor=admin

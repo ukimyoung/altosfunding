@@ -173,8 +173,10 @@ export type PartnerSite = '10power' | 'xnsoft';
 
 export interface PartnerNetworkMember extends UserBrief {
   partner_member_id: string | null;
-  level: number;
-  status: IbStatus;
+  is_ib: boolean;
+  /** IB가 아니면 null */
+  level: number | null;
+  status: IbStatus | null;
 }
 
 const PARTNER_BASE = '/v1/admin/partner-network';
@@ -182,8 +184,9 @@ const PARTNER_BASE = '/v1/admin/partner-network';
 export const getPartnerNetwork = async (site: PartnerSite, params: { user_id?: string; keyword?: string }) =>
   (await api.get<Omit<NetworkResponse, 'root'> & { root: NetworkNode | null }>(`${PARTNER_BASE}/${site}/network`, { params })).data;
 
-export const searchPartnerMembers = async (site: PartnerSite, keyword?: string) =>
-  (await api.get<{ items: PartnerNetworkMember[] }>(`${PARTNER_BASE}/${site}/members`, { params: { keyword: keyword || undefined } })).data.items;
+/** purpose: 'member' = 이동 대상(그 제휴사 회원 전체), 'upline' = 새 Upline(그 제휴사 IB만) */
+export const searchPartnerMembers = async (site: PartnerSite, purpose: 'member' | 'upline', keyword?: string) =>
+  (await api.get<{ items: PartnerNetworkMember[] }>(`${PARTNER_BASE}/${site}/members`, { params: { for: purpose, keyword: keyword || undefined } })).data.items;
 
 export const relocatePartner = async (site: PartnerSite, body: { member_id: string; new_parent_id: string; reason: string }) =>
   (await api.post<{ ok: boolean }>(`${PARTNER_BASE}/${site}/relocate`, body)).data;

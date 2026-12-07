@@ -191,11 +191,11 @@ function toTreeNode(node: NetworkNode): TreeNode {
 // 파트너 메뉴 재배치 검색 결과 → 콤보박스 항목 (이름 옆에 Member ID)
 function toPartnerOption(m: PartnerNetworkMember): NetworkTreeNode {
   return {
-    id: uidLabel(m.uid), userId: m.user_id, isIb: true,
+    id: uidLabel(m.uid), userId: m.user_id, isIb: m.is_ib,
     name: m.partner_member_id ? `${displayName(m)} (${m.partner_member_id})` : displayName(m),
     email: m.email, memberId: m.partner_member_id,
-    userType: `IB - ${levelText(m.level)}`,
-    status: (m.status === "ACTIVE" ? "Active" : m.status === "BANNED" ? "PermanentlySuspended" : "Inactive") as NetworkStatus,
+    userType: m.is_ib ? `IB - ${levelText(m.level ?? NONE_LEVEL)}` : "일반 회원",
+    status: (!m.is_ib || m.status === "ACTIVE" ? "Active" : m.status === "BANNED" ? "PermanentlySuspended" : "Inactive") as NetworkStatus,
     generatedVolume: "", commission: "",
   };
 }
@@ -921,7 +921,8 @@ export function IbPartnerManagementPage({ dark, onToast }: { dark: boolean; onTo
 // 없으면 재무/정산 > 제휴 프로그램 > 네트워크 및 조직도 관리(전체 회원).
 export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boolean; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const t = tokens(dark);
-  // 재배치는 IB만 (이동 대상·새 Upline 모두 IB 파트너 목록에서 고른다)
+  // 재배치: 기존 메뉴는 IB만 (이동 대상·새 Upline 모두 IB 파트너 목록에서 고른다).
+  // 파트너 메뉴는 이동 대상=그 제휴사 회원 전체(일반 회원 포함), 새 Upline=그 제휴사 IB만 (2026-12-07 사용자 결정)
   const [relocationMembers, setRelocationMembers] = useState<NetworkTreeNode[]>([]);
   const [networkQuery, setNetworkQuery] = useState("");
   const [treeRoot, setTreeRoot] = useState<NetworkTreeNode | null>(null);
@@ -959,14 +960,14 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
   useEffect(() => {
     if (!partnerSite || source) return;
     const timer = setTimeout(() => {
-      searchPartnerMembers(partnerSite, sourceQuery.trim()).then(items => setSourceOptions(items.map(toPartnerOption))).catch(() => setSourceOptions([]));
+      searchPartnerMembers(partnerSite, "member", sourceQuery.trim()).then(items => setSourceOptions(items.map(toPartnerOption))).catch(() => setSourceOptions([]));
     }, 250);
     return () => clearTimeout(timer);
   }, [partnerSite, source, sourceQuery]);
   useEffect(() => {
     if (!partnerSite || target) return;
     const timer = setTimeout(() => {
-      searchPartnerMembers(partnerSite, targetQuery.trim()).then(items => setTargetOptions(items.map(toPartnerOption))).catch(() => setTargetOptions([]));
+      searchPartnerMembers(partnerSite, "upline", targetQuery.trim()).then(items => setTargetOptions(items.map(toPartnerOption))).catch(() => setTargetOptions([]));
     }, 250);
     return () => clearTimeout(timer);
   }, [partnerSite, target, targetQuery]);
@@ -1120,7 +1121,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
                         </button>
                       );
                     })}
-                    {filteredRelocationMembers.length === 0 && <div style={{ padding: "18px 10px", textAlign: "center", color: t.textHint, fontSize: 10 }}>일치하는 IB 파트너가 없습니다.</div>}
+                    {filteredRelocationMembers.length === 0 && <div style={{ padding: "18px 10px", textAlign: "center", color: t.textHint, fontSize: 10 }}>{partnerSite ? "일치하는 회원이 없습니다." : "일치하는 IB 파트너가 없습니다."}</div>}
                   </div>
                 )}
               </div>

@@ -7,6 +7,7 @@ placement 트리를 쓰되 범위를 서버에서 거른다.
 - 트리 중간의 범위 밖 회원은 '범위 밖 회원'으로 가리고(이름·UID·이메일·커미션 없음), 그 아래 범위 안 회원은 계속 보인다.
 - 조직도 시작 회원·검색·재배치 대상은 모두 범위 안이어야 한다. 범위 밖이면 '찾을 수 없음'(존재 여부를 알리지 않음).
 - 재배치는 하위에 범위 밖 회원이 있어도 허용한다.
+- 이동 대상은 IB가 아닌 일반 제휴 회원도 된다. 새 Upline은 IB만 (2026-12-07 사용자 결정, 파트너 메뉴만).
 - 이메일은 회원 개인정보 권한(member_pii.view)이 없으면 가린다.
 """
 
@@ -18,7 +19,7 @@ from sqlalchemy.orm import aliased
 
 from app.errors import AppError
 from app.models import IbProfile, MemberRelation, PartnerMember, User
-from app.services import affiliate, pii
+from app.services import affiliate, member_relations, pii
 from app.services.affiliate import _SUBTREE, ACTIVE, MAX_TREE_NODES, _like, _name
 
 MASKED_NAME = "범위 밖 회원"
@@ -176,13 +177,17 @@ async def network(session: AsyncSession, site: str, root: User, *, show_pii: boo
     }
 
 
-async def members(session: AsyncSession, site: str, keyword: str | None, *, show_pii: bool, limit: int = 50) -> list[dict]:
-    """재배치 '이동 대상 멤버'·'새 Upline 선택' 검색: 범위 안 IB만."""
+async def members(
+    session: AsyncSession, site: str, keyword: str | None, *, ib_only: bool, show_pii: bool, limit: int = 50
+) -> list[dict]:
+    """재배치 검색: '새 Upline 선택'은 범위 안 IB만(ib_only), '이동 대상 멤버'는 범위 안 회원 전체(IB 먼저)."""
     stmt = (
         select(User, IbProfile)
-        .join(IbProfile, IbProfile.user_id == User.id)
+        .outerjoin(IbProfile, IbProfile.user_id == User.id)
         .where(in_scope(site), User.status != "WITHDRAWN")
     )
+    if ib_only:
+        stmt = stmt.where(IbProfile.user_id.is_not(None))
     keyword = (keyword or "").strip()
     if keyword:
         pattern = _like(keyword)
@@ -194,13 +199,30 @@ async def members(session: AsyncSession, site: str, keyword: str | None, *, show
                 func.concat(User.first_name, " ", User.last_name).ilike(pattern),
             )
         )
-    rows = (await session.execute(stmt.order_by(IbProfile.created_at, User.created_at).limit(limit))).all()
-    return [{**_brief(user, show_pii), "level": profile.level, "status": profile.status} for user, profile in rows]
+    rows = (
+        await session.execute(
+            stmt.order_by(IbProfile.user_id.is_(None), IbProfile.created_at, User.created_at).limit(limit)
+        )
+    ).all()
+    return [
+        {
+            **_brief(user, show_pii),
+            "is_ib": profile is not None,
+            "level": profile.level if profile else None,
+            "status": profile.status if profile else None,
+        }
+        for user, profile in rows
+    ]
 
 
 async def relocate(
     session: AsyncSession, site: str, *, member_id: uuid.UUID, new_parent_id: uuid.UUID, reason: str | None, actor: User
 ) -> None:
-    await get_in_scope(session, site, member_id)
+    reason = (reason or "").strip()
+    if not reason:
+        raise AppError(422, "reason_required", "재배치 사유를 입력해 주세요.")
+    await get_in_scope(session, site, member_id)  # 일반 회원도 옮길 수 있다
     await get_in_scope(session, site, new_parent_id)
-    await affiliate.relocate(session, member_id=member_id, new_parent_id=new_parent_id, reason=reason, actor=actor)
+    if not await affiliate.is_ib(session, new_parent_id):
+        raise AppError(422, "relocate_parent_not_ib", "새 Upline은 IB 파트너여야 합니다.")
+    await member_relations.set_placement_parent(session, member_id, new_parent_id, actor_id=actor.id, reason=reason)

@@ -20,6 +20,8 @@ def _partner(member_id: str, site: str, email: str, *, withdrawn: bool = False):
     )
     col = "withdrawn_partner_member_id" if withdrawn else "partner_member_id"
     run_sql(f"update core.users set {col} = $1 where email = $2", member_id, email)
+    if withdrawn:
+        run_sql("update core.users set status = 'WITHDRAWN' where email = $1", email)
 
 
 def _place(upper: str, lower: str):
@@ -32,8 +34,9 @@ def _place(upper: str, lower: str):
 
 @pytest.fixture
 def forest(client, admin_headers):  # noqa: F811
-    """p1(10power IB) ← g(일반 회원) ← p2(10power IB), p1 ← x1(xnsoft IB), p1 ← w(탈퇴한 10power 회원), p3(10power IB, 따로)."""
-    names = ("p1", "g", "p2", "x1", "w", "p3")
+    """p1(10power IB) ← g(일반 회원) ← p2(10power IB), p1 ← x1(xnsoft IB), p1 ← w(탈퇴한 10power 회원),
+    p1 ← n(10power 회원, IB 아님), p3(10power IB, 따로)."""
+    names = ("p1", "g", "p2", "x1", "w", "n", "p3")
     for n in names:
         _create(client, admin_headers, email=f"{n}@example.com", first_name=n.upper())
     _partner("tp_p1", "10power", "p1@example.com")
@@ -41,10 +44,12 @@ def forest(client, admin_headers):  # noqa: F811
     _partner("tp_p3", "10power", "p3@example.com")
     _partner("xn_x1", "xnsoft", "x1@example.com")
     _partner("tp_w", "10power", "w@example.com", withdrawn=True)
+    _partner("tp_n", "10power", "n@example.com")
     _place("p1@example.com", "g@example.com")
     _place("g@example.com", "p2@example.com")
     _place("p1@example.com", "x1@example.com")
     _place("p1@example.com", "w@example.com")
+    _place("p1@example.com", "n@example.com")
     for n, level in (("p1", 20), ("g", 15), ("p2", 18), ("x1", 10), ("p3", 12)):
         res = client.post(f"{AFF}/partners", headers=admin_headers, json={"user_id": str(_id(f"{n}@example.com")), "level": level})
         assert res.status_code == 200, res.text
@@ -66,7 +71,8 @@ def test_network_masks_out_of_scope_members(client, admin_headers, forest):  # n
     assert under_g["partner_member_id"] == "tp_p2" and under_g["masked"] is False
     # 탈퇴한 10power 회원도 범위 안 (탈퇴 전 Member ID)
     assert kids["W"]["partner_member_id"] == "tp_w"
-    assert body["total"] == 3  # p1, p2, w
+    assert kids["N"]["is_ib"] is False and kids["N"]["partner_member_id"] == "tp_n"
+    assert body["total"] == 4  # p1, p2, w, n
 
 
 def test_network_out_of_scope_root_is_not_found(client, admin_headers, forest):  # noqa: F811
@@ -90,6 +96,10 @@ def test_members_search_only_scope_ibs(client, admin_headers, forest):  # noqa: 
     items = client.get(f"{API}/10power/members", headers=admin_headers, params={"keyword": "tp_p2"}).json()["items"]
     assert [i["partner_member_id"] for i in items] == ["tp_p2"]
     assert client.get(f"{API}/10power/members", headers=admin_headers, params={"keyword": "xn_x1"}).json()["items"] == []
+    # 이동 대상 검색(for=member)은 IB가 아닌 제휴 회원도 (IB 먼저). 범위 밖·탈퇴 회원은 빠진다.
+    items = client.get(f"{API}/10power/members", headers=admin_headers, params={"for": "member"}).json()["items"]
+    assert [i["partner_member_id"] for i in items] == ["tp_p1", "tp_p2", "tp_p3", "tp_n"]
+    assert items[-1]["is_ib"] is False and items[-1]["level"] is None
 
 
 def test_relocate_scope(client, admin_headers, forest):  # noqa: F811
@@ -100,6 +110,10 @@ def test_relocate_scope(client, admin_headers, forest):  # noqa: F811
     assert move("x1", "p3").status_code == 404  # 이동 대상이 범위 밖
     assert move("p2", "x1").status_code == 404  # 새 Upline이 범위 밖
     assert move("p2", "g").status_code == 404
+    # 일반 제휴 회원도 옮길 수 있다. 새 Upline은 IB여야 한다.
+    assert move("p2", "n").status_code == 422
+    res = move("n", "p3")
+    assert res.status_code == 200, res.text
     # 하위에 범위 밖 회원(g·x1)이 있어도 재배치 허용
     res = move("p1", "p3")
     assert res.status_code == 200, res.text
