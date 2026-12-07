@@ -19,8 +19,8 @@ export interface ReferralStatsResponse {
 
 export type ReferralRewardCondition = 'FIRST_PURCHASE' | 'FUNDED_UPGRADE';
 
-// 피추천인 회원의 현재 상태 (Core users.status)
-export type ReferralStatus = 'ACTIVE' | 'INACTIVE' | 'BANNED' | 'WITHDRAWN';
+// 피추천인 회원의 현재 상태 (Core users.status). PENDING_ACTIVATION = 활성화 전 사전 가입 제휴 계정
+export type ReferralStatus = 'ACTIVE' | 'INACTIVE' | 'BANNED' | 'WITHDRAWN' | 'PENDING_ACTIVATION';
 
 export interface ReferralItem {
   id: string;
