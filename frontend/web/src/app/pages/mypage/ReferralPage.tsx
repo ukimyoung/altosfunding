@@ -7,6 +7,7 @@ import {
   CheckCircle,
   Ban,
   UserX,
+  Clock,
   MinusCircle,
   Copy,
   Check,
@@ -115,6 +116,8 @@ export function ReferralPage() {
         return text.statusBanned;
       case 'WITHDRAWN':
         return text.statusWithdrawn;
+      case 'PENDING_ACTIVATION':
+        return text.statusPendingActivation;
       default:
         return text.statusInactive;
     }
@@ -126,6 +129,8 @@ export function ReferralPage() {
         return 'bg-[#00FF94]/10 text-[#00FF94] border border-[#00FF94]/30';
       case 'BANNED':
         return 'bg-[#FF4D4F]/10 text-[#FF4D4F] border border-[#FF4D4F]/30';
+      case 'PENDING_ACTIVATION':
+        return 'bg-[#FFB800]/10 text-[#FFB800] border border-[#FFB800]/30';
       default:
         return 'bg-gray-500/10 text-gray-400 border border-gray-500/30';
     }
@@ -139,6 +144,8 @@ export function ReferralPage() {
         return <Ban size={size} />;
       case 'WITHDRAWN':
         return <UserX size={size} />;
+      case 'PENDING_ACTIVATION':
+        return <Clock size={size} />;
       default:
         return <MinusCircle size={size} />;
     }

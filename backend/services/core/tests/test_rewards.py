@@ -114,3 +114,21 @@ def test_reward_policy_requires_admin(client, member):  # noqa: F811
     headers = _auth(client)
     assert client.get("/api/v1/admin/rewards/policy", headers=headers).status_code == 403
     assert client.put("/api/v1/admin/rewards/policy", headers=headers, json={}).status_code == 403
+
+
+def test_referral_status_pending_activation(client, member, sent_emails):  # noqa: F811
+    """활성화 전 사전 가입 제휴 계정은 '활성화 전'(PENDING_ACTIVATION), users.status는 그대로."""
+    for email in ("pending@example.com", "deleted@example.com"):
+        res = _signup(client, sent_emails, email=email, referral_code=member["referral_code"])
+        assert res.status_code == 201, res.text
+    run_sql(
+        "update core.users set auth_provider = 'PARTNER', activated_at = null"
+        " where email in ('pending@example.com', 'deleted@example.com')"
+    )
+    run_sql("update core.users set status = 'INACTIVE' where email = 'deleted@example.com'")
+
+    items = client.get("/api/v1/rewards/referrals", headers=_auth(client)).json()["items"]
+    status = {i["email"]: i["status"] for i in items}
+    assert status == {"pending@example.com": "PENDING_ACTIVATION", "deleted@example.com": "INACTIVE"}
+    rows = run_sql("select status from core.users where email = 'pending@example.com'")
+    assert rows[0]["status"] == "ACTIVE"

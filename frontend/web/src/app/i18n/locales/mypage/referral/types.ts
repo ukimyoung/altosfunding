@@ -40,6 +40,7 @@ export interface ReferralTranslations {
   statusInactive: string;
   statusBanned: string;
   statusWithdrawn: string;
+  statusPendingActivation: string;
 
   // Mobile card label
   totalChallenges: string;
