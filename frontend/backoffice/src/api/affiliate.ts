@@ -37,6 +37,8 @@ export interface IbCandidate extends UserBrief {
 }
 
 export interface NetworkNode extends UserBrief {
+  /** 제휴사 회원 Member ID (일반 회원은 null) */
+  partner_member_id: string | null;
   depth: number;
   is_ib: boolean;
   level: number | null;
