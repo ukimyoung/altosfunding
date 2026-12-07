@@ -46,7 +46,11 @@ export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; o
   const accountActive = activeId === "challenge-account" || activeId === "funded-account" || activeId === "live-account" || activeId === "demo-account";
   const systemSettingsActive = activeId === "supported-languages";
   const affiliateActive = activeId === "ib-partner-management" || activeId === "affiliate-network" || activeId === "affiliate-commission-detail" || activeId === "affiliate-commission-flow" || activeId === "affiliate-commission-rates";
+  const partner10Active = activeId === "partner-10power-network";
+  const partnerXnActive = activeId === "partner-xnsoft-network";
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
+    "partner-10power": partner10Active,
+    "partner-xnsoft": partnerXnActive,
     "product-template": productActive,
     "account-mgmt": accountActive,
     "system-settings": systemSettingsActive,
@@ -65,7 +69,13 @@ export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; o
     if (affiliateActive) {
       setExpanded((p) => ({ ...p, "affiliate-program": true }));
     }
-  }, [accountActive, affiliateActive, productActive, systemSettingsActive]);
+    if (partner10Active) {
+      setExpanded((p) => ({ ...p, "partner-10power": true }));
+    }
+    if (partnerXnActive) {
+      setExpanded((p) => ({ ...p, "partner-xnsoft": true }));
+    }
+  }, [accountActive, affiliateActive, partner10Active, partnerXnActive, productActive, systemSettingsActive]);
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
   return (
     <aside style={{ width: 220, minHeight: "100vh", backgroundColor: t.sidebarBg, borderRight: `1px solid ${t.border}`, position: "fixed", top: 0, left: 0, bottom: 0, zIndex: 40, display: "flex", flexDirection: "column", overflowY: "auto", scrollbarWidth: "none", fontFamily: "'DM Sans','Noto Sans KR',sans-serif" }}>
