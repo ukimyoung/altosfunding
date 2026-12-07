@@ -38,7 +38,7 @@ def test_referral_code_and_stats(client, member, sent_emails):  # noqa: F811
     assert (body["total"], body["page"], body["size"], body["pages"]) == (1, 1, 20, 1)
     item = body["items"][0]
     assert item["email"] == "friend@example.com"
-    assert item["status"] == "Pending"
+    assert item["status"] == "ACTIVE"
     assert item["total_challenge_count"] == 0
 
 

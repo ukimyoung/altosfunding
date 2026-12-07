@@ -31,7 +31,8 @@ export const referralEn: ReferralTranslations = {
 
     statusActive: 'Active',
     statusInactive: 'Inactive',
-    statusPending: 'Pending',
+    statusBanned: 'Banned',
+    statusWithdrawn: 'Withdrawn',
 
     totalChallenges: 'Total Challenges',
 
