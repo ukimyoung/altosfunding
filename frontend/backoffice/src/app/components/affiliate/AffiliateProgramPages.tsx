@@ -1011,11 +1011,8 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
     }), [partnerSite]);
 
   useEffect(() => {
-    if (partnerSite) {
-      // 파트너 메뉴: 서버가 그 제휴사의 첫 최상위 IB(Upline이 없거나 Upline이 범위 밖) 조직도를 준다.
-      loadTree({}).catch(error => onToast(apiErrorMessage(error, "조직도를 불러오지 못했습니다."), "warning"));
-      return;
-    }
+    // 파트너 메뉴도 처음에는 빈 상태 (2026-12-07 사용자 결정). 이동 대상·새 Upline은 서버 검색이라 미리 불러올 것이 없다.
+    if (partnerSite) return;
     // 처음에는 빈 상태로 둔다. 검색해야 조직도를 보여 준다 (2026-12-07 사용자 결정). 새 Upline 목록만 불러온다.
     loadPartners().catch(error => onToast(apiErrorMessage(error, "IB 파트너 목록을 불러오지 못했습니다."), "warning"));
   }, [loadPartners, loadTree, onToast, partnerSite]);
@@ -1079,7 +1076,7 @@ export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boo
           </div>
           {treeRoot
             ? <NetworkTreeTable root={treeRoot} />
-            : <div style={{ padding: "48px 16px", textAlign: "center", color: "#A0A0AA", fontSize: 12 }}>{partnerSite ? "표시할 조직이 없습니다. IB 파트너를 등록하거나 회원을 검색하세요." : "조회 결과가 없습니다. 위에서 회원을 검색하면 그 회원의 Downline 조직도가 표시됩니다."}</div>}
+            : <div style={{ padding: "48px 16px", textAlign: "center", color: "#A0A0AA", fontSize: 12 }}>조회 결과가 없습니다. 위에서 회원을 검색하면 그 회원의 Downline 조직도가 표시됩니다.</div>}
         </div>
         <div style={{ background: t.surface, border: `1px solid ${t.border2}`, borderRadius: 13 }}>
           <div style={{ padding: "15px 17px", borderBottom: `1px solid ${t.border}`, display: "flex", gap: 9, alignItems: "center" }}><ArrowRightLeft size={16} color={t.accent} /><div><div style={{ fontSize: 13, fontWeight: 700 }}>Downline 재배치</div><div style={{ fontSize: 10, color: t.textHint, marginTop: 2 }}>선택한 조직과 전체 하위 노드를 이동합니다.</div></div></div>
