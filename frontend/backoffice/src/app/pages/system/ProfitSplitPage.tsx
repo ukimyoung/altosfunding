@@ -2,6 +2,7 @@
 import { useAppShell } from '../../layouts/AppShell';
 import { buildPaginationItems } from '../../components/shared/DataTable';
 import { Toast } from '../../components/shared/Toast';
+import { hasAtMostDecimals } from '../../utils/decimal';
 import {
   usePayoutRulesQuery,
   useProfitSplitHistoryQuery,
@@ -125,7 +126,7 @@ export function ProfitSplitPage() {
     minPayoutAmount.trim() === '' ||
     !Number.isFinite(minPayoutValue) ||
     minPayoutValue < 0 ||
-    Math.round(minPayoutValue * 100) !== minPayoutValue * 100;
+    !hasAtMostDecimals(minPayoutValue, 2);
 
   const handleSavePayoutRules = () => {
     if (isMinPayoutInvalid) {
