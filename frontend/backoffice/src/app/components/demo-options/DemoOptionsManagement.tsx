@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useDemoOptionsConfigQuery, useUpdateDemoConfigMutation } from "../../queries/demoOptions";
 import type { DemoConfigKey } from "../../../api/demoOptions";
+import { hasAtMostDecimals } from "../../utils/decimal";
 
 interface DemoOptionsManagementProps {
   dark: boolean;
@@ -95,7 +96,7 @@ function OptionModal({ t, kind, editingValue, isDefault, values, saving, onClose
     const value = Number(input.trim());
     if (!input.trim() || !Number.isFinite(value) || value <= 0) { alert("0보다 큰 숫자를 입력해주세요."); return; }
     if (conf.integerOnly && !Number.isInteger(value)) { alert("레버리지는 정수로 입력해주세요."); return; }
-    if (!conf.integerOnly && Math.round(value * 100) !== value * 100) { alert("자본금은 소수점 둘째 자리까지 입력할 수 있습니다."); return; }
+    if (!conf.integerOnly && !hasAtMostDecimals(value, 2)) { alert("자본금은 소수점 둘째 자리까지 입력할 수 있습니다."); return; }
     if (value > conf.max) { alert(`${conf.max.toLocaleString()} 이하로 입력해주세요.`); return; }
     if (values.some((v) => v === value && v !== editingValue)) { alert("이미 등록된 값입니다."); return; }
     onSave(value, makeDefault);

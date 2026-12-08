@@ -16,6 +16,7 @@ import {
 } from '../../queries/cryptoSettings';
 import { useCan } from '../../queries/permissions';
 import { copyTextToClipboard } from '../../utils/utils';
+import { hasAtMostDecimals } from '../../utils/decimal';
 
 type ToastType = 'success' | 'warning';
 
@@ -218,7 +219,7 @@ function NetworkModal({ t, mode, initial, existingNames, onClose, onSubmit }: Ne
     }
     if (!desc.trim()) next.desc = '설명을 입력하세요.';
     const feeValue = Number(fee);
-    if (fee.trim() === '' || !Number.isFinite(feeValue) || feeValue < 0 || Math.round(feeValue * 100) !== feeValue * 100) {
+    if (fee.trim() === '' || !Number.isFinite(feeValue) || feeValue < 0 || !hasAtMostDecimals(feeValue, 2)) {
       next.fee = '0 이상, 소수점 둘째 자리까지 입력하세요.';
     }
     if (liveAddressError) next.address = liveAddressError;
