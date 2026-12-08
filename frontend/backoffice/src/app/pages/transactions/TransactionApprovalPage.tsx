@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { BellRing, RefreshCw } from 'lucide-react';
 import type { WalletTransaction } from '../../../api/wallet';
 import { TransactionDetailModal } from '../../components/transactions/TransactionDetailModal';
 import { Toast } from '../../components/shared/Toast';
@@ -8,6 +9,7 @@ import {
   useApproveDepositRequestMutation,
   useApprovePayoutRequestMutation,
   useApproveWithdrawalRequestMutation,
+  PENDING_WALLET_SUMMARY_PARAMS,
   useListPendingWalletRequestsQuery,
   useRejectDepositRequestMutation,
   useRejectPayoutRequestMutation,
@@ -87,8 +89,33 @@ export function TransactionApprovalPage() {
     [currentPage, endDate, searchTerm, startDate, typeFilter],
   );
   const requestsQuery = useListPendingWalletRequestsQuery(requestParams);
-  const summaryParams = useMemo(() => ({ status: 'WAITING' }), []);
-  const { data: summaryData } = useWalletRequestsSummaryQuery(summaryParams);
+  // 대기 건수는 앱 전체가 30초마다 확인한다(App.tsx). 이 화면은 같은 값을 받아 쓴다.
+  const summaryQuery = useWalletRequestsSummaryQuery(PENDING_WALLET_SUMMARY_PARAMS);
+  const summaryData = summaryQuery.data;
+  const latestPendingAt = summaryData?.latest_pending_at ?? null;
+  // 목록을 마지막으로 불러왔을 때 본 '가장 최근 대기 신청 시각'. 이보다 새 신청이 생기면 알림 띠를 띄운다.
+  const [seenLatestAt, setSeenLatestAt] = useState<string | null | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (seenLatestAt === undefined && summaryData) setSeenLatestAt(latestPendingAt);
+  }, [latestPendingAt, seenLatestAt, summaryData]);
+  const hasNewRequests =
+    !!latestPendingAt &&
+    seenLatestAt !== undefined &&
+    (seenLatestAt === null || new Date(latestPendingAt).getTime() > new Date(seenLatestAt).getTime());
+  // 필터·페이지·열린 상세 창은 그대로 두고 목록과 건수만 다시 받는다.
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const [, summary] = await Promise.all([requestsQuery.refetch(), summaryQuery.refetch()]);
+      setSeenLatestAt(summary.data?.latest_pending_at ?? null);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const lastLoadedAt = requestsQuery.dataUpdatedAt
+    ? new Date(requestsQuery.dataUpdatedAt).toLocaleTimeString('ko-KR', { hour12: false })
+    : null;
   const approveDepositMutation = useApproveDepositRequestMutation();
   const rejectDepositMutation = useRejectDepositRequestMutation();
   const approveWithdrawalMutation = useApproveWithdrawalRequestMutation();
@@ -251,11 +278,81 @@ export function TransactionApprovalPage() {
         </div>
       </div>
 
+      {hasNewRequests && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '12px 16px',
+            marginBottom: 16,
+            borderRadius: 12,
+            background: dark ? 'rgba(124,106,247,0.16)' : '#EFEBFF',
+            border: `1px solid ${dark ? 'rgba(124,106,247,0.4)' : '#D6CCFF'}`,
+            color: t.text,
+            fontSize: 13,
+          }}
+        >
+          <BellRing size={16} color={t.accent} />
+          <span style={{ flex: 1 }}>
+            새 입출금 요청이 들어왔습니다. (현재 대기 {pendingSummaryCount.toLocaleString()}건)
+          </span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            style={{
+              height: 30,
+              padding: '0 14px',
+              borderRadius: 8,
+              border: 'none',
+              background: t.accent,
+              color: '#fff',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: refreshing ? 'default' : 'pointer',
+            }}
+          >
+            지금 새로고침
+          </button>
+        </div>
+      )}
+
       {/* Filter Bar */}
       <TableFilterBar
         background={t.surface}
         borderColor={t.border}
         containerStyle={{ padding: '16px 20px', marginBottom: 20 }}
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {lastLoadedAt && (
+              <span style={{ fontSize: 12, color: t.textHint }}>마지막 갱신 {lastLoadedAt}</span>
+            )}
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              title="목록 새로고침 (필터·페이지 유지)"
+              style={{
+                height: 36,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '0 14px',
+                borderRadius: 8,
+                border: `1px solid ${t.border}`,
+                background: t.surface2,
+                color: t.text,
+                fontSize: 13,
+                cursor: refreshing ? 'default' : 'pointer',
+              }}
+            >
+              <RefreshCw size={15} className={refreshing ? 'animate-spin' : undefined} />
+              새로고침
+            </button>
+          </div>
+        }
       >
         <SearchField
           value={searchQuery}

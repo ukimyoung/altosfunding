@@ -86,6 +86,8 @@ export interface WalletRequestsSummary {
   history_count: number;
   deposit_pending_count: number;
   withdraw_pending_count: number;
+  /** 가장 최근 대기 신청 시각 (대기 건이 없으면 null). '새 요청' 알림 비교용 */
+  latest_pending_at?: string | null;
 }
 
 export interface WalletRequestHistoryTotals {
