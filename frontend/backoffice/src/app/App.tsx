@@ -4,12 +4,16 @@ import { ShieldOff } from "lucide-react";
 import { DEFAULT_APP_ROUTE, DEFAULT_PAGE_ID, NAV, ROUTE_BY_PAGE_ID, canOpenPage, getPageIdFromPath } from "./config/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { myPermissionsQueryKey, useCan } from "./queries/permissions";
+import { usePendingWalletWatchQuery } from "./queries/wallet";
+import { useContactsSummaryWatchQuery } from "./queries/contacts";
 import { ReauthDialog } from "./auth/ReauthDialog";
 import { MySecurityPage } from "./pages/system/rbac/MySecurityPage";
 import { Header } from "./components/layout/Header";
 import { Sidebar } from "./components/layout/Sidebar";
 import { AppShellProvider } from "./layouts/AppShell";
 import { tok, type Tok } from "./theme/tokens";
+
+const BASE_TITLE = "Altos Funding Admin";
 
 /** 사이드바 순서대로 내 권한으로 열 수 있는 첫 화면 */
 function firstAllowedPage(has: (key: string) => boolean) {
@@ -62,6 +66,30 @@ export default function App() {
     return () => window.removeEventListener("admin-2fa-required", onRequired);
   }, [queryClient]);
   const needs2fa = Boolean(perms.me?.two_factor_required && !perms.me.two_factor_enabled);
+
+  // 입출금 승인 대기 건수: 사이드 메뉴 배지와 브라우저 탭 제목에 보인다 (입출금 조회 권한이 있을 때만).
+  const canWatchWallet = perms.ready && !needs2fa && perms.can("wallet_tx.view");
+  const { data: walletPending } = usePendingWalletWatchQuery({
+    enabled: canWatchWallet,
+    fast: navId === "transaction-approval",
+  });
+  const walletPendingCount = canWatchWallet ? walletPending?.pending_count ?? 0 : 0;
+  // 미답변 문의(접수+처리중) 건수: '문의하기' 메뉴 배지 (문의 조회 권한이 있을 때만).
+  const canWatchInquiry = perms.ready && !needs2fa && perms.can("inquiry.view");
+  const { data: inquirySummary } = useContactsSummaryWatchQuery({
+    enabled: canWatchInquiry,
+    fast: navId === "inquiry",
+  });
+  const inquiryUnansweredCount = canWatchInquiry ? inquirySummary?.unanswered_count ?? 0 : 0;
+  // 탭 제목에는 입출금 대기 + 미답변 문의를 합쳐 보인다.
+  const titleCount = walletPendingCount + inquiryUnansweredCount;
+  useEffect(() => {
+    document.title = titleCount > 0 ? `(${titleCount}) ${BASE_TITLE}` : BASE_TITLE;
+  }, [titleCount]);
+  const navBadges = useMemo(
+    () => ({ "transaction-approval": walletPendingCount, inquiry: inquiryUnansweredCount }),
+    [walletPendingCount, inquiryUnansweredCount],
+  );
   const appShell = useMemo(() => ({
     dark,
   }), [dark]);
@@ -98,7 +126,7 @@ export default function App() {
   return (
     <AppShellProvider value={appShell}>
       <div style={{ minHeight: "100vh", backgroundColor: t.pageBg, fontFamily: "'DM Sans','Noto Sans KR',sans-serif" }}>
-        <Sidebar activeId={navId} onSelect={handleNavSelect} dark={dark} can={perms.ready ? (needs2fa ? () => false : perms.can) : null} />
+        <Sidebar activeId={navId} onSelect={handleNavSelect} dark={dark} can={perms.ready ? (needs2fa ? () => false : perms.can) : null} badges={navBadges} />
         <Header pageId={pageId} dark={dark} onToggleDark={() => setDark((d) => !d)} />
         <main style={{ marginLeft: 220, paddingTop: 52, minHeight: "100vh" }}>
           {renderPage()}

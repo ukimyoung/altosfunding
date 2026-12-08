@@ -49,7 +49,10 @@ def _user_wallet_liability():
 def test_networks_and_empty_asset(client, trader):
     nets = client.get("/api/v1/payouts/config/networks", headers=trader).json()
     assert [n["name"] for n in nets] == ["TRC20", "ETH", "BSC", "POL", "SOL", "APT"]
-    assert nets[0] == {"name": "TRC20", "desc": "Tron (TRC20)", "fee": 1.0, "is_active": True}
+    assert nets[0] == {"name": "TRC20", "desc": "Tron (TRC20)", "fee": 1.0, "is_active": True,
+                       "deposit_address": "TP5BKnip48zb4ohUFkQC3HdbMMFAS2D8Ge"}
+    # ETH·BSC·POL은 같은 EVM 주소 (마이그레이션이 웹 소스의 주소를 옮겨 넣음)
+    assert nets[1]["deposit_address"] == nets[2]["deposit_address"] == "0x4e19627e76bd0d2cd8fccc629074980da83a3061"
     assert client.get("/api/v1/payouts/config/networks").status_code == 401
 
     asset = client.get("/api/v1/accounts/my-asset", headers=trader).json()
@@ -85,7 +88,9 @@ def test_deposit_approve_and_reject(client, admin_headers, trader):  # noqa: F81
     assert item["source"] == "DEPOSIT_REQ" and item["direction"] == "IN" and item["display_tx_type"] == "External Wallet"
     assert item["user_email"] == TRADER and item["user_nickname"] == "Tar" and item["display_status"] == "Pending"
     summary = client.get("/api/v1/admin/wallets/requests/summary", headers=admin_headers).json()
+    latest = summary.pop("latest_pending_at")
     assert summary == {"pending_count": 2, "history_count": 0, "deposit_pending_count": 2, "withdraw_pending_count": 0}
+    assert latest == pending["items"][-1]["created_at"]  # 가장 최근 대기 신청 시각
 
     # 일반 회원은 승인 불가
     assert client.post(f"/api/v1/admin/wallets/deposits/{a}/approve", headers=trader).status_code == 403
@@ -167,6 +172,7 @@ def test_withdraw_approve_and_reject(client, admin_headers, trader):  # noqa: F8
 
     summary = client.get("/api/v1/admin/wallets/requests/summary", headers=admin_headers).json()
     assert summary["withdraw_pending_count"] == 2 and summary["deposit_pending_count"] == 0
+    assert summary["latest_pending_at"] is not None
 
     pend = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers).json()["items"][0]
     assert pend["source"] == "WITHDRAW_REQ" and pend["direction"] == "OUT" and pend["fee"] == 1.0
@@ -241,13 +247,18 @@ def test_withdraw_with_email_code(client, admin_headers, trader, sent_emails):  
 
 
 def test_payout_settings(client, admin_headers, trader):  # noqa: F811
-    url = "/api/v1/admin/payout-settings/network-fees"
+    url = "/api/v1/admin/crypto-settings/networks"
     assert client.get(url, headers=trader).status_code == 403
     nets = client.get(url, headers=admin_headers).json()
     assert len(nets) == 6
+    # 예전 경로는 '암호화폐 입출금 설정'으로 옮겨 가서 없다
+    assert client.get("/api/v1/admin/payout-settings/network-fees", headers=admin_headers).status_code == 404
 
-    body = {"networks": [{"name": "TRC20", "desc": "Tron", "fee": 2.5, "is_active": True},
-                         {"name": "ETH", "desc": "Ethereum", "fee": 7, "is_active": False}]}
+    trc_addr = nets[0]["deposit_address"]
+    body = {"networks": [{"name": "TRC20", "desc": "Tron", "fee": 2.5, "is_active": True, "deposit_address": trc_addr},
+                         {"name": "ETH", "desc": "Ethereum", "fee": 7, "is_active": False,
+                          "deposit_address": nets[1]["deposit_address"]}],
+            "reason": "정리"}
     res = client.put(url, headers=admin_headers, json=body)
     assert res.status_code == 200 and res.json()[0]["fee"] == 2.5
     dup = client.put(url, headers=admin_headers, json={"networks": [{"name": "TRC20"}, {"name": "trc-20"}]})

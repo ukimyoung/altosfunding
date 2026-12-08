@@ -36,6 +36,9 @@ export interface WalletTransaction {
   account_number?: string | null;
   account_holder?: string | null;
   krw_withdrawal?: KrwWithdrawalDetail;
+  // USDT 입금: 회원 화면에 보인 입금 주소, 지금 '암호화폐 입출금 설정'의 주소와 같은지 (false = 이전 주소)
+  deposit_address?: string | null;
+  deposit_address_is_current?: boolean | null;
 }
 
 export interface KrwWithdrawalDetail {
@@ -83,6 +86,8 @@ export interface WalletRequestsSummary {
   history_count: number;
   deposit_pending_count: number;
   withdraw_pending_count: number;
+  /** 가장 최근 대기 신청 시각 (대기 건이 없으면 null). '새 요청' 알림 비교용 */
+  latest_pending_at?: string | null;
 }
 
 export interface WalletRequestHistoryTotals {

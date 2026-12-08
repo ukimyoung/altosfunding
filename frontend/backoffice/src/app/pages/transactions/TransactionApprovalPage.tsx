@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router';
 import type { WalletTransaction } from '../../../api/wallet';
 import { TransactionDetailModal } from '../../components/transactions/TransactionDetailModal';
 import { Toast } from '../../components/shared/Toast';
+import { NewItemsBanner, RefreshButton, useNewItemsWatch } from '../../components/shared/RefreshControls';
 import { useAppShell } from '../../layouts/AppShell';
 import {
   useApproveDepositRequestMutation,
   useApprovePayoutRequestMutation,
   useApproveWithdrawalRequestMutation,
+  PENDING_WALLET_SUMMARY_PARAMS,
   useListPendingWalletRequestsQuery,
   useRejectDepositRequestMutation,
   useRejectPayoutRequestMutation,
@@ -87,8 +89,23 @@ export function TransactionApprovalPage() {
     [currentPage, endDate, searchTerm, startDate, typeFilter],
   );
   const requestsQuery = useListPendingWalletRequestsQuery(requestParams);
-  const summaryParams = useMemo(() => ({ status: 'WAITING' }), []);
-  const { data: summaryData } = useWalletRequestsSummaryQuery(summaryParams);
+  // 대기 건수는 앱 전체가 30초마다 확인한다(App.tsx). 이 화면은 같은 값을 받아 쓴다.
+  const summaryQuery = useWalletRequestsSummaryQuery(PENDING_WALLET_SUMMARY_PARAMS);
+  const summaryData = summaryQuery.data;
+  const latestPendingAt = summaryData?.latest_pending_at ?? null;
+  // 목록을 마지막으로 불러왔을 때 본 '가장 최근 대기 신청 시각'. 이보다 새 신청이 생기면 알림 띠를 띄운다.
+  const { hasNew: hasNewRequests, markSeen } = useNewItemsWatch(latestPendingAt, !!summaryData);
+  const [refreshing, setRefreshing] = useState(false);
+  // 필터·페이지·열린 상세 창은 그대로 두고 목록과 건수만 다시 받는다.
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const [, summary] = await Promise.all([requestsQuery.refetch(), summaryQuery.refetch()]);
+      markSeen(summary.data?.latest_pending_at);
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const approveDepositMutation = useApproveDepositRequestMutation();
   const rejectDepositMutation = useRejectDepositRequestMutation();
   const approveWithdrawalMutation = useApproveWithdrawalRequestMutation();
@@ -251,11 +268,29 @@ export function TransactionApprovalPage() {
         </div>
       </div>
 
+      {hasNewRequests && (
+        <NewItemsBanner
+          t={t}
+          dark={dark}
+          message={`새 입출금 요청이 들어왔습니다. (현재 대기 ${pendingSummaryCount.toLocaleString()}건)`}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+        />
+      )}
+
       {/* Filter Bar */}
       <TableFilterBar
         background={t.surface}
         borderColor={t.border}
         containerStyle={{ padding: '16px 20px', marginBottom: 20 }}
+        actions={
+          <RefreshButton
+            t={t}
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            lastLoadedAt={requestsQuery.dataUpdatedAt}
+          />
+        }
       >
         <SearchField
           value={searchQuery}

@@ -21,10 +21,12 @@ import {
   TableFilterBar,
 } from '../../components/shared/TableFilters';
 import { Toast } from '../../components/shared/Toast';
+import { NewItemsBanner, RefreshButton, useNewItemsWatch } from '../../components/shared/RefreshControls';
 import { useAppShell } from '../../layouts/AppShell';
 import {
   useContactCategoriesQuery,
   useContactsQuery,
+  useContactsSummaryWatchQuery,
   useContactQuery,
   useCreateContactCategoryMutation,
   useDeleteContactCategoryMutation,
@@ -192,6 +194,23 @@ export function InquiryListPage() {
     [categoryFilter, currentPage, search, statusFilter],
   );
   const inquiriesQuery = useContactsQuery(queryParams);
+  // 미답변 건수·최근 문의 시각은 앱 전체가 주기적으로 확인한다(App.tsx). 새 문의가 생기면 알림 띠를 띄운다.
+  const summaryQuery = useContactsSummaryWatchQuery({ enabled: true, fast: true });
+  const { hasNew: hasNewInquiries, markSeen } = useNewItemsWatch(
+    summaryQuery.data?.latest_created_at,
+    !!summaryQuery.data,
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  // 필터·페이지·열린 답변 창은 그대로 두고 목록과 건수만 다시 받는다.
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const [, summary] = await Promise.all([inquiriesQuery.refetch(), summaryQuery.refetch()]);
+      markSeen(summary.data?.latest_created_at);
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const categoriesQuery = useContactCategoriesQuery();
   const activeLanguagesQuery = useListActiveLanguagesQuery(showCategoryModal);
   const createCategoryMutation = useCreateContactCategoryMutation();
@@ -463,10 +482,28 @@ export function InquiryListPage() {
         </button>
       </div>
 
+      {hasNewInquiries && (
+        <NewItemsBanner
+          t={t}
+          dark={dark}
+          message={`새 문의가 접수되었습니다. (미답변 ${(summaryQuery.data?.unanswered_count ?? 0).toLocaleString()}건)`}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+        />
+      )}
+
       <TableFilterBar
         background={t.surface}
         borderColor={t.border}
         containerStyle={{ marginBottom: 20, padding: '16px 20px' }}
+        actions={
+          <RefreshButton
+            t={t}
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            lastLoadedAt={inquiriesQuery.dataUpdatedAt}
+          />
+        }
       >
         <SelectFilter
           value={categoryFilter}

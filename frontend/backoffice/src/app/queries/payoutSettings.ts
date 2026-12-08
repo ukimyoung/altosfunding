@@ -3,17 +3,13 @@ import {
   getPayoutRules,
   getProfitSplitSettings,
   listProfitSplitHistory,
-  listNetworkFeeSettings,
-  updateNetworkFeeSettings,
   updatePayoutRules,
   updateProfitSplitSettings,
 } from '@/api/payoutSettings';
 import type {
   ListProfitSplitHistoryParams,
-  NetworkFeeSettings,
   PayoutRules,
   ProfitSplitSettings,
-  UpdateNetworkFeeSettingsRequest,
   UpdateProfitSplitSettingsRequest,
 } from '@/api/payoutSettings';
 
@@ -23,7 +19,6 @@ export const payoutSettingsQueryKeys = {
   profitSplitHistoryRoot: () => [...payoutSettingsQueryKeys.profitSplit(), 'history'] as const,
   profitSplitHistory: (params: ListProfitSplitHistoryParams = {}) =>
     [...payoutSettingsQueryKeys.profitSplitHistoryRoot(), params] as const,
-  networkFees: () => [...payoutSettingsQueryKeys.all, 'network-fees'] as const,
   payoutRules: () => [...payoutSettingsQueryKeys.all, 'payout-rules'] as const,
 };
 
@@ -60,13 +55,6 @@ export function useUpdatePayoutRulesMutation() {
   });
 }
 
-export function useNetworkFeeSettingsQuery() {
-  return useQuery({
-    queryKey: payoutSettingsQueryKeys.networkFees(),
-    queryFn: listNetworkFeeSettings,
-  });
-}
-
 export function useUpdateProfitSplitSettingsMutation() {
   const queryClient = useQueryClient();
 
@@ -77,17 +65,6 @@ export function useUpdateProfitSplitSettingsMutation() {
       void queryClient.invalidateQueries({
         queryKey: payoutSettingsQueryKeys.profitSplitHistoryRoot(),
       });
-    },
-  });
-}
-
-export function useUpdateNetworkFeeSettingsMutation() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (payload: UpdateNetworkFeeSettingsRequest) => updateNetworkFeeSettings(payload),
-    onSuccess: (data: NetworkFeeSettings[]) => {
-      queryClient.setQueryData(payoutSettingsQueryKeys.networkFees(), data);
     },
   });
 }

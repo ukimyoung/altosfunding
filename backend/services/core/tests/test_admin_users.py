@@ -110,6 +110,24 @@ def test_update_profile_and_reset_password(client, admin_headers):
     assert _login(client, email="target@example.com", password="Changed123!").status_code == 200
 
 
+def test_admin_password_by_auth_provider(client, admin_headers):
+    # 활성화한 제휴 회원은 설정 가능, 활성화 전 제휴·Google 가입 회원은 각자 이유로 거부한다.
+    target = _create(client, admin_headers)
+    url = f"/api/v1/admin/users/{target['id']}/profile"
+
+    run_sql("update core.users set auth_provider = 'PARTNER', activated_at = now() where id = $1::uuid", target["id"])
+    res = client.patch(url, headers=admin_headers, json={"password": "Partner123!"})
+    assert res.status_code == 200, res.text
+
+    run_sql("update core.users set activated_at = null where id = $1::uuid", target["id"])
+    res = client.patch(url, headers=admin_headers, json={"password": "Partner456!"})
+    assert res.status_code == 400 and res.json()["error_code"] == "partner_account_not_activated", res.text
+
+    run_sql("update core.users set auth_provider = 'GOOGLE' where id = $1::uuid", target["id"])
+    res = client.patch(url, headers=admin_headers, json={"password": "Google123!"})
+    assert res.status_code == 400 and res.json()["error_code"] == "oauth_account_password_change", res.text
+
+
 def test_update_newsletter_subscription(client, admin_headers):
     target = _create(client, admin_headers)
     url = f"/api/v1/admin/users/{target['id']}/profile"

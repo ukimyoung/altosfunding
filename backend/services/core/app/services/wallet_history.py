@@ -93,6 +93,7 @@ def _requests_union(*, payouts: str | None = None):
         cast(null(), String).label("bank_name"),
         cast(null(), String).label("account_number"),
         cast(null(), String).label("account_holder"),
+        DepositRequest.deposit_address.label("deposit_address"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -122,6 +123,7 @@ def _requests_union(*, payouts: str | None = None):
         WithdrawalRequest.bank_name,
         WithdrawalRequest.account_number,
         WithdrawalRequest.account_holder,
+        cast(null(), String),
     )
     parts = [deposits, withdrawals]
     if payouts:
@@ -155,6 +157,7 @@ def _requests_union(*, payouts: str | None = None):
                 cast(null(), DepositRequest.amount.type),
                 cast(null(), String),
                 cast(null(), DateTime(timezone=True)),
+                cast(null(), String),
                 cast(null(), String),
                 cast(null(), String),
                 cast(null(), String),
@@ -284,7 +287,7 @@ def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: s
             or_(
                 User.email.ilike(kw), nickname.ilike(kw), User.uid.ilike(kw), r.c.tx_hash.ilike(kw),
                 r.c.wallet_address.ilike(kw), r.c.source_account.ilike(kw), r.c.sender_name.ilike(kw),
-                r.c.account_holder.ilike(kw), r.c.account_number.ilike(kw),
+                r.c.account_holder.ilike(kw), r.c.account_number.ilike(kw), r.c.deposit_address.ilike(kw),
             )
         )
     if display_tx_type and display_tx_type.lower() != "all":
@@ -320,7 +323,28 @@ def _admin_item(row) -> dict:
         "processed_at": _iso(row.processed_at),
         "created_at": _iso(row.created_at),
         **_krw_fields(row),
+        # USDT 입금: 회원 화면에 보인 입금 주소. 지금 등록된 주소와 다른지는 _attach_deposit_address_flags가 채운다.
+        "deposit_address": row.deposit_address,
+        "deposit_address_is_current": None,
     }
+
+
+async def _attach_deposit_address_flags(session: AsyncSession, items: list[dict]) -> None:
+    """입금 주소가 지금 '암호화폐 입출금 설정'의 주소와 같은지 (다르면 백오피스가 '이전 주소'로 표시)."""
+    if not any(i.get("deposit_address") for i in items):
+        return
+    from app.services.crypto_settings import current_deposit_addresses
+    from app.services.wallet import normalize_network
+
+    def same(a: str, b: str) -> bool:  # 0x 주소(EVM·APT)는 대소문자 구분 없음
+        return a.lower() == b.lower() if a.startswith("0x") else a == b
+
+    current = await current_deposit_addresses(session)
+    for item in items:
+        shown = item.get("deposit_address")
+        if shown:
+            now = current.get(normalize_network(item.get("network") or ""))
+            item["deposit_address_is_current"] = bool(now) and same(now, shown)
 
 
 async def list_admin_requests(
@@ -352,6 +376,7 @@ async def list_admin_requests(
     rows = (await session.execute(stmt.order_by(*order).offset((page - 1) * size).limit(size))).all()
     items = [_admin_item(row) for row in rows]
     await _attach_krw_withdrawal_details(session, items)
+    await _attach_deposit_address_flags(session, items)
     return _page(items, total, page, size)
 
 
@@ -424,6 +449,7 @@ async def admin_summary(
                 func.count().filter(~is_pending),
                 func.count().filter(is_pending, sub.c.tx_type == "DEPOSIT"),
                 func.count().filter(is_pending, sub.c.direction == "OUT"),  # 외부 출금 + 펀디드 수익 출금
+                func.max(sub.c.created_at).filter(is_pending),
             ).select_from(sub)
         )
     ).one()
@@ -432,6 +458,8 @@ async def admin_summary(
         "history_count": row[1],
         "deposit_pending_count": row[2],
         "withdraw_pending_count": row[3],
+        # 가장 최근 대기 신청 시각. 백오피스가 30초마다 이 값만 비교해 '새 요청' 알림을 띄운다.
+        "latest_pending_at": _iso(row[4]),
     }
 
 

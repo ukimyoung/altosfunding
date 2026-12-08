@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.account import router as account_router
 from app.api.v1.admin_accounts import router as admin_accounts_router
 from app.api.v1.admin_affiliate import router as admin_affiliate_router
+from app.api.v1.admin_crypto_settings import router as admin_crypto_settings_router
 from app.api.v1.admin_partner_ib import router as admin_partner_ib_router
 from app.api.v1.admin_partner_network import router as admin_partner_network_router
 from app.api.v1.admin_hedge_reviews import router as admin_hedge_reviews_router
@@ -66,6 +67,7 @@ router.include_router(admin_faq_router)
 router.include_router(admin_contacts_router)
 router.include_router(wallets_router)  # /accounts/my-asset — orders_router의 /accounts/{account_id}(UUID)와 겹치지 않음
 router.include_router(admin_wallets_router)
+router.include_router(admin_crypto_settings_router)
 router.include_router(admin_email_templates_router)
 router.include_router(admin_email_logs_router)
 router.include_router(admin_manual_email_router)

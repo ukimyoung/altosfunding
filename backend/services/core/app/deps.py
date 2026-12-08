@@ -80,7 +80,7 @@ def _ensure_2fa(user: User) -> None:
         raise AppError(403, "admin_2fa_required", "관리자 계정은 2단계 인증(2FA)을 먼저 설정해야 합니다.")
 
 
-def _ensure_reauth(request: Request, user: User) -> None:
+def ensure_reauth(request: Request, user: User) -> None:
     """재인증(OTP 다시 입력) 확인. POST /admin/me/reauth로 받은 토큰을 X-Reauth-Token 헤더로 보낸다."""
     if not settings.admin_reauth_required:
         return
@@ -121,7 +121,7 @@ async def _check(
         _ensure_ip(request)
         _ensure_2fa(user)
         if reauth:
-            _ensure_reauth(request, user)
+            ensure_reauth(request, user)
     except AppError:
         rbac.remember(request, rbac.AuditContext(user.id, role_id, key, rbac.DENIED))
         raise
