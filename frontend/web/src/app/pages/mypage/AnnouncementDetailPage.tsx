@@ -2,7 +2,11 @@ import { motion } from 'motion/react';
 import { ArrowLeft, Calendar, Tag, Pin, ChevronLeft, ChevronRight, User } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
 import { useMemo } from 'react';
-import { useAnnouncementCategoriesQuery, useAnnouncementQuery } from '@/app/queries/announcements';
+import {
+  useAnnouncementCategoriesQuery,
+  useAnnouncementQuery,
+  useMarkAnnouncementsSeen,
+} from '@/app/queries/announcements';
 import { formatAnnouncementDate, getCategoryConfig } from './AnnouncementsPage';
 import { useLocale } from '@/app/i18n/LocaleContext';
 
@@ -18,6 +22,8 @@ export function AnnouncementDetailPage() {
   const idFromPath = pathname.split('/').filter(Boolean).pop();
   const id = Number(idFromPath);
   const { data: announcement, isLoading, isError } = useAnnouncementQuery(id, locale);
+  // 상세로 바로 들어와도 공지를 본 것으로 기록해 메뉴 New 배지를 없앤다.
+  useMarkAnnouncementsSeen();
   const { data: announcementCategories } = useAnnouncementCategoriesQuery(locale);
   const categoriesById = useMemo(
     () => new Map((announcementCategories ?? []).map((category) => [category.id, category])),
