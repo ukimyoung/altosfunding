@@ -4,6 +4,8 @@ export type CreateDepositRequest = {
   amount: number;
   tx_hash: string;
   network: string;
+  // 회원이 입금 팝업에서 본 입금 주소
+  deposit_address?: string;
 };
 
 export type CreateDepositResponse = {
@@ -57,6 +59,8 @@ export interface WalletNetworkItem {
   desc: string;
   fee: number;
   is_active: boolean;
+  // 백오피스 '암호화폐 입출금 설정'에 등록된 입금 주소 (없으면 null)
+  deposit_address?: string | null;
   [key: string]: unknown;
 }
 

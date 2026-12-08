@@ -31,12 +31,6 @@ import {
 import { type Column, DataTable } from '@/app/components/shared/DataTable';
 import { SuccessNotification } from '@/app/components/shared/SuccessNotification';
 import { ActionRequiredModal } from '@/app/components/shared/ActionRequiredModal';
-import usdtAptQr from '@/app/assets/deposit-qr/usdt-apt.png';
-import usdtBscQr from '@/app/assets/deposit-qr/usdt-bsc.png';
-import usdtEthQr from '@/app/assets/deposit-qr/usdt-eth.png';
-import usdtPolQr from '@/app/assets/deposit-qr/usdt-pol.png';
-import usdtSolQr from '@/app/assets/deposit-qr/usdt-sol.png';
-import usdtTrc20Qr from '@/app/assets/deposit-qr/usdt-trc20.png';
 import { useMyAssetQuery } from '@/app/queries/assets';
 import { useMeQuery } from '@/app/queries/profile';
 import {
@@ -45,6 +39,7 @@ import {
   walletsQueryKeys,
 } from '@/app/queries/wallets';
 import { createDeposit, createTransfer, createWithdraw } from '@/api/wallets';
+import { QRCodeSVG } from 'qrcode.react';
 import { getKycStatus } from '@/api/kyc';
 import { sendVerificationEmail } from '@/api/signup';
 import { applyScopedSearchParams, createScopedSearchParams } from '@/app/utils/url/queryParams';
@@ -180,55 +175,18 @@ type NetworkOption = {
   value: string;
   label: string;
   fee: number;
+  // 백오피스 '암호화폐 입출금 설정'에 등록된 입금 주소 (없으면 빈 문자열 → 입금 목록에서 숨김)
+  depositAddress: string;
 };
 
 const normalizeNetworkCode = (value: string) => value.trim().replace(/-/g, '').replace(/\s+/g, '');
 
 const isEvmAddress = (address: string) => address.startsWith('0x') && address.length === 42;
 
-type DepositNetworkConfig = {
-  address: string;
-  qrCode: string;
-};
-
-const USDT_DEPOSIT_NETWORK_CONFIGS = {
-  TRC20: {
-    address: 'TP5BKnip48zb4ohUFkQC3HdbMMFAS2D8Ge',
-    qrCode: usdtTrc20Qr,
-  },
-  ETH: {
-    address: '0x4e19627e76bd0d2cd8fccc629074980da83a3061',
-    qrCode: usdtEthQr,
-  },
-  BSC: {
-    address: '0x4e19627e76bd0d2cd8fccc629074980da83a3061',
-    qrCode: usdtBscQr,
-  },
-  POL: {
-    address: '0x4e19627e76bd0d2cd8fccc629074980da83a3061',
-    qrCode: usdtPolQr,
-  },
-  SOL: {
-    address: 'CHecvqhTLuctGubG9nKW3SfzSU3DAiF7UffCBFfhdDP7',
-    qrCode: usdtSolQr,
-  },
-  APT: {
-    address: '0x3f3a7672773d88817c926b0301861aa5e70fe4a60c181e8c065ff7758efdd3fd',
-    qrCode: usdtAptQr,
-  },
-} satisfies Record<string, DepositNetworkConfig>;
-
 const DEFAULT_MIN_USDT = 10;
 // 최소 금액은 항상 소수점 두 자리로 표시한다 (예: 50.00).
 const formatMinUsdt = (value: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const getDepositNetworkConfig = (network: string) => {
-  const normalizedNetwork = normalizeNetworkCode(network).toUpperCase();
-  const configKey = normalizedNetwork as keyof typeof USDT_DEPOSIT_NETWORK_CONFIGS;
-
-  return USDT_DEPOSIT_NETWORK_CONFIGS[configKey];
-};
 
 const formatAssetTranslation = (
   template: string,
@@ -432,6 +390,8 @@ export function MyAssetPage() {
           const name = network.name.trim();
           const desc = network.desc.trim();
           const fee = Number(network.fee);
+          const depositAddress =
+            typeof network.deposit_address === 'string' ? network.deposit_address.trim() : '';
 
           return name && Number.isFinite(fee)
             ? [
@@ -439,6 +399,7 @@ export function MyAssetPage() {
                   value: name,
                   label: desc,
                   fee,
+                  depositAddress,
                 },
               ]
             : [];
@@ -447,6 +408,12 @@ export function MyAssetPage() {
     return activeNetworkOptions;
   }, [walletNetworks, walletNetworksError]);
 
+  // 입금은 주소가 등록된 네트워크만 보여 준다.
+  const depositNetworkOptions = useMemo(
+    () => networkOptions.filter((network) => network.depositAddress),
+    [networkOptions],
+  );
+
   const networkAvailabilityMessage = walletNetworksLoading
     ? text.loadingAvailableNetworks
     : walletNetworksError
@@ -454,37 +421,22 @@ export function MyAssetPage() {
       : networkOptions.length === 0
         ? text.noActiveNetworks
         : '';
+  const depositNetworkAvailabilityMessage =
+    networkAvailabilityMessage ||
+    (depositNetworkOptions.length === 0 ? text.noDepositNetworkAvailable : '');
 
   useEffect(() => {
-    const selectedDepositNetwork = networkOptions.some(
-      (network) => network.value === depositNetwork,
-    );
-    const selectedWithdrawNetwork = networkOptions.some(
-      (network) => network.value === withdrawNetwork,
-    );
-    const defaultNetwork = networkOptions[0]?.value;
-
-    if (!defaultNetwork) {
-      setDepositNetwork('');
-      setWithdrawNetwork('');
-      return;
+    if (!depositNetworkOptions.some((network) => network.value === depositNetwork)) {
+      setDepositNetwork(depositNetworkOptions[0]?.value ?? '');
     }
 
-    if (!selectedDepositNetwork) {
-      setDepositNetwork(defaultNetwork);
+    if (!networkOptions.some((network) => network.value === withdrawNetwork)) {
+      setWithdrawNetwork(networkOptions[0]?.value ?? '');
     }
+  }, [depositNetwork, depositNetworkOptions, networkOptions, withdrawNetwork]);
 
-    if (!selectedWithdrawNetwork) {
-      setWithdrawNetwork(defaultNetwork);
-    }
-  }, [depositNetwork, networkOptions, withdrawNetwork]);
-
-  const selectedDepositNetworkConfig = useMemo(
-    () => getDepositNetworkConfig(depositNetwork),
-    [depositNetwork],
-  );
-  const depositAddress = selectedDepositNetworkConfig?.address ?? '';
-  const depositQrCode = selectedDepositNetworkConfig?.qrCode;
+  const depositAddress =
+    depositNetworkOptions.find((network) => network.value === depositNetwork)?.depositAddress ?? '';
 
   const walletTransactionsCategory =
     appliedFilterCategory === 'Deposits Only'
@@ -1020,6 +972,8 @@ export function MyAssetPage() {
       amount: Number(depositAmount),
       tx_hash: depositTxId.trim(),
       network: depositNetwork,
+      // 회원이 화면에서 본 주소를 함께 보내 신청 기록에 남긴다.
+      deposit_address: depositAddress,
     });
   };
 
@@ -2274,7 +2228,7 @@ export function MyAssetPage() {
                       </label>
                       <select
                         value={depositNetwork}
-                        disabled={networkOptions.length === 0}
+                        disabled={depositNetworkOptions.length === 0}
                         onChange={(e) => {
                           setDepositNetwork(e.target.value);
                           setDepositRequestError('');
@@ -2287,10 +2241,10 @@ export function MyAssetPage() {
                           backgroundSize: '12px',
                         }}
                       >
-                        {networkOptions.length === 0 && (
-                          <option value="">{networkAvailabilityMessage}</option>
+                        {depositNetworkOptions.length === 0 && (
+                          <option value="">{depositNetworkAvailabilityMessage}</option>
                         )}
-                        {networkOptions.map((network) => (
+                        {depositNetworkOptions.map((network) => (
                           <option key={network.value} value={network.value}>
                             {network.label}
                           </option>
@@ -2306,11 +2260,13 @@ export function MyAssetPage() {
                     </label>
                     <div className="flex items-center gap-3">
                       <div className="flex-shrink-0 rounded-lg bg-white p-2">
-                        {depositQrCode ? (
-                          <img
-                            src={depositQrCode}
-                            alt={formatAssetTranslation(text.depositQrAlt, { network: depositNetwork })}
-                            className="h-[104px] w-[104px]"
+                        {depositAddress ? (
+                          // QR은 백오피스에 등록된 주소로 바로 만든다.
+                          <QRCodeSVG
+                            value={depositAddress}
+                            size={104}
+                            role="img"
+                            aria-label={formatAssetTranslation(text.depositQrAlt, { network: depositNetwork })}
                           />
                         ) : (
                           <div className="flex h-[104px] w-[104px] items-center justify-center rounded border border-dashed border-gray-300 p-2 text-center text-[11px] leading-tight text-gray-500">
