@@ -357,7 +357,16 @@ async def update_user(session: AsyncSession, user: User, data: dict, admin: User
 
 
 async def set_password(session: AsyncSession, user: User, new_password: str) -> None:
-    if user.auth_provider != "LOCAL":
+    # 일반(LOCAL)·활성화를 마친 제휴(PARTNER) 계정만 관리자가 비밀번호를 정할 수 있다 (회원 본인 변경과 같은 기준).
+    # 활성화 전 사전 가입 제휴 계정은 회원이 활성화 화면에서 직접 비밀번호를 정한다.
+    if user.auth_provider == "PARTNER":
+        if user.is_partner_pending:
+            raise AppError(
+                400,
+                "partner_account_not_activated",
+                "활성화 전 제휴사 계정은 비밀번호를 설정할 수 없습니다. 회원이 계정 활성화에서 직접 설정합니다.",
+            )
+    elif user.auth_provider != "LOCAL":
         raise AppError(400, "oauth_account_password_change", "Google 가입 계정은 비밀번호를 설정할 수 없습니다.")
     user.password_hash = hash_password(new_password)
     await tokens.revoke_all_for_user(session, user.id)
