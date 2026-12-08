@@ -31,6 +31,8 @@ from app.api.v1.krw_withdrawal import admin_router as admin_krw_withdrawal_route
 from app.api.v1.krw_withdrawal import router as krw_withdrawal_router
 from app.api.v1.kyc import router as kyc_router
 from app.api.v1.manual_email import router as admin_manual_email_router
+from app.api.v1.marketing_popups import admin_router as admin_marketing_popups_router
+from app.api.v1.marketing_popups import public_router as marketing_popups_router
 from app.api.v1.mt4_account_issued_history import (
     router as admin_mt4_account_issued_history_router,
 )
@@ -72,6 +74,8 @@ router.include_router(admin_email_templates_router)
 router.include_router(admin_email_logs_router)
 router.include_router(admin_manual_email_router)
 router.include_router(files_router)
+router.include_router(admin_marketing_popups_router)
+router.include_router(marketing_popups_router)
 router.include_router(newsletter_router)
 router.include_router(admin_system_router)
 router.include_router(admin_dashboard_router)

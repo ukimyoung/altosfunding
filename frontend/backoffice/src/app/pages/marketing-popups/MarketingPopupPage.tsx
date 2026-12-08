@@ -18,6 +18,7 @@ import type {
   PopupBanner,
   PopupBannerSubmit,
 } from "../../types/marketingPopup";
+import { formatKst, POPUP_LANGUAGE_LABEL, POPUP_STATE_LABEL } from "../../utils/marketingPopup";
 
 interface MarketingPopupPageProps {
   dark: boolean;
@@ -114,6 +115,9 @@ function MarketingPopupPageContent({ dark, onToast }: MarketingPopupPageProps) {
             landing_url: data.landingUrl,
             exposure_location: exposureLocation,
             status: data.status === "active" ? "PUBLISHED" : "DRAFT",
+            language: data.language === "all" ? "ALL" : data.language,
+            start_at: data.startAt,
+            end_at: data.endAt,
           },
         });
         onToast("배너가 수정되었습니다.", "success");
@@ -132,6 +136,9 @@ function MarketingPopupPageContent({ dark, onToast }: MarketingPopupPageProps) {
           exposure_location: exposureLocation,
           status: data.status === "active" ? "PUBLISHED" : "DRAFT",
           display_order: 0,
+          language: data.language === "all" ? "ALL" : data.language,
+          start_at: data.startAt,
+          end_at: data.endAt,
         });
 
         onToast("배너가 등록되었습니다.", "success");
@@ -189,7 +196,7 @@ function MarketingPopupPageContent({ dark, onToast }: MarketingPopupPageProps) {
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: t.surface2, borderBottom: `1px solid ${t.border}` }}>
-                {["순서", "제목", "썸네일", "랜딩 URL", "노출 위치", "상태", "관리"].map((h, i) => (
+                {["순서", "제목", "썸네일", "랜딩 URL", "노출 위치", "언어", "게시 기간", "상태", "관리"].map((h, i) => (
                   <th key={h} style={{
                     padding: "12px 16px", fontSize: 11, fontWeight: 700, color: t.textSec,
                     textAlign: i === 0 ? "center" : "left", whiteSpace: "nowrap",
@@ -251,16 +258,38 @@ function MarketingPopupPageContent({ dark, onToast }: MarketingPopupPageProps) {
                       </div>
                     </td>
 
+                    {/* 언어 */}
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                      <span style={{ fontSize: 12, color: t.text }}>{POPUP_LANGUAGE_LABEL[b.language]}</span>
+                    </td>
+
+                    {/* 게시 기간 (한국 시간) */}
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap", fontSize: 12, color: t.textSec, lineHeight: 1.6 }}>
+                      {b.startAt || b.endAt ? (
+                        <>
+                          <div>{b.startAt ? formatKst(b.startAt) : "제한 없음"} ~</div>
+                          <div>{b.endAt ? formatKst(b.endAt) : "제한 없음"}</div>
+                        </>
+                      ) : "제한 없음"}
+                    </td>
+
                     {/* 상태 */}
-                    <td style={{ padding: "14px 16px" }}>
-                      <span style={{
-                        fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 20,
-                        background: b.status === "active" ? "rgba(34,197,94,0.12)" : t.surface3,
-                        color: b.status === "active" ? "#16A34A" : t.textSec,
-                        border: `1px solid ${b.status === "active" ? "rgba(34,197,94,0.25)" : t.border2}`,
-                      }}>
-                        {b.status === "active" ? "게시중" : "종료"}
-                      </span>
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                      {(() => {
+                        const tone = b.displayState === "active"
+                          ? { bg: "rgba(34,197,94,0.12)", fg: "#16A34A", bd: "rgba(34,197,94,0.25)" }
+                          : b.displayState === "scheduled"
+                            ? { bg: "rgba(59,130,246,0.12)", fg: "#3B82F6", bd: "rgba(59,130,246,0.25)" }
+                            : { bg: t.surface3, fg: t.textSec, bd: t.border2 };
+                        return (
+                          <span style={{
+                            fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 20,
+                            background: tone.bg, color: tone.fg, border: `1px solid ${tone.bd}`,
+                          }}>
+                            {POPUP_STATE_LABEL[b.displayState]}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* 관리 */}
