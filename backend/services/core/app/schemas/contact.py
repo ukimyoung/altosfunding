@@ -43,6 +43,14 @@ class InquiryListResponse(BaseModel):
     unanswered_count: int
 
 
+class InquirySummaryOut(BaseModel):
+    """백오피스 사이드 메뉴 배지·'새 문의' 알림용 (30초마다 부르는 가벼운 조회)."""
+
+    unanswered_count: int
+    received_count: int
+    latest_created_at: datetime | None
+
+
 class InquiryDetailOut(InquiryListItem):
     message: str
     reply_draft: str | None = None

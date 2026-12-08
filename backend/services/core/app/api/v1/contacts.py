@@ -25,6 +25,7 @@ from app.schemas.contact import (
     InquiryDraftRequest,
     InquiryListResponse,
     InquiryReplyRequest,
+    InquirySummaryOut,
 )
 from app.services import contact as svc
 from app.services import contact_category as category_svc
@@ -76,6 +77,12 @@ async def list_contacts(
     return InquiryListResponse(
         **await svc.list_admin(session, keyword=q, category=category, status=status, page=page, size=size)
     )
+
+
+@admin_router.get("/summary", response_model=InquirySummaryOut, summary="미답변 문의 건수·최근 문의 시각")
+async def contacts_summary(admin: Annotated[User, RequirePerm(P.INQUIRY_VIEW)], session: Session) -> InquirySummaryOut:
+    """백오피스가 30초~2분마다 부른다 (사이드 메뉴 배지·'새 문의' 알림). /{contact_id}보다 먼저 둔다."""
+    return InquirySummaryOut(**await svc.admin_summary(session))
 
 
 # ── 관리자: 카테고리 ────────────────────────────────────────

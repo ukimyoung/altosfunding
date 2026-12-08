@@ -62,6 +62,19 @@ export const listContacts = async (
   return response.data;
 };
 
+/** 미답변·접수 건수와 가장 최근 문의 시각 (사이드 메뉴 배지·'새 문의' 알림용) */
+export interface ContactsSummary {
+  unanswered_count: number;
+  received_count: number;
+  latest_created_at: string | null;
+}
+
+export const getContactsSummary = async (): Promise<ContactsSummary> => {
+  const response = await api.get<ContactsSummary>('/v1/admin/contacts/summary');
+
+  return response.data;
+};
+
 export const getContact = async (contactId: number): Promise<AdminContactDetail> => {
   const response = await api.get<AdminContactDetail>(`/v1/admin/contacts/${contactId}`);
 

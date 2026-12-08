@@ -18,6 +18,7 @@ import type {
   WalletRequestHistoryTotalsParams,
   WalletRequestsSummaryParams,
 } from '@/api/wallet';
+import { pendingWatchOptions } from './watch';
 
 export const walletQueryKeys = {
   all: ['admin', 'wallet'] as const,
@@ -90,11 +91,7 @@ export function usePendingWalletWatchQuery({ enabled, fast }: { enabled: boolean
     queryKey: walletQueryKeys.walletRequestsSummary(PENDING_WALLET_SUMMARY_PARAMS),
     queryFn: () => getWalletRequestsSummary(PENDING_WALLET_SUMMARY_PARAMS),
     enabled,
-    refetchInterval: () =>
-      typeof document !== 'undefined' && document.hidden ? 120_000 : fast ? 30_000 : 60_000,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
-    retry: false,
+    ...pendingWatchOptions(fast),
   });
 }
 

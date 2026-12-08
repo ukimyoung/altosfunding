@@ -5,6 +5,7 @@ import { DEFAULT_APP_ROUTE, DEFAULT_PAGE_ID, NAV, ROUTE_BY_PAGE_ID, canOpenPage,
 import { useQueryClient } from "@tanstack/react-query";
 import { myPermissionsQueryKey, useCan } from "./queries/permissions";
 import { usePendingWalletWatchQuery } from "./queries/wallet";
+import { useContactsSummaryWatchQuery } from "./queries/contacts";
 import { ReauthDialog } from "./auth/ReauthDialog";
 import { MySecurityPage } from "./pages/system/rbac/MySecurityPage";
 import { Header } from "./components/layout/Header";
@@ -73,10 +74,22 @@ export default function App() {
     fast: navId === "transaction-approval",
   });
   const walletPendingCount = canWatchWallet ? walletPending?.pending_count ?? 0 : 0;
+  // 미답변 문의(접수+처리중) 건수: '문의하기' 메뉴 배지 (문의 조회 권한이 있을 때만).
+  const canWatchInquiry = perms.ready && !needs2fa && perms.can("inquiry.view");
+  const { data: inquirySummary } = useContactsSummaryWatchQuery({
+    enabled: canWatchInquiry,
+    fast: navId === "inquiry",
+  });
+  const inquiryUnansweredCount = canWatchInquiry ? inquirySummary?.unanswered_count ?? 0 : 0;
+  // 탭 제목에는 입출금 대기 + 미답변 문의를 합쳐 보인다.
+  const titleCount = walletPendingCount + inquiryUnansweredCount;
   useEffect(() => {
-    document.title = walletPendingCount > 0 ? `(${walletPendingCount}) ${BASE_TITLE}` : BASE_TITLE;
-  }, [walletPendingCount]);
-  const navBadges = useMemo(() => ({ "transaction-approval": walletPendingCount }), [walletPendingCount]);
+    document.title = titleCount > 0 ? `(${titleCount}) ${BASE_TITLE}` : BASE_TITLE;
+  }, [titleCount]);
+  const navBadges = useMemo(
+    () => ({ "transaction-approval": walletPendingCount, inquiry: inquiryUnansweredCount }),
+    [walletPendingCount, inquiryUnansweredCount],
+  );
   const appShell = useMemo(() => ({
     dark,
   }), [dark]);
