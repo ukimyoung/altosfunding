@@ -51,6 +51,11 @@ def test_admin_flow(client, admin, sent_emails):  # noqa: F811
     assert [i["id"] for i in res["items"]] == [b, a]
     assert res["total"] == 2 and res["pages"] == 1 and res["unanswered_count"] == 2
 
+    assert client.get(f"{ADMIN}/summary").status_code == 401
+    summary = client.get(f"{ADMIN}/summary", headers=admin).json()
+    assert summary["unanswered_count"] == 2 and summary["received_count"] == 2
+    assert summary["latest_created_at"] == res["items"][0]["created_at"]
+
     assert client.get(ADMIN, headers=admin, params={"q": "mt4"}).json()["total"] == 1
     assert client.get(ADMIN, headers=admin, params={"q": "jane@example"}).json()["total"] == 0  # 이메일 제외
     assert client.get(ADMIN, headers=admin, params={"category": "billing"}).json()["items"][0]["id"] == a
@@ -76,6 +81,8 @@ def test_admin_flow(client, admin, sent_emails):  # noqa: F811
 
     res = client.get(ADMIN, headers=admin, params={"status": "ANSWERED"}).json()
     assert res["total"] == 1 and res["unanswered_count"] == 1
+    summary = client.get(f"{ADMIN}/summary", headers=admin).json()
+    assert summary["unanswered_count"] == 1 and summary["received_count"] == 1  # b만 접수 상태
     assert client.get(f"{ADMIN}/999999", headers=admin).status_code == 404
 
 

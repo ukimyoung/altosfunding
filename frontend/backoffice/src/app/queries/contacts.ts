@@ -3,6 +3,7 @@ import {
   createContactCategory,
   deleteContactCategory,
   getContact,
+  getContactsSummary,
   listContactCategories,
   listContacts,
   reorderContactCategories,
@@ -16,6 +17,7 @@ import type {
   SendContactReplyRequest,
   UpdateContactDraftRequest,
 } from '@/api/contact';
+import { pendingWatchOptions } from './watch';
 
 export const contactQueryKeys = {
   all: ['admin', 'contacts'] as const,
@@ -23,7 +25,18 @@ export const contactQueryKeys = {
   list: (params: ListContactsParams) => [...contactQueryKeys.lists(), params] as const,
   detail: (contactId: number) => [...contactQueryKeys.all, 'detail', contactId] as const,
   categories: () => [...contactQueryKeys.all, 'categories'] as const,
+  summary: () => [...contactQueryKeys.all, 'summary'] as const,
 };
+
+/** 미답변 문의 건수 주기 확인 (문의하기 화면 30초, 다른 화면 60초, 탭 숨김 2분). 목록은 다시 부르지 않는다. */
+export function useContactsSummaryWatchQuery({ enabled, fast }: { enabled: boolean; fast: boolean }) {
+  return useQuery({
+    queryKey: contactQueryKeys.summary(),
+    queryFn: getContactsSummary,
+    enabled,
+    ...pendingWatchOptions(fast),
+  });
+}
 
 export function useContactsQuery(params: ListContactsParams) {
   return useQuery({
@@ -55,6 +68,7 @@ export function useUpdateContactDraftMutation() {
     onSuccess: (data) => {
       queryClient.setQueryData(contactQueryKeys.detail(data.id), data);
       queryClient.invalidateQueries({ queryKey: contactQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: contactQueryKeys.summary() });
     },
   });
 }
@@ -73,6 +87,7 @@ export function useSendContactReplyMutation() {
     onSuccess: (data) => {
       queryClient.setQueryData(contactQueryKeys.detail(data.id), data);
       queryClient.invalidateQueries({ queryKey: contactQueryKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: contactQueryKeys.summary() });
     },
   });
 }

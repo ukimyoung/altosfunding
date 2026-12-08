@@ -113,6 +113,20 @@ async def list_admin(
     }
 
 
+async def admin_summary(session: AsyncSession) -> dict:
+    """미답변(접수+처리중)·접수 건수와 가장 최근 문의 시각."""
+    row = (
+        await session.execute(
+            select(
+                func.count().filter(ContactMessage.status.in_([RECEIVED, PROCESSING])),
+                func.count().filter(ContactMessage.status == RECEIVED),
+                func.max(ContactMessage.created_at),
+            )
+        )
+    ).one()
+    return {"unanswered_count": row[0], "received_count": row[1], "latest_created_at": row[2]}
+
+
 async def _get(session: AsyncSession, contact_id: int, lock: bool = False) -> ContactMessage:
     stmt = select(ContactMessage).where(ContactMessage.id == contact_id)
     if lock:
