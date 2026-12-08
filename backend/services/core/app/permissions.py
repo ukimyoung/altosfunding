@@ -122,6 +122,8 @@ class P(StrEnum):
     FEE_SETTING_UPDATE = "fee_setting.update"
     KRW_SETTING_VIEW = "krw_setting.view"
     KRW_SETTING_UPDATE = "krw_setting.update"
+    CRYPTO_SETTING_VIEW = "crypto_setting.view"
+    CRYPTO_SETTING_UPDATE = "crypto_setting.update"
 
     # 시스템
     SYSTEM_VIEW = "system.view"
@@ -183,8 +185,9 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("faq", "운영 관리", "FAQ", ("faq",)),
     Resource("email", "운영 관리", "이메일/알림 관리", ("email-notification",)),
     Resource("mt4_login", "운영 관리", "계좌 관리(MT4 번호)", ("mt4-login-management",)),
-    Resource("fee_setting", "운영 관리", "수익 분배 / 출금 수수료 설정", ("profit-split-settings",)),
+    Resource("fee_setting", "운영 관리", "수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
     Resource("krw_setting", "운영 관리", "원화 입출금 설정", ("krw-deposit-settings",)),
+    Resource("crypto_setting", "운영 관리", "암호화폐 입출금 설정", ("crypto-settings",)),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
     Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
     Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),
@@ -221,6 +224,7 @@ SENSITIVE: frozenset[P] = frozenset(
         P.PARTNER_XNSOFT_NETWORK_UPDATE,
         P.FEE_SETTING_UPDATE,
         P.KRW_SETTING_UPDATE,
+        P.CRYPTO_SETTING_UPDATE,
         P.EMAIL_EXECUTE,
         P.ADMIN_ROLE_CREATE,
         P.ADMIN_ROLE_UPDATE,

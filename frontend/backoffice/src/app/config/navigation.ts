@@ -28,6 +28,7 @@ import {
   Landmark,
   ShieldAlert,
   Banknote,
+  Coins,
   ShieldCheck,
   UserCog,
   ScrollText,
@@ -160,9 +161,10 @@ export const NAV: NavSection[] = [
       { id: 'faq', label: 'FAQ', icon: HelpCircle },
       { id: 'email-notification', label: '이메일/알림 관리', icon: Mail },
       { id: 'mt4-login-management', label: '계좌 관리', icon: Ban },
-      { id: 'profit-split-settings', label: '수익 분배 / 출금 수수료 설정', icon: Percent },
+      { id: 'profit-split-settings', label: '수익 분배 / 출금 조건 설정', icon: Percent },
       { id: 'marketing-rate-management', label: '마케팅 비율 관리', icon: Percent },
       { id: 'krw-deposit-settings', label: '원화 입출금 설정', icon: Banknote },
+      { id: 'crypto-settings', label: '암호화폐 입출금 설정', icon: Coins },
     ],
   },
   // 출시 시점 제외 faq, inquiry, review, promotions
@@ -183,7 +185,7 @@ export const NAV: NavSection[] = [
         children: [
           { id: 'supported-languages', label: '지원 언어 관리' },
           // '수익 분배 / 출금 수수료 설정'은 '운영 관리 > 이메일/알림 관리' 아래로 이동
-          // { id: 'profit-split-settings', label: '수익 분배 / 출금 수수료 설정' },
+          // { id: 'profit-split-settings', label: '수익 분배 / 출금 조건 설정' },
         ],
       },
       { id: 'admin-roles', label: '권한 관리', icon: ShieldCheck },
@@ -243,6 +245,7 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'mt4-login-management': 'mt4_login.view',
   'profit-split-settings': 'fee_setting.view',
   'krw-deposit-settings': 'krw_setting.view',
+  'crypto-settings': 'crypto_setting.view',
   'supported-languages': 'system.view',
   'admin-roles': 'admin_role.view',
   'admin-accounts': 'admin_account.view',
@@ -303,9 +306,10 @@ export const BC: Record<string, { parts: string[] }> = {
   faq: { parts: ['운영 관리', 'FAQ'] },
   'email-notification': { parts: ['운영 관리', '이메일/알림 관리'] },
   'mt4-login-management': { parts: ['운영 관리', '계좌 관리'] },
-  'profit-split-settings': { parts: ['운영 관리', '수익 분배 / 출금 수수료 설정'] },
+  'profit-split-settings': { parts: ['운영 관리', '수익 분배 / 출금 조건 설정'] },
   'marketing-rate-management': { parts: ['운영 관리', '마케팅 비율 관리'] },
   'krw-deposit-settings': { parts: ['운영 관리', '원화 입출금 설정'] },
+  'crypto-settings': { parts: ['운영 관리', '암호화폐 입출금 설정'] },
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: { parts: ['지원', 'FAQ'] },
   // inquiry: { parts: ['지원', '1:1 문의'] },
@@ -366,6 +370,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'profit-split-settings': '/profit-split-settings',
   'marketing-rate-management': '/marketing-rate-management',
   'krw-deposit-settings': '/krw-deposit-settings',
+  'crypto-settings': '/crypto-settings',
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: '/faq',
   // inquiry: '/inquiry',

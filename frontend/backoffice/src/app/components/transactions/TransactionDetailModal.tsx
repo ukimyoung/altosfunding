@@ -633,7 +633,27 @@ export function TransactionDetailModal({
             {!isKrw && (
               <>
                 <DetailField label="네트워크" value={transfer.network || '—'} t={t} />
-                <DetailField label="지갑 주소" value={transfer.wallet_address || '—'} t={t} mono />
+                {transfer.tx_type === 'DEPOSIT' ? (
+                  <>
+                    <DetailField label="입금 주소" value={transfer.deposit_address || '—'} t={t} mono />
+                    {transfer.deposit_address && transfer.deposit_address_is_current === false && (
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          background: dark ? 'rgba(245,158,11,0.12)' : '#FFFBEB',
+                          color: dark ? '#FBBF24' : '#B45309',
+                          fontSize: 12,
+                          lineHeight: 1.6,
+                        }}
+                      >
+                        이전 입금 주소로 신청된 건입니다. 지금 등록된 주소와 달라서, 위 주소의 지갑에서 입금을 확인해 주세요.
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <DetailField label="지갑 주소" value={transfer.wallet_address || '—'} t={t} mono />
+                )}
               </>
             )}
             <DetailField label="일시" value={formatKstDateTime(transfer.created_at)} t={t} />

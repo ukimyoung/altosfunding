@@ -9,6 +9,8 @@ class DepositCreate(BaseModel):
     amount: Decimal = Field(gt=0)
     tx_hash: str = Field(max_length=200)
     network: str | None = Field(default=None, max_length=50)
+    # 회원 화면에 보인 입금 주소 (없으면 지금 등록된 주소를 남긴다)
+    deposit_address: str | None = Field(default=None, max_length=200)
 
 
 class DepositCreated(BaseModel):
@@ -59,10 +61,38 @@ class NetworkItem(BaseModel):
     desc: str = Field(default="", max_length=100)
     fee: float = Field(default=0, ge=0)
     is_active: bool = True
+    # USDT 입금 주소 (백오피스 '암호화폐 입출금 설정'). 없으면 웹 입금 목록에서 빠진다.
+    deposit_address: str | None = Field(default=None, max_length=200)
 
 
-class NetworkFeesUpdate(BaseModel):
+class CryptoNetworksUpdate(BaseModel):
     networks: list[NetworkItem] = Field(max_length=50)
+    # 입금 주소를 추가·수정·삭제하면 필수
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CryptoNetworkChange(BaseModel):
+    network: str
+    # ADDED | REMOVED | DEPOSIT_ADDRESS | FEE | DESC | ACTIVE
+    field: str
+    old: str | float | bool | None = None
+    new: str | float | bool | None = None
+
+
+class CryptoNetworksHistoryItem(BaseModel):
+    id: int
+    changes: list[CryptoNetworkChange]
+    reason: str | None
+    admin_email: str | None
+    changed_at: datetime
+
+
+class CryptoNetworksHistoryPage(BaseModel):
+    items: list[CryptoNetworksHistoryItem]
+    total: int
+    page: int
+    size: int
+    pages: int
 
 
 class ProfitSplitOut(BaseModel):

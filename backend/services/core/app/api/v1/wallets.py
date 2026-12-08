@@ -2,7 +2,7 @@
 
 - 사용자 (웹 'My Page > My Profile > My Asset')
     GET  /accounts/my-asset            Total Asset (통합 지갑 잔고)
-    GET  /payouts/config/networks      입금·출금 팝업의 네트워크 목록·출금 수수료
+    GET  /payouts/config/networks      입금·출금 팝업의 네트워크 목록·출금 수수료·입금 주소
     GET  /wallets/me                   내 지갑
     GET  /wallets/me/transactions      Deposit & Withdraw History
     POST /wallets/me/deposit           입금 확인 요청 (USDT 송금 후 TX hash 입력 → 관리자 승인 대기)
@@ -12,7 +12,7 @@
     GET  /admin/wallets/requests/history/totals  입출금 내역 상단 카드 (승인된 입금·출금 합계)
     POST /admin/wallets/deposits/{id}/approve|reject
     POST /admin/wallets/withdrawals/{id}/approve|reject
-    GET/PUT /admin/payout-settings/network-fees, profit-split, payout-rules, GET profit-split/history
+    GET/PUT /admin/payout-settings/profit-split, payout-rules, GET profit-split/history
 """
 
 import logging
@@ -29,7 +29,6 @@ from app.schemas.wallet import (
     DepositCreated,
     DepositRejectBody,
     MyAssetOut,
-    NetworkFeesUpdate,
     NetworkItem,
     PayoutRulesOut,
     PayoutRulesUpdate,
@@ -104,7 +103,7 @@ async def my_transactions(
 @router.post("/wallets/me/deposit", response_model=DepositCreated, summary="입금 확인 요청 (관리자 승인 대기)")
 async def create_deposit(body: DepositCreate, user: CurrentUser, session: Session) -> DepositCreated:
     """회사 주소로 USDT를 보낸 뒤 TX hash를 입력한다. 최소 금액은 원화 입출금 설정 > 입금의 1회 최소(min_usdt, 기본 10 USDT)."""
-    req = await svc.request_deposit(session, user, body.amount, body.tx_hash, body.network)
+    req = await svc.request_deposit(session, user, body.amount, body.tx_hash, body.network, body.deposit_address)
     logger.info("입금 요청 #%s user=%s amount=%s network=%s", req.id, user.id, req.amount, req.network)
     return DepositCreated(
         request_id=req.id, amount=as_float(req.amount), tx_hash=req.tx_hash, network=req.network, status=req.status
@@ -316,17 +315,8 @@ async def reject_withdrawal(
     )
 
 
-# ── 관리자: 수익 분배 설정 (네트워크 수수료) ─────────────────
-
-
-@admin_router.get("/admin/payout-settings/network-fees", response_model=list[NetworkItem], summary="네트워크별 출금 수수료 목록")
-async def get_network_fees(admin: Annotated[User, RequirePerm(P.FEE_SETTING_VIEW)], session: Session) -> list[dict]:
-    return await svc.get_network_fees(session)
-
-
-@admin_router.put("/admin/payout-settings/network-fees", response_model=list[NetworkItem], summary="네트워크별 출금 수수료 일괄 저장")
-async def put_network_fees(body: NetworkFeesUpdate, admin: Annotated[User, RequirePerm(P.FEE_SETTING_UPDATE)], session: Session) -> list[dict]:
-    return await payout_settings.set_network_fees(session, [n.model_dump() for n in body.networks])
+# ── 관리자: 수익 분배 / 출금 조건 설정 ─────────────────
+# 네트워크별 입금 주소·출금 수수료는 admin_crypto_settings.py (/admin/crypto-settings/networks)
 
 
 @admin_router.get("/admin/payout-settings/profit-split", response_model=ProfitSplitOut, summary="기본 수익 분배 비율")
