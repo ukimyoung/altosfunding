@@ -5,8 +5,10 @@ import type {
   MarketingPopupToastType,
   PopupBanner,
   PopupBannerSubmit,
+  PopupLanguage,
   PopupStatus,
 } from "../../types/marketingPopup";
+import { isoToKstInput, kstInputToIso, POPUP_LANGUAGE_LABEL } from "../../utils/marketingPopup";
 
 interface ModalProps {
   dark: boolean;
@@ -25,6 +27,9 @@ export function PopupModal({ dark, editing, onSave, onClose, onToast, t }: Modal
   const [landingUrl, setLandingUrl] = useState(editing?.landingUrl ?? "");
   const [locations, setLocations]   = useState<DisplayLocation[]>(editing?.locations ?? []);
   const [status, setStatus]         = useState<PopupStatus>(editing?.status ?? "active");
+  const [language, setLanguage]     = useState<PopupLanguage>(editing?.language ?? "all");
+  const [startAt, setStartAt]       = useState(isoToKstInput(editing?.startAt));
+  const [endAt, setEndAt]           = useState(isoToKstInput(editing?.endAt));
   const [errors, setErrors]         = useState<Record<string, string>>({});
   const [dragOver, setDragOver]     = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -88,6 +93,7 @@ export function PopupModal({ dark, editing, onSave, onClose, onToast, t }: Modal
       }
     }
     if (locations.length === 0) e.locations = "최소 하나 이상의 노출 위치를 선택해주세요.";
+    if (startAt && endAt && startAt >= endAt) e.period = "종료 시각은 시작 시각보다 뒤여야 합니다.";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -101,6 +107,9 @@ export function PopupModal({ dark, editing, onSave, onClose, onToast, t }: Modal
       landingUrl: landingUrl.trim(),
       locations,
       status,
+      language,
+      startAt: kstInputToIso(startAt),
+      endAt: kstInputToIso(endAt),
     });
   };
 
@@ -234,6 +243,55 @@ export function PopupModal({ dark, editing, onSave, onClose, onToast, t }: Modal
               })}
             </div>
             {errors.locations && <div style={errStyle}>{errors.locations}</div>}
+          </div>
+
+          {/* 언어 */}
+          <div>
+            <label style={labelStyle}>언어 <span style={{ color: "#DC2626" }}>*</span></label>
+            <div style={{ display: "flex", gap: 0, borderRadius: 8, overflow: "hidden", border: `1px solid ${t.border2}`, width: "fit-content" }}>
+              {(["all", "ko", "en"] as PopupLanguage[]).map((val, i) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setLanguage(val)}
+                  style={{
+                    height: 36, padding: "0 20px", cursor: "pointer", fontSize: 13, fontWeight: language === val ? 600 : 500, border: "none",
+                    borderLeft: i > 0 ? `1px solid ${t.border2}` : "none",
+                    background: language === val ? t.accentBg : t.surface2,
+                    color: language === val ? t.accent : t.textSec,
+                    fontFamily: "'DM Sans','Noto Sans KR',sans-serif", transition: "all 0.12s",
+                  }}
+                >{POPUP_LANGUAGE_LABEL[val]}</button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: t.textHint, marginTop: 6 }}>
+              '전체'는 모든 언어에서, '한국어'·'영어'는 사이트를 그 언어로 볼 때만 보입니다.
+            </div>
+          </div>
+
+          {/* 게시 기간 */}
+          <div>
+            <label style={labelStyle}>게시 기간 (한국 시간)</label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="datetime-local"
+                value={startAt}
+                onChange={e => setStartAt(e.target.value)}
+                aria-label="게시 시작"
+                style={{ ...inputStyle, flex: 1, borderColor: errors.period ? "#DC2626" : t.border2, colorScheme: dark ? "dark" : "light" }}
+              />
+              <span style={{ color: t.textSec, fontSize: 13 }}>~</span>
+              <input
+                type="datetime-local"
+                value={endAt}
+                onChange={e => setEndAt(e.target.value)}
+                aria-label="게시 종료"
+                style={{ ...inputStyle, flex: 1, borderColor: errors.period ? "#DC2626" : t.border2, colorScheme: dark ? "dark" : "light" }}
+              />
+            </div>
+            {errors.period
+              ? <div style={errStyle}>{errors.period}</div>
+              : <div style={{ fontSize: 11, color: t.textHint, marginTop: 6 }}>비워 두면 제한이 없습니다. 상태가 '게시중'이어도 기간 밖에는 보이지 않습니다.</div>}
           </div>
 
           {/* 5. Status toggle */}

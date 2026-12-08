@@ -7,6 +7,10 @@ export type AdminMarketingPopupExposureLocation =
 
 export type AdminMarketingPopupStatus = 'PUBLISHED' | 'DRAFT';
 
+export type AdminMarketingPopupLanguage = 'ALL' | 'en' | 'ko';
+
+export type AdminMarketingPopupDisplayState = 'DRAFT' | 'SCHEDULED' | 'ACTIVE' | 'EXPIRED';
+
 export interface AdminMarketingPopup {
   id: string | number;
   title: string;
@@ -15,6 +19,10 @@ export interface AdminMarketingPopup {
   exposure_location: AdminMarketingPopupExposureLocation;
   status: AdminMarketingPopupStatus;
   display_order: number;
+  language?: AdminMarketingPopupLanguage;
+  start_at?: string | null;
+  end_at?: string | null;
+  display_state?: AdminMarketingPopupDisplayState;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -26,6 +34,10 @@ export interface CreateMarketingPopupRequest {
   exposure_location: AdminMarketingPopupExposureLocation;
   status: AdminMarketingPopupStatus;
   display_order: number;
+  language: AdminMarketingPopupLanguage;
+  /** ISO 8601 (시간대 포함). null이면 제한 없음 */
+  start_at: string | null;
+  end_at: string | null;
 }
 
 export interface UpdateMarketingPopupRequest {
@@ -34,6 +46,9 @@ export interface UpdateMarketingPopupRequest {
   exposure_location?: AdminMarketingPopupExposureLocation;
   status?: AdminMarketingPopupStatus;
   display_order?: number;
+  language?: AdminMarketingPopupLanguage;
+  start_at?: string | null;
+  end_at?: string | null;
 }
 
 export interface ReorderMarketingPopupItem {
@@ -57,6 +72,9 @@ export async function createMarketingPopup(
   formData.append('exposure_location', payload.exposure_location);
   formData.append('status', payload.status);
   formData.append('display_order', String(payload.display_order));
+  formData.append('language', payload.language);
+  if (payload.start_at) formData.append('start_at', payload.start_at);
+  if (payload.end_at) formData.append('end_at', payload.end_at);
 
   const response = await api.post<AdminMarketingPopup>('/v1/admin/marketing-popups', formData);
   return response.data;

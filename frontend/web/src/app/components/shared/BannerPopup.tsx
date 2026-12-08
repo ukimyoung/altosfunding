@@ -30,11 +30,11 @@ const shouldHidePopup = (location: MarketingPopupLocation) => {
 };
 
 export function BannerPopup({ exposureLocation }: { exposureLocation: MarketingPopupLocation }) {
-  const { T } = useLocale();
+  const { T, locale } = useLocale();
   const text = T.marketingPopup;
   const [isOpen, setIsOpen] = useState(() => !shouldHidePopup(exposureLocation));
   const [currentIndex, setCurrentIndex] = useState(0);
-  const { data } = useActiveMarketingPopupsQuery(exposureLocation);
+  const { data } = useActiveMarketingPopupsQuery(exposureLocation, locale);
   const banners = [...(data ?? [])]
     .sort((a, b) => a.display_order - b.display_order);
 
@@ -47,7 +47,7 @@ export function BannerPopup({ exposureLocation }: { exposureLocation: MarketingP
 
   useEffect(() => {
     setCurrentIndex(0);
-  }, [exposureLocation]);
+  }, [exposureLocation, locale]);
 
   if (!isOpen || banners.length === 0) return null;
   const displayedIndex = Math.min(currentIndex, banners.length - 1);

@@ -5,6 +5,7 @@ from app.models.contact import ContactCategory, ContactMessage
 from app.models.email_template import EmailLog, EmailTemplate, EmailTemplateContent
 from app.models.faq import Faq, FaqCategory
 from app.models.job import Job, JobAttempt, WorkerHeartbeat
+from app.models.marketing_popup import MarketingPopup
 from app.models.manual_email import (
     ManualEmailDraft,
     ManualEmailJob,
@@ -114,6 +115,7 @@ __all__ = [
     "LedgerAccount",
     "LoginHistory",
     "ManualEmailDraft",
+    "MarketingPopup",
     "ManualEmailJob",
     "ManualEmailRecipient",
     "Mt4AccountIssuedHistory",
