@@ -20,6 +20,7 @@ from app.schemas.announcement import (
     AnnouncementCategoryPublicOut,
     AnnouncementCategoryUpdate,
     AnnouncementCreate,
+    AnnouncementLatestOut,
     AnnouncementPublicDetailOut,
     AnnouncementPublicPage,
     AnnouncementReorderRequest,
@@ -151,6 +152,14 @@ async def list_public_categories(
 ) -> list[AnnouncementCategoryPublicOut]:
     """게시중인 공지가 있는 카테고리만. 이름은 Accept-Language 언어로."""
     return await svc.list_categories_public(session, svc.request_locale(accept_language))
+
+
+@public_router.get("/latest", response_model=AnnouncementLatestOut, summary="최근 공지 등록 시각 (New 배지)")
+async def get_latest_announcement(session: Session, response: Response) -> AnnouncementLatestOut:
+    """게시중 공지 중 가장 최근 created_at. 웹은 latest_created_at + new_hours > server_time이면 New 배지를 단다."""
+    latest, now = await svc.latest_public_created_at(session)
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return AnnouncementLatestOut(latest_created_at=latest, server_time=now, new_hours=svc.NEW_BADGE_HOURS)
 
 
 @public_router.get("", response_model=AnnouncementPublicPage, summary="게시중인 공지 목록")

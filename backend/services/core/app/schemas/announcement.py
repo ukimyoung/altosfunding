@@ -125,6 +125,14 @@ class AnnouncementPublicDetailOut(AnnouncementPublicOut):
     next_title: str | None = None
 
 
+class AnnouncementLatestOut(BaseModel):
+    """웹 My Page '공지사항' 메뉴의 New 배지용. 판단은 server_time 기준으로 한다(회원 PC 시계와 무관)."""
+
+    latest_created_at: datetime | None = None
+    server_time: datetime
+    new_hours: int
+
+
 class AnnouncementPublicPage(BaseModel):
     items: list[AnnouncementPublicOut]
     total: int

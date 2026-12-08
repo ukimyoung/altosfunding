@@ -8,6 +8,7 @@
 import math
 import re
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 import nh3
@@ -493,6 +494,23 @@ async def reorder_announcements(
 
 
 # ── 사용자 화면 ─────────────────────────────────────────────
+
+
+NEW_BADGE_HOURS = 48
+
+
+async def latest_public_created_at(session: AsyncSession) -> tuple[datetime | None, datetime]:
+    """게시중 공지 중 가장 최근 등록 시각(created_at)과 DB 현재 시각.
+
+    관리자가 SQL로 created_at을 미래로 바꾼 공지는 그 시각이 되기 전까지 셈하지 않는다.
+    """
+    now = await session.scalar(select(func.now()))
+    latest = await session.scalar(
+        select(func.max(Announcement.created_at)).where(
+            Announcement.status == STATUS_PUBLISHED, Announcement.created_at <= now
+        )
+    )
+    return latest, now
 
 
 async def list_announcements_public(

@@ -5,8 +5,11 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { type Column, DataTable } from '@/app/components/shared/DataTable';
 import {
   useAnnouncementCategoriesQuery,
+  useAnnouncementNewBadge,
   useAnnouncementsQuery,
+  useMarkAnnouncementsSeen,
 } from '@/app/queries/announcements';
+import { NewBadge } from '@/app/components/shared/NewBadge';
 import type { AnnouncementCategory, AnnouncementItem } from '@/api/announcements';
 import { useLocale } from '@/app/i18n/LocaleContext';
 
@@ -113,6 +116,9 @@ export function AnnouncementsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { locale, T } = useLocale();
   const text = T.announcements;
+  // 이 화면을 열면 메뉴의 New 배지는 사라지고, 등록 후 48시간 안인 글에는 제목 옆에 New를 계속 표시한다.
+  useMarkAnnouncementsSeen();
+  const { isNewAt } = useAnnouncementNewBadge();
   const keywordParam = searchParams.get('keyword') ?? '';
   const pageParam = Number(searchParams.get('page') ?? '1');
   const currentPage = Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1;
@@ -230,6 +236,7 @@ export function AnnouncementsPage() {
       accessor: (announcement) => (
         <span className="block whitespace-normal break-words text-white text-sm leading-6 transition-colors hover:text-[#0052FF] hover:underline [overflow-wrap:anywhere]">
           {announcement.title}
+          {isNewAt(announcement.created_at) && <NewBadge className="ml-2 align-[2px]" />}
         </span>
       ),
     },
@@ -361,6 +368,7 @@ export function AnnouncementsPage() {
                   </div>
                   <p className="text-white text-sm font-medium leading-6 break-words [overflow-wrap:anywhere]">
                     {announcement.title}
+                    {isNewAt(announcement.created_at) && <NewBadge className="ml-2 align-[2px]" />}
                   </p>
                 </motion.div>
               );

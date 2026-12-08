@@ -60,3 +60,17 @@ export const getAnnouncement = async (id: number) => {
 
   return response.data;
 };
+
+export type AnnouncementLatest = {
+  /** 게시중 공지 중 가장 최근 등록 시각. 공지가 없으면 null. */
+  latest_created_at: string | null;
+  server_time: string;
+  /** 등록 후 이 시간 동안 New로 표시한다. */
+  new_hours: number;
+};
+
+export const getAnnouncementLatest = async () => {
+  const response = await api.get<AnnouncementLatest>('/v1/announcements/latest');
+
+  return response.data;
+};
