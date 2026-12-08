@@ -13,7 +13,7 @@ import type {
   ReorderMarketingPopupItem,
   UpdateMarketingPopupRequest,
 } from '@/api/marketingPopup';
-import type { DisplayLocation, PopupBanner } from '@/app/types/marketingPopup';
+import type { DisplayLocation, PopupBanner, PopupDisplayState } from '@/app/types/marketingPopup';
 
 export const marketingPopupQueryKeys = {
   all: ['admin', 'marketing-popups'] as const,
@@ -36,6 +36,11 @@ function normalizeMarketingPopup(popup: AdminMarketingPopup): PopupBanner {
     landingUrl: popup.landing_url ?? '',
     locations: normalizeLocations(popup.exposure_location),
     status: popup.status === 'PUBLISHED' ? 'active' : 'inactive',
+    language: popup.language === 'en' || popup.language === 'ko' ? popup.language : 'all',
+    startAt: popup.start_at ?? null,
+    endAt: popup.end_at ?? null,
+    displayState: (popup.display_state?.toLowerCase() as PopupDisplayState | undefined)
+      ?? (popup.status === 'PUBLISHED' ? 'active' : 'draft'),
   };
 }
 
