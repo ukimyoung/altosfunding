@@ -17,6 +17,8 @@ import { PurchaseHistoryPage } from './PurchaseHistoryPage';
 import { StartNewChallengePage } from './StartNewChallengePage';
 import { ChallengeAccountPage } from './ChallengeAccountPage';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { NewBadge } from '@/app/components/shared/NewBadge';
+import { useAnnouncementNewBadge } from '@/app/queries/announcements';
 import { motion, AnimatePresence } from 'motion/react';
 import { useMediaQuery } from 'usehooks-ts';
 import { useLogoutMutation } from '@/app/queries/auth';
@@ -102,6 +104,8 @@ export function MyPage() {
   const { data: affiliateMe } = useAffiliateMeQuery(Boolean(me));
   const isIbPartner = affiliateMe?.is_ib === true;
   const { data: contentLanguages } = useContentLanguagesQuery();
+  // 새 공지가 등록 후 48시간 안이고 아직 공지사항을 열어 보지 않았으면 메뉴에 New 배지.
+  const { hasUnseenNew: hasNewAnnouncement } = useAnnouncementNewBadge();
   // 자산/이체/라이브 계좌 금액은 MyAssetPage에서 사용한다.
   // MyPage에서는 현재 사용하지 않으므로 불필요한 조회를 막기 위해 주석 처리한다.
   // const { data: assetSummary, isLoading: isAssetSummaryLoading } = useAssetSummaryQuery();
@@ -528,6 +532,7 @@ export function MyPage() {
                   <span className="text-sm font-medium whitespace-nowrap overflow-hidden text-ellipsis">
                     {item.label}
                   </span>
+                  {item.id === 'announcements' && hasNewAnnouncement && <NewBadge />}
                   {item.subItems &&
                     (expandedMenus.includes(item.id) ? (
                       <ChevronDown size={16} className="ml-auto flex-shrink-0" />
@@ -718,10 +723,14 @@ export function MyPage() {
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-[#0052FF] text-white hover:bg-[#0052FF]/90 transition-colors mr-4"
+              className="relative lg:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-[#0052FF] text-white hover:bg-[#0052FF]/90 transition-colors mr-4"
               aria-label="Open sidebar"
             >
               <Menu size={20} />
+              {/* 모바일에서 메뉴가 닫혀 있어도 새 공지가 있음을 알 수 있도록 점 표시 */}
+              {hasNewAnnouncement && (
+                <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0f0f17] bg-[#FF3B30]" />
+              )}
             </button>
 
             <div className="flex-1">

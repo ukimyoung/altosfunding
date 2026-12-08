@@ -162,3 +162,35 @@ def test_request_locale(header, expected):
     from app.services.announcement import request_locale
 
     assert request_locale(header) == expected
+
+
+def test_public_latest_for_new_badge(client, admin):  # noqa: F811
+    from datetime import datetime, timedelta
+
+    from tests.conftest import run_sql
+
+    res = client.get(f"{PUBLIC}/latest")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["latest_created_at"] is None and body["new_hours"] == 48 and body["server_time"]
+
+    cat = _category(client, admin)
+    old = _notice(client, admin, cat["id"], title="Old")
+    new = _notice(client, admin, cat["id"], title="New")
+    closed = _notice(client, admin, cat["id"], title="Closed", status="CLOSED")
+    future = _notice(client, admin, cat["id"], title="Future")
+    run_sql("update core.announcements set created_at = now() - interval '3 days' where id = $1", old["id"])
+    run_sql("update core.announcements set created_at = now() - interval '1 hour' where id = $1", new["id"])
+    run_sql("update core.announcements set created_at = now() where id = $1", closed["id"])
+    run_sql("update core.announcements set created_at = now() + interval '1 day' where id = $1", future["id"])
+
+    body = client.get(f"{PUBLIC}/latest").json()
+    latest = datetime.fromisoformat(body["latest_created_at"])
+    now = datetime.fromisoformat(body["server_time"])
+    # 비노출(CLOSED)·미래 날짜 공지는 빼고, 가장 최근 게시중 공지(1시간 전) 시각을 준다.
+    assert timedelta(minutes=59) < now - latest < timedelta(minutes=61)
+
+    # 관리자가 날짜를 과거로 바꾸면 그대로 따른다.
+    run_sql("update core.announcements set created_at = now() - interval '5 days' where id = $1", new["id"])
+    latest = datetime.fromisoformat(client.get(f"{PUBLIC}/latest").json()["latest_created_at"])
+    assert now - latest > timedelta(days=2, hours=23)
