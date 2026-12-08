@@ -449,6 +449,7 @@ async def admin_summary(
                 func.count().filter(~is_pending),
                 func.count().filter(is_pending, sub.c.tx_type == "DEPOSIT"),
                 func.count().filter(is_pending, sub.c.direction == "OUT"),  # 외부 출금 + 펀디드 수익 출금
+                func.max(sub.c.created_at).filter(is_pending),
             ).select_from(sub)
         )
     ).one()
@@ -457,6 +458,8 @@ async def admin_summary(
         "history_count": row[1],
         "deposit_pending_count": row[2],
         "withdraw_pending_count": row[3],
+        # 가장 최근 대기 신청 시각. 백오피스가 30초마다 이 값만 비교해 '새 요청' 알림을 띄운다.
+        "latest_pending_at": _iso(row[4]),
     }
 
 

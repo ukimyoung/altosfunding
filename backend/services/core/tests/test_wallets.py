@@ -88,7 +88,9 @@ def test_deposit_approve_and_reject(client, admin_headers, trader):  # noqa: F81
     assert item["source"] == "DEPOSIT_REQ" and item["direction"] == "IN" and item["display_tx_type"] == "External Wallet"
     assert item["user_email"] == TRADER and item["user_nickname"] == "Tar" and item["display_status"] == "Pending"
     summary = client.get("/api/v1/admin/wallets/requests/summary", headers=admin_headers).json()
+    latest = summary.pop("latest_pending_at")
     assert summary == {"pending_count": 2, "history_count": 0, "deposit_pending_count": 2, "withdraw_pending_count": 0}
+    assert latest == pending["items"][-1]["created_at"]  # 가장 최근 대기 신청 시각
 
     # 일반 회원은 승인 불가
     assert client.post(f"/api/v1/admin/wallets/deposits/{a}/approve", headers=trader).status_code == 403
@@ -170,6 +172,7 @@ def test_withdraw_approve_and_reject(client, admin_headers, trader):  # noqa: F8
 
     summary = client.get("/api/v1/admin/wallets/requests/summary", headers=admin_headers).json()
     assert summary["withdraw_pending_count"] == 2 and summary["deposit_pending_count"] == 0
+    assert summary["latest_pending_at"] is not None
 
     pend = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers).json()["items"][0]
     assert pend["source"] == "WITHDRAW_REQ" and pend["direction"] == "OUT" and pend["fee"] == 1.0

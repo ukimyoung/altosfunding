@@ -11,29 +11,37 @@ const navActiveBg = (t: Tok) => (t.surface === "#ffffff" ? "rgba(76,47,208,0.10)
 // 앱 좌측 고정 사이드바입니다.
 // 메뉴 구조는 config/navigation.ts의 NAV 설정을 기준으로 렌더링합니다.
 
-function NavRow({ label, icon: Icon, isActive, expandable, external, isExpanded, t, onClick }: { label: string; icon?: LucideIcon; isActive: boolean; expandable?: boolean; external?: boolean; isExpanded?: boolean; t: Tok; onClick: () => void }) {
+/** 메뉴 오른쪽 건수 배지 (0이면 안 그림, 100 이상은 99+) */
+function CountBadge({ count }: { count?: number }) {
+  if (!count || count <= 0) return null;
+  return <span title={`대기 ${count}건`} style={{ minWidth: 20, height: 18, padding: "0 6px", borderRadius: 9, background: "#DC2626", color: "#fff", fontSize: 11, fontWeight: 700, lineHeight: "18px", textAlign: "center", flexShrink: 0, fontFamily: "'DM Sans',sans-serif" }}>{count > 99 ? "99+" : count}</span>;
+}
+
+function NavRow({ label, icon: Icon, isActive, expandable, external, isExpanded, badge, t, onClick }: { label: string; icon?: LucideIcon; isActive: boolean; expandable?: boolean; external?: boolean; isExpanded?: boolean; badge?: number; t: Tok; onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
     <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? navActiveBg(t) : hov ? t.surface2 : "transparent", color: isActive ? navActive(t) : navText(t) }}>
       {Icon && <Icon size={16} strokeWidth={isActive ? 2 : 1.75} />}
       <span style={{ flex: 1, fontSize: 14, fontWeight: isActive ? 600 : 400, wordBreak: "keep-all", fontFamily: "'Noto Sans KR','DM Sans',sans-serif", lineHeight: 1.4 }}>{label}</span>
+      <CountBadge count={badge} />
       {external && <ArrowUpRight size={13} strokeWidth={1.75} style={{ opacity: 0.5 }} />}
       {expandable && <ChevronDown size={14} strokeWidth={1.75} style={{ transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.18s" }} />}
     </button>
   );
 }
 
-function SubRow({ label, isActive, t, onClick }: { label: string; isActive: boolean; t: Tok; onClick: () => void }) {
+function SubRow({ label, isActive, badge, t, onClick }: { label: string; isActive: boolean; badge?: number; t: Tok; onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
     <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, paddingLeft: 34, paddingRight: 10, paddingTop: 6, paddingBottom: 6, borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left", marginBottom: 1, transition: "background 0.1s", background: isActive ? navActiveBg(t) : hov ? t.surface2 : "transparent", color: isActive ? navActive(t) : navText(t) }}>
       <span style={{ width: 5, height: 5, borderRadius: "50%", background: "currentColor", opacity: isActive ? 1 : 0.5, flexShrink: 0 }} />
-      <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 400, wordBreak: "keep-all", fontFamily: "'Noto Sans KR',sans-serif", lineHeight: 1.4 }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 400, wordBreak: "keep-all", fontFamily: "'Noto Sans KR',sans-serif", lineHeight: 1.4, flex: 1 }}>{label}</span>
+      <CountBadge count={badge} />
     </button>
   );
 }
 
-export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; onSelect: (id: string) => void; dark: boolean; can: ((key: string) => boolean) | null }) {
+export function Sidebar({ activeId, onSelect, dark, can, badges }: { activeId: string; onSelect: (id: string) => void; dark: boolean; can: ((key: string) => boolean) | null; badges?: Record<string, number> }) {
   const t = tok(dark);
   // 내 권한으로 열 수 있는 메뉴만 남긴다. 권한을 받기 전(can=null)에는 메뉴를 그리지 않는다.
   const nav = NAV.map((section) => ({
@@ -99,9 +107,9 @@ export function Sidebar({ activeId, onSelect, dark, can }: { activeId: string; o
               const isExp = expanded[item.id];
               return (
                 <div key={item.id}>
-                  <NavRow label={item.label} icon={item.icon} isActive={isActive || (!item.expandable && childActive)} expandable={item.expandable} external={item.external} isExpanded={isExp} t={t} onClick={() => item.expandable ? toggle(item.id) : onSelect(item.id)} />
+                  <NavRow label={item.label} icon={item.icon} isActive={isActive || (!item.expandable && childActive)} expandable={item.expandable} external={item.external} isExpanded={isExp} badge={badges?.[item.id]} t={t} onClick={() => item.expandable ? toggle(item.id) : onSelect(item.id)} />
                   {item.expandable && isExp && item.children?.map((child) => (
-                    <SubRow key={child.id} label={child.label} isActive={activeId === child.id} t={t} onClick={() => onSelect(child.id)} />
+                    <SubRow key={child.id} label={child.label} isActive={activeId === child.id} badge={badges?.[child.id]} t={t} onClick={() => onSelect(child.id)} />
                   ))}
                 </div>
               );

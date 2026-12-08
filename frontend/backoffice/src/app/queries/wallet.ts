@@ -77,6 +77,27 @@ export function useWalletRequestsSummaryQuery(params: WalletRequestsSummaryParam
   });
 }
 
+/** '입출금 승인 관리' 화면·사이드 메뉴 배지·탭 제목이 함께 쓰는 대기 건수 (검색 조건 없음). */
+export const PENDING_WALLET_SUMMARY_PARAMS: WalletRequestsSummaryParams = { status: 'WAITING' };
+
+/**
+ * 대기 건수만 주기적으로 확인한다 (목록은 다시 부르지 않음).
+ * 승인 화면에서는 30초, 다른 화면에서는 60초, 브라우저 탭이 안 보이면 2분마다.
+ * 탭으로 돌아오면 바로 한 번 확인한다.
+ */
+export function usePendingWalletWatchQuery({ enabled, fast }: { enabled: boolean; fast: boolean }) {
+  return useQuery({
+    queryKey: walletQueryKeys.walletRequestsSummary(PENDING_WALLET_SUMMARY_PARAMS),
+    queryFn: () => getWalletRequestsSummary(PENDING_WALLET_SUMMARY_PARAMS),
+    enabled,
+    refetchInterval: () =>
+      typeof document !== 'undefined' && document.hidden ? 120_000 : fast ? 30_000 : 60_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
+
 const useWalletRequestActionMutation = <TVariables,>(
   mutationFn: (variables: TVariables) => Promise<void>,
 ) => {
