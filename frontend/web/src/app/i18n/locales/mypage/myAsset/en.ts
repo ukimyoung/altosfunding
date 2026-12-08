@@ -84,6 +84,7 @@ export const myAssetEn: MyAssetTranslations = {
     invalid_amount: 'Please enter a valid amount (up to 2 decimal places).',
     insufficient_balance: 'Insufficient balance',
     unsupported_network: 'This network is not available.',
+    deposit_address_unavailable: 'Deposits are not available on this network right now. Please choose another network.',
     invalid_address: 'The wallet address format is invalid for the selected network.',
     invalid_tx_hash: 'The TxID format is invalid.',
     kyc_required: 'Please complete KYC verification before withdrawing.',

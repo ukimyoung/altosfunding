@@ -84,6 +84,7 @@ export const myAssetKo: MyAssetTranslations = {
     invalid_amount: '올바른 금액을 입력해 주세요 (소수점 둘째 자리까지).',
     insufficient_balance: '잔고가 부족합니다.',
     unsupported_network: '사용할 수 없는 네트워크입니다.',
+    deposit_address_unavailable: '선택한 네트워크는 지금 입금할 수 없습니다. 다른 네트워크를 선택해 주세요.',
     invalid_address: '선택한 네트워크의 지갑 주소 형식이 올바르지 않습니다.',
     invalid_tx_hash: 'TxID 형식이 올바르지 않습니다.',
     kyc_required: '출금하려면 먼저 KYC 인증을 완료해 주세요.',
