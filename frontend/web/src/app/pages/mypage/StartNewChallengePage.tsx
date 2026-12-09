@@ -25,10 +25,12 @@ import { getApiErrorCode, getApiErrorData } from '@altosfunding/shared/api/error
 import { useMeQuery } from '@/app/queries/profile';
 import { hasRequiredProfileName } from '@/app/utils/profile';
 import { useLocale } from '@/app/i18n/LocaleContext';
+import { useServiceStatus } from '@/app/queries/serviceStatus';
+import { ServicePausedNotice } from '@/app/components/shared/ServicePausedNotice';
 import { BannerPopup } from '@/app/components/shared/BannerPopup';
 import { InfoTooltip } from '@/app/components/shared/InfoTooltip';
 
-// 카드 한 장 = 판매 중인 챌린지 상품 하나 (백오피스 챌린지 관리 > 상품 템플릿 > 챌린지 상품).
+// 카드 한 장 = 판매 중인 챌린지 상품 하나 (백오피스 상품 관리 > 상품 템플릿 > 챌린지 상품).
 // 예전 하드코딩 템플릿(Starter/Pro/Elite/Prime) 대신 Core /challenges/products 값을 그대로 쓴다.
 type AccountType = {
   id: string;
@@ -127,6 +129,8 @@ export function StartNewChallengePage() {
   const navigate = useNavigate();
   const { T } = useLocale();
   const text = T.startNewChallenge;
+  // 긴급 점검: 백오피스에서 '결제 진행하기'를 막으면 버튼을 끄고 안내 문구를 보여 준다
+  const purchaseStatus = useServiceStatus('purchase');
   const tooltips = text.tooltips;
   const getAccountDisplayName = (account: AccountType) => account.name;
   // 디자인대로 카드 제목은 상품명에서 'Challenge ' 접두어를 뺀 등급명만 (예: Challenge Elite → ELITE)
@@ -346,6 +350,11 @@ export function StartNewChallengePage() {
       return;
     }
 
+    // 긴급 점검 중이면 결제 창을 열지 않는다 (버튼 아래 안내 문구가 보인다)
+    if (!(await purchaseStatus.check())) {
+      return;
+    }
+
     if (!hasRequiredProfileName(me)) {
       setApiErrorMessage(text.profileNameRequired);
       return;
@@ -442,7 +451,10 @@ export function StartNewChallengePage() {
       setPurchaseResult(order);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
-      if (getApiErrorCode(error) === 'daily_purchase_limit') {
+      if (getApiErrorCode(error) === 'service_paused') {
+        // 긴급 점검으로 서버가 거절: 결제 창을 닫으면 버튼이 꺼지고 아래에 안내 문구가 보인다
+        setShowPaymentModal(false);
+      } else if (getApiErrorCode(error) === 'daily_purchase_limit') {
         const data = getApiErrorData<{ limit?: number; remaining?: number }>(error);
         setShowPaymentModal(false);
         showDailyLimitToast(data?.remaining ?? 0, data?.limit ?? dailyLimitValue);
@@ -1268,9 +1280,13 @@ export function StartNewChallengePage() {
                 </div>
               </div>
             </div>
+            {purchaseStatus.paused && (
+              <ServicePausedNotice message={purchaseStatus.message} className="mb-4" />
+            )}
             <button
               onClick={handleProceedToPayment}
               disabled={
+                purchaseStatus.paused ||
                 !selectedAccountData ||
                 isChallengeSummaryLoading ||
                 isCompletingPayment ||

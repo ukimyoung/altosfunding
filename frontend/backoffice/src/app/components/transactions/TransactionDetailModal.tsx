@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { X, Copy } from 'lucide-react';
 import type { KrwApproval, KrwWithdrawalApproval, WalletTransaction } from '../../../api/wallet';
-import { REJECT_REASONS } from '../../constants/status';
+import { useWalletRejectReasonOptionsQuery } from '../../queries/rejectReasons';
 import { Toast } from '../shared/Toast';
 import { copyTextToClipboard, formatKstDateTime, formatUsdMoney } from '../../utils/utils';
 import { getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit, isKrwWithdrawal } from '../../utils/walletDisplay';
 import { KrwDepositSection, type KrwApprovalState } from './KrwDepositSection';
 import { KrwWithdrawalSection } from './KrwWithdrawalSection';
 import { useCan } from '../../queries/permissions';
+
+const CUSTOM_REASON = '__custom__';
 
 interface TransactionDetailModalProps {
   transfer: WalletTransaction;
@@ -20,7 +22,8 @@ interface TransactionDetailModalProps {
     krw?: KrwApproval,
     krwWithdrawal?: KrwWithdrawalApproval,
   ) => void | Promise<void>;
-  onReject?: (requestId: string | number, reason: string) => void | Promise<void>;
+  /** reason=한국어, reasonEn=영어(비면 회원에게 한국어가 보인다) */
+  onReject?: (requestId: string | number, reason: string, reasonEn: string | null) => void | Promise<void>;
 }
 
 export function TransactionDetailModal({
@@ -33,8 +36,13 @@ export function TransactionDetailModal({
 }: TransactionDetailModalProps) {
   const { can } = useCan();
   const [showRejectSection, setShowRejectSection] = useState(false);
+  // 고른 사유 id. CUSTOM_REASON이면 직접 입력 (한국어 필수, 영어 선택)
   const [rejectReason, setRejectReason] = useState('');
   const [customReason, setCustomReason] = useState('');
+  const [customReasonEn, setCustomReasonEn] = useState('');
+  // 반려 사유 목록은 운영 관리 > 입출금 반려 사유 관리에서 관리 (입금/출금별)
+  const reasonOptions = useWalletRejectReasonOptionsQuery(transfer.direction === 'IN' ? 'IN' : 'OUT', showRejectSection);
+  const selectedReason = reasonOptions.data?.find((r) => r.id === rejectReason);
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
   const [showRejectConfirm, setShowRejectConfirm] = useState(false);
   const [txHashInput, setTxHashInput] = useState(transfer.tx_hash ?? '');
@@ -130,10 +138,11 @@ export function TransactionDetailModal({
     setShowRejectSection(false);
     setRejectReason('');
     setCustomReason('');
+    setCustomReasonEn('');
   };
 
-  const isRejectConfirmDisabled =
-    !rejectReason || (rejectReason === '직접 입력' && !customReason.trim());
+  const isCustomReason = rejectReason === CUSTOM_REASON;
+  const isRejectConfirmDisabled = isCustomReason ? !customReason.trim() : !selectedReason;
 
   const isApproveConfirmDisabled =
     mode === 'approval' &&
@@ -154,11 +163,15 @@ export function TransactionDetailModal({
   };
 
   const handleConfirmReject = () => {
-    if (!rejectReason || (rejectReason === '직접 입력' && !customReason.trim())) {
+    if (isRejectConfirmDisabled) {
       return;
     }
     setShowRejectConfirm(false);
-    void onReject?.(transfer.id, rejectReason === '직접 입력' ? customReason : rejectReason);
+    if (isCustomReason) {
+      void onReject?.(transfer.id, customReason.trim(), customReasonEn.trim() || null);
+    } else if (selectedReason) {
+      void onReject?.(transfer.id, selectedReason.ko, selectedReason.en || null);
+    }
   };
 
   if (showApproveConfirm) {
@@ -628,7 +641,15 @@ export function TransactionDetailModal({
             )}
             <DetailField label="상태" value={statusLabel} badge={statusBadge} t={t} />
             {transfer.reject_reason && (
-              <DetailField label="반려 사유" value={transfer.reject_reason} t={t} />
+              <DetailField
+                label="반려 사유"
+                value={
+                  transfer.reject_reason_en && transfer.reject_reason_en !== transfer.reject_reason
+                    ? `${transfer.reject_reason} / ${transfer.reject_reason_en}`
+                    : transfer.reject_reason
+                }
+                t={t}
+              />
             )}
             {!isKrw && (
               <>
@@ -680,14 +701,25 @@ export function TransactionDetailModal({
                   marginBottom: 12,
                 }}
               >
-                <option value="">사유를 선택하세요</option>
-                {REJECT_REASONS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
+                <option value="">{reasonOptions.isLoading ? '사유 목록을 불러오는 중입니다' : '사유를 선택하세요'}</option>
+                {(reasonOptions.data ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.ko}
                   </option>
                 ))}
+                <option value={CUSTOM_REASON}>직접 입력</option>
               </select>
-              {rejectReason === '직접 입력' && (
+              {reasonOptions.isError && (
+                <div style={{ fontSize: 12, color: '#DC2626', marginBottom: 12 }}>
+                  반려 사유 목록을 불러오지 못했습니다. '직접 입력'으로 반려할 수 있습니다.
+                </div>
+              )}
+              {selectedReason && (
+                <div style={{ fontSize: 12, color: t.textSec, marginBottom: 4 }}>
+                  회원에게 보이는 영어 사유: <span style={{ color: t.text }}>{selectedReason.en || selectedReason.ko}</span>
+                </div>
+              )}
+              {isCustomReason && (
                 <textarea
                   value={customReason}
                   onChange={(e) => setCustomReason(e.target.value)}
@@ -706,6 +738,30 @@ export function TransactionDetailModal({
                     resize: 'vertical',
                   }}
                 />
+              )}
+              {isCustomReason && (
+                <>
+                  <div style={{ fontSize: 12, fontWeight: 500, color: t.textSec, margin: '10px 0 6px' }}>
+                    영어 사유 (선택)
+                  </div>
+                  <input
+                    value={customReasonEn}
+                    onChange={(e) => setCustomReasonEn(e.target.value)}
+                    placeholder="비워 두면 영어를 쓰는 회원에게도 위 한국어 사유가 보입니다"
+                    maxLength={500}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      height: 36,
+                      padding: '0 12px',
+                      borderRadius: 8,
+                      border: `1px solid ${t.border}`,
+                      background: t.surface2,
+                      color: t.text,
+                      fontSize: 13,
+                    }}
+                  />
+                </>
               )}
             </div>
           )}

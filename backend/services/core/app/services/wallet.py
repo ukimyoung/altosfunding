@@ -31,7 +31,7 @@ from app.models import (
     WalletTransaction,
     WithdrawalRequest,
 )
-from app.services import signup, two_factor
+from app.services import reject_reasons, signup, two_factor
 
 CENT = Decimal("0.01")
 INTEGRATED = "INTEGRATED"
@@ -233,8 +233,9 @@ async def request_deposit(
 ) -> DepositRequest:
     # 최소 금액은 백오피스 '원화 입출금 설정 > 입금'의 1회 최소(USDT)를 USDT 입금에도 똑같이 쓴다.
     # 원화 입금이 꺼져 있어도 적용. 함수 안에서 import: krw_deposit이 wallet을 import하므로 순환을 피한다.
-    from app.services import krw_deposit
+    from app.services import krw_deposit, service_control
 
+    await service_control.ensure_open(session, "deposit")  # 긴급 점검: 입금
     value = money(amount, "입금 금액")
     minimum = Decimal(str((await krw_deposit.get_settings(session))["min_usdt"]))
     if value < minimum:
@@ -322,10 +323,10 @@ async def approve_deposit(
     return req
 
 
-async def reject_deposit(session: AsyncSession, admin: User, request_id: int, reason: str) -> DepositRequest:
-    reason = (reason or "").strip()
-    if not reason:
-        raise AppError(422, "reason_required", "반려 사유를 입력해 주세요.")
+async def reject_deposit(
+    session: AsyncSession, admin: User, request_id: int, reason: str, reason_en: str | None = None
+) -> DepositRequest:
+    reason, reason_en = reject_reasons.clean_reason_pair(reason, reason_en)
     req: DepositRequest = await _lock_request(session, DepositRequest, request_id)
     # 원화 입금은 기한이 지나 만료된 신청도 반려할 수 있다
     allowed = ("PENDING", "EXPIRED") if req.method == "KRW" else ("PENDING",)
@@ -333,6 +334,7 @@ async def reject_deposit(session: AsyncSession, admin: User, request_id: int, re
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
     req.status = "REJECTED"
     req.reject_reason = reason
+    req.reject_reason_en = reason_en
     req.processed_by = admin.id
     req.processed_at = _now()
     await session.commit()
@@ -441,8 +443,9 @@ async def request_withdrawal(
 ) -> WithdrawalRequest:
     # 이용 대상은 백오피스 '원화 입출금 설정 > 출금'의 설정을 USDT 출금에도 똑같이 쓴다.
     # 함수 안에서 import: krw_withdrawal이 wallet을 import하므로 순환을 피한다.
-    from app.services import krw_withdrawal
+    from app.services import krw_withdrawal, service_control
 
+    await service_control.ensure_open(session, "withdraw")  # 긴급 점검: 출금 (보안 코드 확인 전에 막는다)
     if await krw_withdrawal.withdrawal_kyc_blocked(session, user):
         raise AppError(403, "kyc_required", "출금하려면 KYC 인증을 먼저 완료해 주세요.")
 
@@ -513,10 +516,10 @@ async def approve_withdrawal(
     return req
 
 
-async def reject_withdrawal(session: AsyncSession, admin: User, request_id: int, note: str) -> WithdrawalRequest:
-    note = (note or "").strip()
-    if not note:
-        raise AppError(422, "reason_required", "반려 사유를 입력해 주세요.")
+async def reject_withdrawal(
+    session: AsyncSession, admin: User, request_id: int, note: str, note_en: str | None = None
+) -> WithdrawalRequest:
+    note, note_en = reject_reasons.clean_reason_pair(note, note_en)
     req: WithdrawalRequest = await _lock_request(session, WithdrawalRequest, request_id)
     if req.status != "REQUESTED":
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
@@ -528,6 +531,7 @@ async def reject_withdrawal(session: AsyncSession, admin: User, request_id: int,
     )
     req.status = "REJECTED"
     req.rejected_reason = note
+    req.rejected_reason_en = note_en
     req.processed_by = admin.id
     req.processed_at = _now()
     await session.commit()

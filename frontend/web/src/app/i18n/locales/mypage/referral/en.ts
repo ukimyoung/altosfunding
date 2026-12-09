@@ -5,7 +5,7 @@ export const referralEn: ReferralTranslations = {
     inviteSubtitle: 'Share your referral link and earn bonuses for every successful signup',
 
     totalInvitedFriends: 'Total Invited Friends',
-    pendingReferrals: 'Pending Referrals',
+    pendingReferrals: 'Referrals Pending Reward',
     totalEarnedRewards: 'Total Earned Rewards',
 
     yourReferralLink: 'Your Referral Link',

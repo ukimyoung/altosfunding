@@ -1,6 +1,6 @@
 import api from './axios';
 
-// 재무/정산 > 제휴 프로그램(IB) · 운영 관리 > 마케팅 비율 관리 — Core /api/v1/admin/affiliate
+// 제휴 프로그램(IB) · 운영 관리 > 마케팅 비율 관리 — Core /api/v1/admin/affiliate
 
 export type IbStatus = 'ACTIVE' | 'INACTIVE' | 'BANNED';
 

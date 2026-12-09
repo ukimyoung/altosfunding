@@ -37,12 +37,15 @@ from app.api.v1.mt4_account_issued_history import (
     router as admin_mt4_account_issued_history_router,
 )
 from app.api.v1.newsletter import router as newsletter_router
+from app.api.v1.admin_reject_reasons import admin_router as admin_reject_reasons_router
 from app.api.v1.orders import admin_router as admin_orders_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.payouts import router as payouts_router
 from app.api.v1.public_feed import router as public_feed_router
 from app.api.v1.rewards import admin_router as admin_rewards_router
 from app.api.v1.rewards import router as rewards_router
+from app.api.v1.service_control import admin_router as admin_service_control_router
+from app.api.v1.service_control import router as service_control_router
 from app.api.v1.system import router as admin_system_router
 from app.api.v1.wallets import admin_router as admin_wallets_router
 from app.api.v1.wallets import router as wallets_router
@@ -70,6 +73,7 @@ router.include_router(admin_contacts_router)
 router.include_router(wallets_router)  # /accounts/my-asset — orders_router의 /accounts/{account_id}(UUID)와 겹치지 않음
 router.include_router(admin_wallets_router)
 router.include_router(admin_crypto_settings_router)
+router.include_router(admin_reject_reasons_router)
 router.include_router(admin_email_templates_router)
 router.include_router(admin_email_logs_router)
 router.include_router(admin_manual_email_router)
@@ -78,6 +82,8 @@ router.include_router(admin_marketing_popups_router)
 router.include_router(marketing_popups_router)
 router.include_router(newsletter_router)
 router.include_router(admin_system_router)
+router.include_router(service_control_router)
+router.include_router(admin_service_control_router)
 router.include_router(admin_dashboard_router)
 router.include_router(admin_mt4_account_issued_history_router)
 router.include_router(admin_affiliate_router)

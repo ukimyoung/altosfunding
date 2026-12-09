@@ -53,6 +53,8 @@ import {
   useKrwWithdrawConfig,
 } from '@/app/components/mypage/KrwWithdrawPanel';
 import { getKrwWithdrawConfig } from '@/api/krwWithdrawal';
+import { useServiceStatus } from '@/app/queries/serviceStatus';
+import { ServicePausedNotice } from '@/app/components/shared/ServicePausedNotice';
 import type { MyAssetTranslations } from '@/app/i18n/translations';
 
 type TransactionStatus = 'Completed' | 'Pending' | 'Failed';
@@ -248,6 +250,9 @@ export function MyAssetPage() {
   const navigate = useNavigate();
   const { T, locale } = useLocale();
   const text = T.myAsset;
+  // 긴급 점검: 백오피스에서 입금·출금을 막으면 버튼을 끄고 안내 문구를 보여 준다
+  const depositStatus = useServiceStatus('deposit');
+  const withdrawStatus = useServiceStatus('withdraw');
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -518,12 +523,14 @@ export function MyAssetPage() {
               : (item.address ?? '-'),
           txid: item.txid ?? '-',
           status: item.display_status, // 기존 status -> display_status로 변경. 값 이상할 경우 확인 필요함.
-          rejectReason: item.reject_reason ?? undefined,
+          // 반려 사유는 화면 언어로: 한국어 화면은 한국어, 그 밖은 영어(없으면 한국어)
+          rejectReason:
+            (locale === 'ko' ? item.reject_reason : (item.reject_reason_en ?? item.reject_reason)) ?? undefined,
         }),
       ) ?? [];
 
     return mappedRows;
-  }, [walletTransactionsResponse]);
+  }, [walletTransactionsResponse, locale]);
 
   const handleCopy = async (copyText: string, fieldName: string) => {
     try {
@@ -802,8 +809,18 @@ export function MyAssetPage() {
     }
   };
 
+  const handleOpenDepositModal = async () => {
+    if (!(await depositStatus.check())) {
+      return;
+    }
+    setShowDepositModal(true);
+  };
+
   const handleOpenWithdrawModal = async () => {
     if (isCheckingKycStatus) {
+      return;
+    }
+    if (!(await withdrawStatus.check())) {
       return;
     }
 
@@ -1863,22 +1880,30 @@ export function MyAssetPage() {
               </div>
             </div>
 
-            <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto md:shrink-0">
+            <div className="flex w-full flex-col gap-3 md:w-auto md:max-w-sm md:shrink-0">
+            <div className="flex w-full flex-col gap-3 sm:flex-row">
               <button
-                onClick={() => setShowDepositModal(true)}
-                className="flex min-w-36 flex-1 items-center justify-center gap-2 rounded-lg bg-white px-5 py-3 font-semibold text-[#0052FF] transition-all hover:bg-white/90 md:flex-none"
+                onClick={() => void handleOpenDepositModal()}
+                disabled={depositStatus.paused}
+                className="flex min-w-36 flex-1 items-center justify-center gap-2 rounded-lg bg-white px-5 py-3 font-semibold text-[#0052FF] transition-all hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50 md:flex-none"
               >
                 <ArrowDownLeft size={18} />
                 <span>{text.deposit}</span>
               </button>
               <button
                 onClick={() => void handleOpenWithdrawModal()}
-                disabled={isCheckingKycStatus}
-                className="flex min-w-36 flex-1 items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-5 py-3 font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20 md:flex-none"
+                disabled={isCheckingKycStatus || withdrawStatus.paused}
+                className="flex min-w-36 flex-1 items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-5 py-3 font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50 md:flex-none"
               >
                 <ArrowUpRight size={18} />
                 <span>{isCheckingKycStatus ? text.checking : text.withdraw}</span>
               </button>
+            </div>
+            {/* 입금·출금 모두 막혔고 문구가 같으면 한 번만 보여 준다 */}
+            {depositStatus.paused && <ServicePausedNotice message={depositStatus.message} />}
+            {withdrawStatus.paused && !(depositStatus.paused && depositStatus.message === withdrawStatus.message) && (
+              <ServicePausedNotice message={withdrawStatus.message} />
+            )}
             </div>
           </div>
         </motion.div>

@@ -124,6 +124,10 @@ class P(StrEnum):
     KRW_SETTING_UPDATE = "krw_setting.update"
     CRYPTO_SETTING_VIEW = "crypto_setting.view"
     CRYPTO_SETTING_UPDATE = "crypto_setting.update"
+    REJECT_REASON_VIEW = "reject_reason.view"
+    REJECT_REASON_UPDATE = "reject_reason.update"
+    EMERGENCY_VIEW = "emergency.view"
+    EMERGENCY_UPDATE = "emergency.update"
 
     # 시스템
     SYSTEM_VIEW = "system.view"
@@ -154,8 +158,9 @@ class Resource:
 # Permission Matrix의 행 순서 = 백오피스 사이드바 순서.
 RESOURCES: tuple[Resource, ...] = (
     Resource("dashboard", "대시보드", "대시보드", ("dashboard",)),
-    Resource("product", "챌린지 관리", "상품 템플릿", ("challenge-product", "funded-product", "live-product", "demo-product")),
-    Resource("ruleset", "챌린지 관리", "룰셋 관리", ("ruleset-management",)),
+    Resource("product", "상품 관리", "상품 템플릿", ("challenge-product", "funded-product", "live-product", "demo-product")),
+    Resource("ruleset", "상품 관리", "룰셋 관리", ("ruleset-management",)),
+    Resource("demo_option", "상품 관리", "데모 계정 관리", ("demo-option-management",)),
     Resource("competition", "대회", "대회 목록·Leaderboard", ("competition-list", "leaderboard")),
     Resource("schedule", "대회", "스케줄 관리(휴장일 포함)", ("competition-schedule",)),
     Resource("hedge_review", "대회", "양방향 거래 검토", ("hedge-review",)),
@@ -168,26 +173,27 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("order", "재무/정산", "전체구매/결제이력", ("purchase-history",)),
     Resource("wallet_tx", "재무/정산", "입출금 내역·승인", ("transaction-history", "transaction-approval")),
     Resource("payout", "재무/정산", "펀디드 출금이력", ("funded-payout-history",)),
-    Resource("ib_partner", "재무/정산", "IB 파트너 관리", ("ib-partner-management",)),
-    Resource("ib_network", "재무/정산", "네트워크 및 조직도 관리", ("affiliate-network",)),
-    Resource("ib_commission", "재무/정산", "커미션 상세·플로우", ("affiliate-commission-detail", "affiliate-commission-flow")),
-    Resource("ib_rate", "재무/정산", "커미션 비율·마케팅 비율", ("affiliate-commission-rates", "marketing-rate-management")),
+    Resource("ib_partner", "제휴 프로그램", "IB 파트너 관리", ("ib-partner-management",)),
+    Resource("ib_network", "제휴 프로그램", "네트워크 및 조직도 관리", ("affiliate-network",)),
+    Resource("ib_commission", "제휴 프로그램", "커미션 상세·플로우", ("affiliate-commission-detail", "affiliate-commission-flow")),
+    Resource("ib_rate", "제휴 프로그램", "커미션 비율·마케팅 비율", ("affiliate-commission-rates", "marketing-rate-management")),
     Resource("partner_10power_ib", "제휴 프로그램(파트너)", "파트너(10power) · IB 파트너 관리", ("partner-10power-ib",)),
     Resource("partner_10power_network", "제휴 프로그램(파트너)", "파트너(10power) · 네트워크 및 조직도 관리", ("partner-10power-network",)),
     Resource("partner_xnsoft_ib", "제휴 프로그램(파트너)", "파트너(xnsoft) · IB 파트너 관리", ("partner-xnsoft-ib",)),
     Resource("partner_xnsoft_network", "제휴 프로그램(파트너)", "파트너(xnsoft) · 네트워크 및 조직도 관리", ("partner-xnsoft-network",)),
-    Resource("notice", "운영 관리", "공지사항", ("notice-list",)),
-    Resource("popup", "운영 관리", "마케팅 팝업 관리", ("marketing-popup",)),
     Resource("reward", "운영 관리", "리워드/래퍼럴 관리", ("reward-referral",)),
-    Resource("coupon", "운영 관리", "쿠폰 관리", ("coupon-management",)),
-    Resource("demo_option", "운영 관리", "데모 계정 관리", ("demo-option-management",)),
     Resource("inquiry", "운영 관리", "문의하기", ("inquiry",)),
+    Resource("notice", "운영 관리", "공지사항", ("notice-list",)),
+    Resource("popup", "운영 관리", "마케팅 관리 · 마케팅 팝업 관리", ("marketing-popup",)),
+    Resource("coupon", "운영 관리", "마케팅 관리 · 쿠폰 관리", ("coupon-management",)),
     Resource("faq", "운영 관리", "FAQ", ("faq",)),
     Resource("email", "운영 관리", "이메일/알림 관리", ("email-notification",)),
     Resource("mt4_login", "운영 관리", "계좌 관리(MT4 번호)", ("mt4-login-management",)),
-    Resource("fee_setting", "운영 관리", "수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
-    Resource("krw_setting", "운영 관리", "원화 입출금 설정", ("krw-deposit-settings",)),
-    Resource("crypto_setting", "운영 관리", "암호화폐 입출금 설정", ("crypto-settings",)),
+    Resource("krw_setting", "운영 관리", "입출금 관리 · 원화 입출금 설정", ("krw-deposit-settings",)),
+    Resource("crypto_setting", "운영 관리", "입출금 관리 · 암호화폐 입출금 설정", ("crypto-settings",)),
+    Resource("reject_reason", "운영 관리", "입출금 관리 · 입출금 반려 사유 관리", ("wallet-reject-reasons",)),
+    Resource("fee_setting", "운영 관리", "입출금 관리 · 수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
+    Resource("emergency", "운영 관리", "긴급 점검(결제·입금·출금 차단)", ("emergency-maintenance",)),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
     Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
     Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),
@@ -225,6 +231,7 @@ SENSITIVE: frozenset[P] = frozenset(
         P.FEE_SETTING_UPDATE,
         P.KRW_SETTING_UPDATE,
         P.CRYPTO_SETTING_UPDATE,
+        P.EMERGENCY_UPDATE,
         P.EMAIL_EXECUTE,
         P.ADMIN_ROLE_CREATE,
         P.ADMIN_ROLE_UPDATE,

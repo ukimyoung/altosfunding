@@ -49,7 +49,7 @@ def test_catalog_and_roles(client, sup):
     cat = client.get("/api/v1/admin/permissions", headers=sup).json()
     assert [a["key"] for a in cat["actions"]][:2] == ["view", "create"]
     ib = next(r for r in cat["resources"] if r["key"] == "ib_rate")
-    assert ib["section"] == "재무/정산" and {p["action"] for p in ib["permissions"]} == {"view", "update"}
+    assert ib["section"] == "제휴 프로그램" and {p["action"] for p in ib["permissions"]} == {"view", "update"}
     roles = client.get("/api/v1/admin/roles", headers=sup).json()
     assert roles[0]["code"] == "super_admin" and roles[0]["admin_count"] == 1
     assert {r["name"] for r in roles} >= {"제휴 관리자", "감사(읽기 전용)"}

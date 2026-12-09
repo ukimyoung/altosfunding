@@ -189,6 +189,7 @@ class KrwWithdrawOut(BaseModel):
     processed_at: datetime | None
     cancelled_at: datetime | None
     reject_reason: str | None
+    reject_reason_en: str | None = None
 
 
 KrwWithdrawMemberConfig.model_rebuild()

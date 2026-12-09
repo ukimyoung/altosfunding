@@ -120,8 +120,8 @@ export function useApproveDepositRequestMutation() {
 
 export function useRejectDepositRequestMutation() {
   return useWalletRequestActionMutation(
-    ({ requestId, reason }: { requestId: string | number; reason: string }) =>
-      rejectDepositRequest(requestId, { reason }),
+    ({ requestId, reason, reasonEn }: { requestId: string | number; reason: string; reasonEn?: string | null }) =>
+      rejectDepositRequest(requestId, { reason, reason_en: reasonEn || null }),
   );
 }
 
@@ -145,8 +145,8 @@ export function useApproveWithdrawalRequestMutation() {
 
 export function useRejectWithdrawalRequestMutation() {
   return useWalletRequestActionMutation(
-    ({ requestId, note }: { requestId: string | number; note: string }) =>
-      rejectWithdrawalRequest(requestId, { note }),
+    ({ requestId, note, noteEn }: { requestId: string | number; note: string; noteEn?: string | null }) =>
+      rejectWithdrawalRequest(requestId, { note, note_en: noteEn || null }),
   );
 }
 
@@ -158,7 +158,7 @@ export function useApprovePayoutRequestMutation() {
 
 export function useRejectPayoutRequestMutation() {
   return useWalletRequestActionMutation(
-    ({ payoutId, note }: { payoutId: string | number; note: string }) =>
-      rejectPayoutRequest(payoutId, { note }),
+    ({ payoutId, note, noteEn }: { payoutId: string | number; note: string; noteEn?: string | null }) =>
+      rejectPayoutRequest(payoutId, { note, note_en: noteEn || null }),
   );
 }
