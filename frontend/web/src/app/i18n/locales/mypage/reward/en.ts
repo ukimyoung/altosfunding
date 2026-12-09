@@ -32,7 +32,8 @@ export const rewardEn: RewardTranslations = {
   colStatus: 'Status',
 
   referee: 'Referee',
-  referralFirstPurchase: 'First purchase by a referred user. (Purchaser: {email})',
+  referralFirstPurchase: 'First purchase by a referred user. (Purchaser: {name})',
+  referralFirstPurchaseNoName: 'First purchase by a referred user.',
   fundedPayoutPayBack: 'Funded Payout Pay Back',
 
   rewardAmount: 'Amount',

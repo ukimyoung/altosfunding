@@ -24,7 +24,7 @@ def test_referral_code_and_stats(client, member, sent_emails):  # noqa: F811
     assert res.status_code == 200, res.text
     assert res.json() == {
         "total_invited": 1,
-        "pending_referrals": 1,
+        "pending_referrals": 0,  # 첫 구매 전이라 리워드 대기 없음
         "total_earned": 0.0,
         "referral_link": link,
         "referral_code": code,

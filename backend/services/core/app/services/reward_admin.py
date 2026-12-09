@@ -20,7 +20,7 @@ from sqlalchemy.orm import aliased
 
 from app.errors import AppError
 from app.models import ChallengeOrder, IbProfile, MemberRelation, RewardRecord, TradingBonusRecord, User
-from app.services import member_relations, reward_policy
+from app.services import affiliate_member, member_relations, reward_policy
 from app.services.wallet import USER_WALLET, Line, _change_balance, _post_journal, as_float, get_wallet
 
 logger = logging.getLogger(__name__)
@@ -454,7 +454,7 @@ async def my_rewards(
     if type_ != "TRADING_BONUS":
         source = aliased(User, name="source")
         stmt = (
-            select(RewardRecord, source.email)
+            select(RewardRecord, source)
             .outerjoin(source, RewardRecord.source_user_id == source.id)
             .where(RewardRecord.user_id == user.id)
         )
@@ -462,12 +462,18 @@ async def my_rewards(
             stmt = stmt.where(RewardRecord.type == type_)
         if status:
             stmt = stmt.where(RewardRecord.status == status)
-        for r, source_email in (await session.execute(stmt)).all():
+        for r, source_user in (await session.execute(stmt)).all():
+            # 구매자 이메일은 개인정보라 회원에게 보내지 않는다 (2026-12-09 사용자 지시).
+            # 저장된 설명(예전 기록 포함)에 이메일이 들어 있어 추천인 리워드는 이메일 없는 문구로 바꿔 보낸다.
+            masked = affiliate_member.mask_name(source_user) if source_user else None
+            description = r.description
+            if r.type == REFERRAL_BONUS:
+                description = f"Referral Bonus (First Purchase by {masked})" if masked else "Referral Bonus (First Purchase)"
             records.append({
                 "id": r.id, "type": r.type, "amount": as_float(r.amount), "currency": r.currency,
-                "status": r.status, "description": r.description, "rejection_reason": r.rejection_reason,
-                # 웹에서 언어별 설명('피추천인 첫 구매. (구매자 : ...)')을 만들 때 쓴다 (기존 서버 응답에는 없던 필드).
-                "source_user_email": source_email,
+                "status": r.status, "description": description, "rejection_reason": r.rejection_reason,
+                # 웹에서 언어별 설명('피추천인 첫 구매. (구매자 : 김*수)')을 만들 때 쓴다. 제휴 성과와 같은 방식으로 가린 값 (affiliate_member.mask_name).
+                "source_user_name": masked,
                 "created_at": r.created_at.isoformat(),
                 "credited_at": r.approved_at.isoformat() if r.approved_at else None,
             })
@@ -479,7 +485,7 @@ async def my_rewards(
             records.append({
                 "id": b.id, "type": "TRADING_BONUS", "amount": as_float(b.bonus_amount), "currency": "USDT",
                 "status": b.status, "description": f"Trading Bonus for Payout #{b.payout_request_id}",
-                "source_user_email": None,
+                "source_user_name": None,
                 "rejection_reason": b.rejection_reason, "created_at": b.created_at.isoformat(),
                 "credited_at": b.approved_at.isoformat() if b.approved_at else None,
             })

@@ -5,7 +5,7 @@ export const referralKo: ReferralTranslations = {
     inviteSubtitle: '추천인 링크를 공유하고 가입이 성공할 때마다 보너스를 적립하세요',
 
     totalInvitedFriends: '총 초대한 친구 수',
-    pendingReferrals: '대기 중인 추천 수',
+    pendingReferrals: '보상 지급 대기 중인 추천 수',
     totalEarnedRewards: '총 획득한 보상 금액',
 
     yourReferralLink: '나의 추천인 링크',
