@@ -91,8 +91,8 @@ def test_first_purchase_creates_pending_reward_and_approve(
     assert mine["total"] == 1 and mine["items"][0]["status"] == "APPROVED" and mine["items"][0]["credited_at"]
     item = mine["items"][0]
     assert "source_user_email" not in item and BUYER not in item["description"]
-    assert item["source_user_name"] == "김**수"
-    assert item["description"] == "Referral Bonus (First Purchase by 김**수)"
+    assert item["source_user_name"] == "김*수"
+    assert item["description"] == "Referral Bonus (First Purchase by 김*수)"
     summary = client.get("/api/v1/rewards/summary", headers=referrer).json()
     assert summary["total_credited"] == 40 and summary["referral_count"] == 2
     links = client.get("/api/v1/admin/rewards/referral-links", headers=admin_headers).json()

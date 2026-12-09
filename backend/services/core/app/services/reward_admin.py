@@ -20,7 +20,7 @@ from sqlalchemy.orm import aliased
 
 from app.errors import AppError
 from app.models import ChallengeOrder, IbProfile, MemberRelation, RewardRecord, TradingBonusRecord, User
-from app.services import member_relations, reward_policy
+from app.services import affiliate_member, member_relations, reward_policy
 from app.services.wallet import USER_WALLET, Line, _change_balance, _post_journal, as_float, get_wallet
 
 logger = logging.getLogger(__name__)
@@ -444,22 +444,6 @@ async def reject_trading_bonus(session: AsyncSession, admin: User, bonus_id: int
 # ── 회원 본인 ────────────────────────────────────────────────
 
 
-def mask_person_name(user: User) -> str | None:
-    """회원에게 보이는 다른 회원 이름: 첫 글자·끝 글자만 남기고 가운데는 '**' (김철수 → 김**수, 이순 → 이*).
-
-    가운데 글자 수와 상관없이 '**' 두 개로 써서 이름 길이도 드러나지 않게 한다. 이름이 없으면 UID를 같은 방식으로 가린다.
-    """
-    full = "".join(f"{user.first_name or ''}{user.last_name or ''}".split()) or (user.uid or "")
-    if not full:
-        return None
-    if len(full) == 1:
-        return full + "*"
-    if len(full) == 2:
-        return full[0] + "*"
-    return full[0] + "**" + full[-1]
-
-
-
 async def my_rewards(
     session: AsyncSession, user: User, *, type_: str | None, status: str | None, page: int, size: int
 ) -> dict:
@@ -481,14 +465,14 @@ async def my_rewards(
         for r, source_user in (await session.execute(stmt)).all():
             # 구매자 이메일은 개인정보라 회원에게 보내지 않는다 (2026-12-09 사용자 지시).
             # 저장된 설명(예전 기록 포함)에 이메일이 들어 있어 추천인 리워드는 이메일 없는 문구로 바꿔 보낸다.
-            masked = mask_person_name(source_user) if source_user else None
+            masked = affiliate_member.mask_name(source_user) if source_user else None
             description = r.description
             if r.type == REFERRAL_BONUS:
                 description = f"Referral Bonus (First Purchase by {masked})" if masked else "Referral Bonus (First Purchase)"
             records.append({
                 "id": r.id, "type": r.type, "amount": as_float(r.amount), "currency": r.currency,
                 "status": r.status, "description": description, "rejection_reason": r.rejection_reason,
-                # 웹에서 언어별 설명('피추천인 첫 구매. (구매자 : 기**유)')을 만들 때 쓴다. 이름 일부를 가린 값.
+                # 웹에서 언어별 설명('피추천인 첫 구매. (구매자 : 김*수)')을 만들 때 쓴다. 제휴 성과와 같은 방식으로 가린 값 (affiliate_member.mask_name).
                 "source_user_name": masked,
                 "created_at": r.created_at.isoformat(),
                 "credited_at": r.approved_at.isoformat() if r.approved_at else None,

@@ -27,7 +27,7 @@ export type RewardHistory = {
   status: 'completed' | 'pending' | 'failed';
   type: 'referral' | 'bonus' | 'affiliate';
   rejection_reason?: string | null;
-  /** 구매자 이름(첫·끝 글자만 보이게 가린 값, 예: 김**수). 이메일은 보내지 않는다. */
+  /** 구매자 이름(첫·끝 글자만 보이게 가린 값, 예: 김*수). 이메일은 보내지 않는다. */
   purchaserName?: string | null;
 };
 
@@ -47,7 +47,7 @@ interface RewardHistoryTableProps {
 
 const getDisplayRewardDescription = (reward: RewardHistory, translations: RewardTranslations) => {
   if (reward.type === 'referral') {
-    // 서버 설명: 'Referral Bonus (First Purchase by 김**수)'. 가린 구매자 이름으로 언어별 문구를 만든다.
+    // 서버 설명: 'Referral Bonus (First Purchase by 김*수)'. 가린 구매자 이름으로 언어별 문구를 만든다.
     // 구매자 이메일은 개인정보라 서버가 보내지 않고, 화면에도 쓰지 않는다.
     const purchaser = reward.purchaserName || '';
     if (purchaser) {
