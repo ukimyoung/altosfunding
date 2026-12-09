@@ -28,6 +28,9 @@ import {
   Handshake,
   Landmark,
   ShieldAlert,
+  Network,
+  Receipt,
+  Workflow,
   Banknote,
   Coins,
   ShieldCheck,
@@ -55,7 +58,8 @@ export const DEFAULT_PAGE_ID = 'dashboard';
 export const NAV: NavSection[] = [
   { items: [{ id: 'dashboard', label: '대시보드', icon: LayoutDashboard }] },
   {
-    sectionLabel: '챌린지 관리',
+    // 2026-12-09 사용자 요청: '챌린지 관리' → '상품 관리', '데모 계정 관리'를 운영 관리에서 '상품 템플릿' 아래로 이동.
+    sectionLabel: '상품 관리',
     items: [
       {
         id: 'product-template',
@@ -70,6 +74,7 @@ export const NAV: NavSection[] = [
           { id: 'ruleset-management', label: '룰셋 관리' },
         ],
       },
+      { id: 'demo-option-management', label: '데모 계정 관리', icon: MonitorSmartphone },
     ],
   },
   {
@@ -109,20 +114,18 @@ export const NAV: NavSection[] = [
       { id: 'transaction-history', label: '입출금 내역', icon: Wallet2 },
       { id: 'transaction-approval', label: '입출금 승인 관리', icon: Wallet2 },
       { id: 'funded-payout-history', label: '펀디드 출금이력', icon: Landmark },
-      {
-        id: 'affiliate-program',
-        label: '제휴 프로그램',
-        icon: Users,
-        expandable: true,
-        children: [
-          { id: 'ib-partner-management', label: 'IB 파트너 관리' },
-          { id: 'affiliate-network', label: '네트워크 및 조직도 관리' },
-          { id: 'affiliate-commission-detail', label: '커미션 상세' },
-          { id: 'affiliate-commission-flow', label: '커미션 플로우' },
-          { id: 'affiliate-commission-rates', label: '커미션 비율 관리' },
-        ],
-      },
       // { id: 'asset-settlement', label: '어셋현황 및 정산요청', icon: BarChart2 },
+    ],
+  },
+  {
+    // 2026-12-09 사용자 요청: '재무/정산 > 제휴 프로그램'을 대메뉴로 올림 (하위 5개 메뉴·경로·권한 그대로).
+    sectionLabel: '제휴 프로그램',
+    items: [
+      { id: 'ib-partner-management', label: 'IB 파트너 관리', icon: Users },
+      { id: 'affiliate-network', label: '네트워크 및 조직도 관리', icon: Network },
+      { id: 'affiliate-commission-detail', label: '커미션 상세', icon: Receipt },
+      { id: 'affiliate-commission-flow', label: '커미션 플로우', icon: Workflow },
+      { id: 'affiliate-commission-rates', label: '커미션 비율 관리', icon: Percent },
     ],
   },
   {
@@ -158,7 +161,6 @@ export const NAV: NavSection[] = [
       { id: 'marketing-popup', label: '마케팅 팝업 관리', icon: Image },
       { id: 'reward-referral', label: '리워드/래퍼럴 관리', icon: Gift },
       { id: 'coupon-management', label: '쿠폰 관리', icon: Ticket },
-      { id: 'demo-option-management', label: '데모 계정 관리', icon: MonitorSmartphone },
       { id: 'inquiry', label: '문의하기', icon: MessageCircle },
       { id: 'faq', label: 'FAQ', icon: HelpCircle },
       { id: 'email-notification', label: '이메일/알림 관리', icon: Mail },
@@ -266,12 +268,13 @@ export function canOpenPage(pageId: string, has: (key: string) => boolean) {
 
 export const BC: Record<string, { parts: string[] }> = {
   dashboard: { parts: ['홈', '대시보드'] },
-  'product-template': { parts: ['챌린지 관리', '상품 템플릿'] },
-  'challenge-product': { parts: ['챌린지 관리', '챌린지 상품'] },
-  'funded-product': { parts: ['챌린지 관리', '펀디드 상품'] },
-  'live-product': { parts: ['챌린지 관리', '라이브 상품'] },
-  'demo-product': { parts: ['챌린지 관리', '데모 상품'] },
-  'ruleset-management': { parts: ['챌린지 관리', '룰셋 관리'] },
+  'product-template': { parts: ['상품 관리', '상품 템플릿'] },
+  'challenge-product': { parts: ['상품 관리', '챌린지 상품'] },
+  'funded-product': { parts: ['상품 관리', '펀디드 상품'] },
+  'live-product': { parts: ['상품 관리', '라이브 상품'] },
+  'demo-product': { parts: ['상품 관리', '데모 상품'] },
+  'ruleset-management': { parts: ['상품 관리', '룰셋 관리'] },
+  'demo-option-management': { parts: ['상품 관리', '데모 계정 관리'] },
   'competition-list': { parts: ['대회', '대회 목록'] },
   'competition-schedule': { parts: ['대회', '스케줄 관리'] },
   'hedge-review': { parts: ['대회', '양방향 거래 검토'] },
@@ -290,12 +293,11 @@ export const BC: Record<string, { parts: string[] }> = {
   'transaction-history': { parts: ['재무/정산', '입출금 내역'] },
   'transaction-approval': { parts: ['재무/정산', '입출금 승인 관리'] },
   'funded-payout-history': { parts: ['재무/정산', '펀디드 출금이력'] },
-  'affiliate-program': { parts: ['재무/정산', '제휴 프로그램'] },
-  'ib-partner-management': { parts: ['재무/정산', '제휴 프로그램', 'IB 파트너 관리'] },
-  'affiliate-network': { parts: ['재무/정산', '제휴 프로그램', '네트워크 및 조직도 관리'] },
-  'affiliate-commission-detail': { parts: ['재무/정산', '제휴 프로그램', '커미션 상세'] },
-  'affiliate-commission-flow': { parts: ['재무/정산', '제휴 프로그램', '커미션 플로우'] },
-  'affiliate-commission-rates': { parts: ['재무/정산', '제휴 프로그램', '커미션 비율 관리'] },
+  'ib-partner-management': { parts: ['제휴 프로그램', 'IB 파트너 관리'] },
+  'affiliate-network': { parts: ['제휴 프로그램', '네트워크 및 조직도 관리'] },
+  'affiliate-commission-detail': { parts: ['제휴 프로그램', '커미션 상세'] },
+  'affiliate-commission-flow': { parts: ['제휴 프로그램', '커미션 플로우'] },
+  'affiliate-commission-rates': { parts: ['제휴 프로그램', '커미션 비율 관리'] },
   // 'asset-settlement': { parts: ['재무/정산', '어셋현황 및 정산요청'] },
   'partner-10power': { parts: ['제휴 프로그램(파트너)', '파트너(10power)'] },
   'partner-10power-ib': { parts: ['제휴 프로그램(파트너)', '파트너(10power)', 'IB 파트너 관리'] },
@@ -307,7 +309,6 @@ export const BC: Record<string, { parts: string[] }> = {
   'marketing-popup': { parts: ['운영 관리', '마케팅 팝업 관리'] },
   'reward-referral': { parts: ['운영 관리', '리워드/래퍼럴 관리'] },
   'coupon-management': { parts: ['운영 관리', '쿠폰 관리'] },
-  'demo-option-management': { parts: ['운영 관리', '데모 계정 관리'] },
   inquiry: { parts: ['운영 관리', '문의하기'] },
   faq: { parts: ['운영 관리', 'FAQ'] },
   'email-notification': { parts: ['운영 관리', '이메일/알림 관리'] },

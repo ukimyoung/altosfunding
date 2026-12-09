@@ -53,7 +53,6 @@ export function Sidebar({ activeId, onSelect, dark, can, badges }: { activeId: s
   const productActive = activeId === "challenge-product" || activeId === "funded-product" || activeId === "live-product" || activeId === "demo-product" || activeId === "ruleset-management";
   const accountActive = activeId === "challenge-account" || activeId === "funded-account" || activeId === "live-account" || activeId === "demo-account";
   const systemSettingsActive = activeId === "supported-languages";
-  const affiliateActive = activeId === "ib-partner-management" || activeId === "affiliate-network" || activeId === "affiliate-commission-detail" || activeId === "affiliate-commission-flow" || activeId === "affiliate-commission-rates";
   const partner10Active = activeId === "partner-10power-network" || activeId === "partner-10power-ib";
   const partnerXnActive = activeId === "partner-xnsoft-network" || activeId === "partner-xnsoft-ib";
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
@@ -62,7 +61,6 @@ export function Sidebar({ activeId, onSelect, dark, can, badges }: { activeId: s
     "product-template": productActive,
     "account-mgmt": accountActive,
     "system-settings": systemSettingsActive,
-    "affiliate-program": affiliateActive,
   });
   useEffect(() => {
     if (productActive) {
@@ -74,16 +72,13 @@ export function Sidebar({ activeId, onSelect, dark, can, badges }: { activeId: s
     if (systemSettingsActive) {
       setExpanded((p) => ({ ...p, "system-settings": true }));
     }
-    if (affiliateActive) {
-      setExpanded((p) => ({ ...p, "affiliate-program": true }));
-    }
     if (partner10Active) {
       setExpanded((p) => ({ ...p, "partner-10power": true }));
     }
     if (partnerXnActive) {
       setExpanded((p) => ({ ...p, "partner-xnsoft": true }));
     }
-  }, [accountActive, affiliateActive, partner10Active, partnerXnActive, productActive, systemSettingsActive]);
+  }, [accountActive, partner10Active, partnerXnActive, productActive, systemSettingsActive]);
   const toggle = (id: string) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
   return (
     <aside style={{ width: 220, minHeight: "100vh", backgroundColor: t.sidebarBg, borderRight: `1px solid ${t.border}`, position: "fixed", top: 0, left: 0, bottom: 0, zIndex: 40, display: "flex", flexDirection: "column", overflowY: "auto", scrollbarWidth: "none", fontFamily: "'DM Sans','Noto Sans KR',sans-serif" }}>

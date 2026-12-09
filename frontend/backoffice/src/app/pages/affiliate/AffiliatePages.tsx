@@ -1,4 +1,4 @@
-// 재무/정산 > 제휴 프로그램 화면들 (Figma Make 백오피스 1124 디자인, Core /admin/affiliate API 연결).
+// 제휴 프로그램 화면들 (Figma Make 백오피스 1124 디자인, Core /admin/affiliate API 연결).
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import {
