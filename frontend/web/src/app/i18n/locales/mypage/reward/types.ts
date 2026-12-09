@@ -37,8 +37,10 @@ export interface RewardTranslations {
 
   // Dynamic description content
   referee: string;
-  /** 추천인 리워드 설명. {email} = 구매자(피추천인) 이메일 */
+  /** 추천인 리워드 설명. {name} = 구매자(피추천인) 이름, 일부 가림 (예: 김**수) */
   referralFirstPurchase: string;
+  /** 구매자 이름을 모를 때의 추천인 리워드 설명 */
+  referralFirstPurchaseNoName: string;
   fundedPayoutPayBack: string;
 
   // Mobile card
