@@ -30,7 +30,7 @@ import { ServicePausedNotice } from '@/app/components/shared/ServicePausedNotice
 import { BannerPopup } from '@/app/components/shared/BannerPopup';
 import { InfoTooltip } from '@/app/components/shared/InfoTooltip';
 
-// 카드 한 장 = 판매 중인 챌린지 상품 하나 (백오피스 챌린지 관리 > 상품 템플릿 > 챌린지 상품).
+// 카드 한 장 = 판매 중인 챌린지 상품 하나 (백오피스 상품 관리 > 상품 템플릿 > 챌린지 상품).
 // 예전 하드코딩 템플릿(Starter/Pro/Elite/Prime) 대신 Core /challenges/products 값을 그대로 쓴다.
 type AccountType = {
   id: string;

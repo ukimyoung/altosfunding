@@ -940,7 +940,7 @@ export function IbPartnerManagementPage({ dark, onToast, partnerSite }: { dark: 
 }
 
 // partnerSite: 제휴 프로그램(파트너) > 파트너(10power)·파트너(xnsoft) 메뉴에서 열 때 그 제휴사 코드.
-// 없으면 재무/정산 > 제휴 프로그램 > 네트워크 및 조직도 관리(전체 회원).
+// 없으면 제휴 프로그램 > 네트워크 및 조직도 관리(전체 회원).
 export function AffiliateNetworkPage({ dark, onToast, partnerSite }: { dark: boolean; onToast: ToastHandler; partnerSite?: PartnerSite }) {
   const t = tokens(dark);
   // 재배치: 기존 메뉴는 이동 대상=전체 회원(서버 검색, 2026-12-07 사용자 결정), 새 Upline=IB 파트너 목록.

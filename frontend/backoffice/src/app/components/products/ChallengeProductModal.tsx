@@ -516,7 +516,7 @@ export function ChallengeProductModal({ product, isOpen, onClose, onSave, onNavi
                         onClose();
                         onNavigate("ruleset-management");
                       } else {
-                        alert("룰셋 관리는 사이드바의 '챌린지 관리 > 상품 템플릿 > 룰셋 관리'에서 접근할 수 있습니다.");
+                        alert("룰셋 관리는 사이드바의 '상품 관리 > 상품 템플릿 > 룰셋 관리'에서 접근할 수 있습니다.");
                       }
                     }}
                     style={{
