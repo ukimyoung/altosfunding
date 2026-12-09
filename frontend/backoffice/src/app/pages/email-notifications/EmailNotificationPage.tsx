@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useRef } from 'react';
+﻿import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import axios from 'axios';
 import { Eye } from 'lucide-react';
 import { useSearchParams } from 'react-router';
@@ -393,6 +393,9 @@ function UnsubscribeTab({ t }: { t: Record<string, string> }) {
   );
 }
 
+// 템플릿 목록에서 스크롤 없이 보여줄 항목 수 (현재 '입금 승인'까지). 그 아래는 목록 안에서 스크롤.
+const VISIBLE_TEMPLATE_COUNT = 13;
+
 export function EmailNotificationPage() {
   const { dark } = useAppShell();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -477,6 +480,21 @@ export function EmailNotificationPage() {
   };
 
   const eventTemplates = eventTemplateList?.items ?? [];
+  const templateListRef = useRef<HTMLDivElement>(null);
+  const [templateListMaxHeight, setTemplateListMaxHeight] = useState<number | undefined>(undefined);
+
+  // 목록 높이를 VISIBLE_TEMPLATE_COUNT번째 항목 아래 끝까지로 맞춤
+  useLayoutEffect(() => {
+    const list = templateListRef.current;
+    if (!list) return;
+    const items = list.children;
+    if (items.length <= VISIBLE_TEMPLATE_COUNT) {
+      setTemplateListMaxHeight(undefined);
+      return;
+    }
+    const last = items[VISIBLE_TEMPLATE_COUNT - 1] as HTMLElement;
+    setTemplateListMaxHeight(last.offsetTop + last.offsetHeight); // list가 position: relative라 offsetTop은 목록 기준
+  }, [activeTab, eventTemplates.length]);
   const selectedEventTemplateId = eventTemplates[selectedEventTemplate]?.template_id ?? null;
   const { data: selectedEventTemplateDetail } =
     useGetEventTemplateDetailQuery(selectedEventTemplateId);
@@ -904,7 +922,19 @@ export function EmailNotificationPage() {
                   + 신규 등록
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div
+                ref={templateListRef}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  maxHeight: templateListMaxHeight,
+                  overflowY: templateListMaxHeight ? 'auto' : undefined,
+                  // 목록 끝에 닿아도 페이지 전체가 함께 스크롤되지 않게
+                  overscrollBehavior: 'contain',
+                  position: 'relative',
+                }}
+              >
                 {eventTemplates.map((template, index) => (
                   <TemplateListItem
                     key={template.template_id}
