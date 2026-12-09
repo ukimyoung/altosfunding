@@ -435,7 +435,9 @@ async def approve(session: AsyncSession, admin: User, payout_id: int) -> PayoutR
     return req
 
 
-async def reject(session: AsyncSession, admin: User, payout_id: int, reason: str | None) -> PayoutRequest:
+async def reject(
+    session: AsyncSession, admin: User, payout_id: int, reason: str | None, reason_en: str | None = None
+) -> PayoutRequest:
     """REQUESTED·FAILED → REJECTED. 계좌는 INACTIVE로 두고 거래 잠금을 유지한다 (관리자가 '거래 재개'로 푼다)."""
     reason = (reason or "").strip()
     if not reason:
@@ -451,6 +453,7 @@ async def reject(session: AsyncSession, admin: User, payout_id: int, reason: str
     now = _now()
     _history(session, req, "REJECTED", admin, reason)
     req.status, req.rejected_by, req.rejected_at, req.rejected_reason = "REJECTED", admin.id, now, reason[:500]
+    req.rejected_reason_en = (reason_en or "").strip()[:500] or None
     account = await session.get(TradingAccount, req.account_id, with_for_update=True, populate_existing=True)
     if account is not None and account.status == "PENDING_PAYOUT":
         session.add(

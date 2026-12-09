@@ -94,6 +94,7 @@ def _requests_union(*, payouts: str | None = None):
         cast(null(), String).label("account_number"),
         cast(null(), String).label("account_holder"),
         DepositRequest.deposit_address.label("deposit_address"),
+        DepositRequest.reject_reason_en.label("reject_reason_en"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -124,6 +125,7 @@ def _requests_union(*, payouts: str | None = None):
         WithdrawalRequest.account_number,
         WithdrawalRequest.account_holder,
         cast(null(), String),
+        WithdrawalRequest.rejected_reason_en,
     )
     parts = [deposits, withdrawals]
     if payouts:
@@ -161,6 +163,7 @@ def _requests_union(*, payouts: str | None = None):
                 cast(null(), String),
                 cast(null(), String),
                 cast(null(), String),
+                PayoutRequest.rejected_reason_en,
             )
         if wallet_view:
             stmt = stmt.where(PayoutRequest.status == "EXECUTED")
@@ -263,6 +266,7 @@ async def list_my_transactions(
                 "description": row.description,
                 "balance_after": None,
                 "reject_reason": row.reject_reason,
+                "reject_reason_en": row.reject_reason_en,
                 **_krw_fields(row, mask=True),
             }
         )
@@ -319,6 +323,7 @@ def _admin_item(row) -> dict:
         "wallet_address": row.wallet_address,
         "description": row.description,
         "reject_reason": row.reject_reason,
+        "reject_reason_en": row.reject_reason_en,
         "fee": as_float(row.fee),
         "processed_at": _iso(row.processed_at),
         "created_at": _iso(row.created_at),

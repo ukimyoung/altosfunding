@@ -523,12 +523,14 @@ export function MyAssetPage() {
               : (item.address ?? '-'),
           txid: item.txid ?? '-',
           status: item.display_status, // 기존 status -> display_status로 변경. 값 이상할 경우 확인 필요함.
-          rejectReason: item.reject_reason ?? undefined,
+          // 반려 사유는 화면 언어로: 한국어 화면은 한국어, 그 밖은 영어(없으면 한국어)
+          rejectReason:
+            (locale === 'ko' ? item.reject_reason : (item.reject_reason_en ?? item.reject_reason)) ?? undefined,
         }),
       ) ?? [];
 
     return mappedRows;
-  }, [walletTransactionsResponse]);
+  }, [walletTransactionsResponse, locale]);
 
   const handleCopy = async (copyText: string, fieldName: string) => {
     try {

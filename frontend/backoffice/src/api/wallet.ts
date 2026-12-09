@@ -22,6 +22,7 @@ export interface WalletTransaction {
   wallet_address: string | null;
   description: string | null;
   reject_reason: string | null;
+  reject_reason_en?: string | null;
   created_at: string;
   processed_at?: string | null;
   // 원화(KRW) 입금 (method === 'KRW')
@@ -141,8 +142,10 @@ export const getWalletRequestsSummary = async (
   return response.data;
 };
 
+// 반려 사유: 한국어(reason/note)와 영어(reason_en/note_en). 영어가 비면 회원에게 한국어가 보인다.
 export interface RejectDepositRequestParams {
   reason: string;
+  reason_en?: string | null;
 }
 
 export interface ApproveWithdrawalRequestParams {
@@ -159,10 +162,12 @@ export interface KrwWithdrawalApproval {
 
 export interface RejectWithdrawalRequestParams {
   note: string;
+  note_en?: string | null;
 }
 
 export interface RejectPayoutRequestParams {
   note: string;
+  note_en?: string | null;
 }
 
 // 원화 입금 승인 때 실제 받은 원화와 입금 시각 (USDT 입금은 비움)

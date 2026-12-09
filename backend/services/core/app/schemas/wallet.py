@@ -136,7 +136,8 @@ class DepositApproveBody(BaseModel):
 
 
 class DepositRejectBody(BaseModel):
-    reason: str = Field(max_length=500)
+    reason: str = Field(max_length=500, description="반려 사유(한국어)")
+    reason_en: str | None = Field(default=None, max_length=500, description="반려 사유(영어). 비면 회원에게 한국어를 보여 준다")
 
 
 class WithdrawalApproveBody(BaseModel):
@@ -148,7 +149,8 @@ class WithdrawalApproveBody(BaseModel):
 
 
 class WithdrawalRejectBody(BaseModel):
-    note: str = Field(max_length=500)
+    note: str = Field(max_length=500, description="반려 사유(한국어)")
+    note_en: str | None = Field(default=None, max_length=500, description="반려 사유(영어). 비면 회원에게 한국어를 보여 준다")
 
 
 class RequestProcessed(BaseModel):

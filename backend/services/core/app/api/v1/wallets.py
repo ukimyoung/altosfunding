@@ -144,9 +144,12 @@ async def create_withdrawal(
 # ── 관리자: 입출금 승인 ─────────────────────────────────────
 
 
-async def _notify(session, sender, user_id, template_id: str, variables: dict) -> None:
+async def _notify(session, sender, user_id, template_id: str, variables: dict, reason: tuple[str | None, str | None] | None = None) -> None:
+    """reason=(한국어, 영어) 반려 사유를 주면 회원 언어로 골라 {reason}에 넣는다."""
     user = await session.get(User, user_id)
     if user is not None:
+        if reason is not None:
+            variables = {**variables, "reason": notify.localized_reason(user, *reason)}
         await notify.to_user(session, sender, user, template_id, variables)
 
 
@@ -250,19 +253,19 @@ async def approve_deposit(
 async def reject_deposit(
     request_id: int, body: DepositRejectBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender
 ) -> RequestProcessed:
-    req = await svc.reject_deposit(session, admin, request_id, body.reason)
+    req = await svc.reject_deposit(session, admin, request_id, body.reason, body.reason_en)
+    reason = (req.reject_reason, req.reject_reason_en)
     logger.info("입금 반려 #%s by %s", req.id, admin.id)
     if req.method == "KRW":
         await _notify(session, sender, req.user_id, "krw_deposit_rejected", {
             "request_no": f"#{req.id}", "amount": notify.amount_text(req.requested_usdt),
             "krw_amount": f"{req.krw_amount:,}", "processed_at": notify.time_text(req.processed_at),
-            "reason": req.reject_reason,
-        })
+        }, reason)
     else:
         await _notify(session, sender, req.user_id, "deposit_rejected", {
             "amount": notify.amount_text(req.amount), "processed_at": notify.time_text(req.processed_at),
-            "tx_id": req.tx_hash, "reason": req.reject_reason,
-        })
+            "tx_id": req.tx_hash,
+        }, reason)
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), tx_hash=req.tx_hash, reject_reason=req.reject_reason
     )
@@ -297,18 +300,18 @@ async def approve_withdrawal(
 async def reject_withdrawal(
     request_id: int, body: WithdrawalRejectBody, admin: Annotated[User, RequirePerm(P.WALLET_TX_APPROVE)], session: Session, sender: Sender
 ) -> RequestProcessed:
-    req = await svc.reject_withdrawal(session, admin, request_id, body.note)
+    req = await svc.reject_withdrawal(session, admin, request_id, body.note, body.note_en)
+    reason = (req.rejected_reason, req.rejected_reason_en)
     logger.info("출금 반려 #%s by %s", req.id, admin.id)
     if req.method == "KRW":
         await _notify(session, sender, req.user_id, "krw_withdrawal_rejected", {
             "request_no": f"#{req.id}", "amount": notify.amount_text(req.amount),
             "payout_krw": f"{req.payout_krw:,}", "processed_at": notify.time_text(req.processed_at),
-            "reason": req.rejected_reason,
-        })
+        }, reason)
     else:
         await _notify(session, sender, req.user_id, "withdrawal_rejected", {
-            **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at), "reason": req.rejected_reason,
-        })
+            **_withdrawal_amounts(req), "processed_at": notify.time_text(req.processed_at),
+        }, reason)
     return RequestProcessed(
         id=req.id, status=req.status, amount=as_float(req.amount), fee=as_float(req.fee),
         reject_reason=req.rejected_reason,

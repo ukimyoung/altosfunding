@@ -18,7 +18,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.deps import CurrentUser, RequirePerm, Session
 from app.errors import AppError
@@ -44,6 +44,7 @@ router = APIRouter(tags=["payouts"])
 class PayoutRejectIn(BaseModel):
     note: str | None = None
     reason: str | None = None
+    note_en: str | None = Field(default=None, max_length=500, description="거절 사유(영어). 비면 회원에게 한국어를 보여 준다")
 
 
 @router.get("/payouts/check-positions/{account_id}", response_model=PayoutCheckOut, summary="열린 포지션 확인")
@@ -95,7 +96,7 @@ async def approve_payout(payout_id: int, admin: Annotated[User, RequirePerm(P.PA
 
 @router.post("/admin/payouts/{payout_id}/reject", response_model=PayoutOut, summary="펀디드 수익 출금 거절 (관리자)")
 async def reject_payout(payout_id: int, body: PayoutRejectIn, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session) -> dict:
-    req = await svc.reject(session, admin, payout_id, body.note or body.reason)
+    req = await svc.reject(session, admin, payout_id, body.note or body.reason, body.note_en)
     return svc.payout_out(req)
 
 

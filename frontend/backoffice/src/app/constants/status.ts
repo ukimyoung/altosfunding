@@ -160,11 +160,4 @@ export const TRANSFER_STATUS_FILTER = [
   { value: 'Failed', label: 'Failed' },
 ] as const;
 
-export const REJECT_REASONS = [
-  { value: 'TXID 불일치', label: 'TXID 불일치' },
-  { value: '입금 금액 불일치', label: '입금 금액 불일치' },
-  { value: '지갑 주소 오류', label: '지갑 주소 오류' },
-  { value: '지원하지 않는 네트워크', label: '지원하지 않는 네트워크' },
-  { value: 'KYC 미인증', label: 'KYC 미인증' },
-  { value: '직접 입력', label: '직접 입력' },
-] as const;
+// 입출금 반려 사유 목록은 2026-12-09부터 운영 관리 > 입출금 반려 사유 관리(Core /admin/reject-reasons)에서 관리한다.
