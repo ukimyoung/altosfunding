@@ -611,6 +611,7 @@ def request_out(req: DepositRequest) -> dict:
         "expires_at": req.quote_expires_at,
         "created_at": req.created_at,
         "reject_reason": req.reject_reason,
+        "reject_reason_en": req.reject_reason_en,
     }
 
 

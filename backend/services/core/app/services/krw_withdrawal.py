@@ -476,6 +476,7 @@ def request_out(req: WithdrawalRequest) -> dict:
         "processed_at": req.processed_at,
         "cancelled_at": req.cancelled_at,
         "reject_reason": req.rejected_reason,
+        "reject_reason_en": req.rejected_reason_en,
     }
 
 

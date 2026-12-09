@@ -435,7 +435,7 @@ def test_payout_reject(client, admin_headers, buyer, live_mt4, sent_emails):  # 
     account_id, _, pid = _requested(client, admin_headers, buyer, live_mt4)
     url = f"/api/v1/admin/payouts/{pid}/reject"
     assert client.post(url, headers=admin_headers, json={"note": "  "}).json()["error_code"] == "rejection_reason_required"
-    res = client.post(url, headers=admin_headers, json={"note": "거래 패턴 확인 필요"})
+    res = client.post(url, headers=admin_headers, json={"note": "거래 패턴 확인 필요", "note_en": "Trading pattern review needed"})
     assert res.status_code == 200, res.text
     assert (res.json()["status"], res.json()["rejected_reason"]) == ("REJECTED", "거래 패턴 확인 필요")
     assert client.post(url, headers=admin_headers, json={"note": "x"}).status_code == 409
@@ -446,6 +446,8 @@ def test_payout_reject(client, admin_headers, buyer, live_mt4, sent_emails):  # 
     assert (acc["status"], acc["is_read_only"]) == ("INACTIVE", True)
     assert live_mt4.balance == 10500 and live_mt4.read_only is True
     assert [m["purpose"] for m in sent_emails if m.get("payout_id") == pid] == ["payout_rejected"]
+    # 회원 언어(en)로 거절 사유를 보낸다 (2026-12-09 반려 사유 한국어·영어)
+    assert "Trading pattern review needed" in [m for m in sent_emails if m.get("payout_id") == pid][0]["html"]
     hist = client.get(HISTORY_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()["items"]
     assert [(h["display_status"], h["reject_reason"]) for h in hist] == [("Failed", "거래 패턴 확인 필요")]
     assert run_sql("select count(*) n from core.trading_bonus_records")[0]["n"] == 0

@@ -45,7 +45,7 @@ async def send_payout_mail(session: AsyncSession, job: Job) -> dict | None:
         "payout_id": req.id,
     }
     if not executed:
-        variables["reason"] = req.rejected_reason or ""
+        variables["reason"] = notify.localized_reason(user, req.rejected_reason, req.rejected_reason_en)
     sent = await notify.to_user(
         session, get_email_sender(), user, "payout_approved" if executed else "payout_rejected", variables,
         meta={"payout_id": req.id},

@@ -31,7 +31,7 @@ from app.models import (
     WalletTransaction,
     WithdrawalRequest,
 )
-from app.services import signup, two_factor
+from app.services import reject_reasons, signup, two_factor
 
 CENT = Decimal("0.01")
 INTEGRATED = "INTEGRATED"
@@ -323,10 +323,10 @@ async def approve_deposit(
     return req
 
 
-async def reject_deposit(session: AsyncSession, admin: User, request_id: int, reason: str) -> DepositRequest:
-    reason = (reason or "").strip()
-    if not reason:
-        raise AppError(422, "reason_required", "반려 사유를 입력해 주세요.")
+async def reject_deposit(
+    session: AsyncSession, admin: User, request_id: int, reason: str, reason_en: str | None = None
+) -> DepositRequest:
+    reason, reason_en = reject_reasons.clean_reason_pair(reason, reason_en)
     req: DepositRequest = await _lock_request(session, DepositRequest, request_id)
     # 원화 입금은 기한이 지나 만료된 신청도 반려할 수 있다
     allowed = ("PENDING", "EXPIRED") if req.method == "KRW" else ("PENDING",)
@@ -334,6 +334,7 @@ async def reject_deposit(session: AsyncSession, admin: User, request_id: int, re
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
     req.status = "REJECTED"
     req.reject_reason = reason
+    req.reject_reason_en = reason_en
     req.processed_by = admin.id
     req.processed_at = _now()
     await session.commit()
@@ -515,10 +516,10 @@ async def approve_withdrawal(
     return req
 
 
-async def reject_withdrawal(session: AsyncSession, admin: User, request_id: int, note: str) -> WithdrawalRequest:
-    note = (note or "").strip()
-    if not note:
-        raise AppError(422, "reason_required", "반려 사유를 입력해 주세요.")
+async def reject_withdrawal(
+    session: AsyncSession, admin: User, request_id: int, note: str, note_en: str | None = None
+) -> WithdrawalRequest:
+    note, note_en = reject_reasons.clean_reason_pair(note, note_en)
     req: WithdrawalRequest = await _lock_request(session, WithdrawalRequest, request_id)
     if req.status != "REQUESTED":
         raise AppError(409, "invalid_status", f"이미 처리된 요청입니다 ({req.status}).")
@@ -530,6 +531,7 @@ async def reject_withdrawal(session: AsyncSession, admin: User, request_id: int,
     )
     req.status = "REJECTED"
     req.rejected_reason = note
+    req.rejected_reason_en = note_en
     req.processed_by = admin.id
     req.processed_at = _now()
     await session.commit()

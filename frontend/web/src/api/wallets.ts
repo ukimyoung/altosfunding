@@ -102,6 +102,8 @@ export interface WalletTransactionItem {
   status: WalletTransactionStatus;
   display_status: WalletTransactionStatus;
   reject_reason?: string | null;
+  // 반려 사유(영어). 한국어 화면이 아니면 이것을 보여 주고, 비면 reject_reason (2026-12-09)
+  reject_reason_en?: string | null;
   balance_after: number | null;
   // 원화(KRW) 입출금: method='KRW', 원화 출금은 받는 계좌(계좌번호는 끝 4자리만)
   method?: 'USDT' | 'KRW' | string;

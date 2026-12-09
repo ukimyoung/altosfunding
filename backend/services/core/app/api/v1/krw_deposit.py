@@ -162,6 +162,7 @@ class KrwRequestOut(BaseModel):
     expires_at: datetime = Field(description="송금 기한")
     created_at: datetime
     reject_reason: str | None
+    reject_reason_en: str | None = None
 
 
 class KrwMemberConfig(BaseModel):

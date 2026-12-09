@@ -100,6 +100,8 @@ class DepositRequest(Base):
     # PENDING | APPROVED | REJECTED | EXPIRED(원화 견적 기한 지남) | CANCELLED(회원 취소)
     status: Mapped[str] = mapped_column(server_default="PENDING")
     reject_reason: Mapped[str | None]
+    # 반려 사유(영어). 비면 회원에게 한국어를 보여 준다 (20261209020000_core_wallet_reject_reasons.sql)
+    reject_reason_en: Mapped[str | None]
     processed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     processed_at: Mapped[datetime | None]
     wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
@@ -142,6 +144,7 @@ class WithdrawalRequest(Base):
     status: Mapped[str] = mapped_column(server_default="REQUESTED")
     tx_hash: Mapped[str | None]
     rejected_reason: Mapped[str | None]
+    rejected_reason_en: Mapped[str | None]
     processed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     processed_at: Mapped[datetime | None]
     hold_wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
@@ -230,6 +233,7 @@ class PayoutRequest(Base):
     rejected_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     rejected_at: Mapped[datetime | None]
     rejected_reason: Mapped[str | None]
+    rejected_reason_en: Mapped[str | None]
     mt4_ticket: Mapped[int | None] = mapped_column(BigInteger)
     mt4_deducted_at: Mapped[datetime | None]
     executed_at: Mapped[datetime | None]

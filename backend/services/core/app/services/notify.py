@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import User
-from app.services import email_template
+from app.services import email_template, email_templates
 from app.services.email import EmailSender
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,14 @@ async def to_user(
         return False
     values = {"user_name": user_name(user), **(variables or {})}
     return await send(session, sender, user.email, template_id, values, locale=locale, meta={"user_id": str(user.id), **(meta or {})})
+
+
+def localized_reason(user: User, ko: str | None, en: str | None) -> str:
+    """반려 사유처럼 한국어·영어로 저장된 글을 회원 메일 언어로 고른다. 영어가 비면 한국어."""
+    lang = email_templates.lang(user.locale or DEFAULT_NOTIFY_LOCALE)
+    if lang == "ko":
+        return ko or en or ""
+    return en or ko or ""
 
 
 async def kyc_changed(session: AsyncSession, sender: EmailSender, user: User, before: str) -> None:

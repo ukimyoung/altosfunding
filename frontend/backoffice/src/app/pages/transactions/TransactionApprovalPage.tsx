@@ -589,19 +589,20 @@ export function TransactionApprovalPage() {
               setToast({ message: '승인 처리에 실패했습니다.', type: 'warning' });
             }
           }}
-          onReject={async (requestId, reason) => {
+          onReject={async (requestId, reason, reasonEn) => {
             try {
               if (selectedTransfer.direction === 'OUT') {
                 if (selectedTransfer.source === 'PAYOUT_REQ') {
                   await rejectPayoutMutation.mutateAsync({
                     payoutId: getPayoutId(selectedTransfer, requestId),
                     note: reason,
+                    noteEn: reasonEn,
                   });
                 } else {
-                  await rejectWithdrawalMutation.mutateAsync({ requestId, note: reason });
+                  await rejectWithdrawalMutation.mutateAsync({ requestId, note: reason, noteEn: reasonEn });
                 }
               } else {
-                await rejectDepositMutation.mutateAsync({ requestId, reason });
+                await rejectDepositMutation.mutateAsync({ requestId, reason, reasonEn });
               }
               setSelectedTransfer(null);
               setToast({ message: '반려 처리되었습니다.', type: 'warning' });
