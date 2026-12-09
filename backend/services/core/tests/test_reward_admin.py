@@ -61,7 +61,7 @@ def test_first_purchase_creates_pending_reward_and_approve(
     stats = client.get("/api/v1/admin/rewards/referrals/stats", headers=admin_headers).json()
     assert stats == {"total_accumulated": 0.0, "total_approved": 0.0, "total_pending": 40.0, "active_referrals": 2}
     my = client.get("/api/v1/rewards/referrals/stats", headers=referrer).json()
-    assert (my["total_invited"], my["pending_referrals"], my["total_earned"]) == (2, 2, 0.0)
+    assert (my["total_invited"], my["pending_referrals"], my["total_earned"]) == (2, 1, 0.0)  # 첫 구매 후 승인 대기인 BUYER만
     items = client.get("/api/v1/rewards/referrals", headers=referrer).json()["items"]
     # 상태 = 피추천인 회원의 현재 상태 (구매 여부와 무관)
     assert {(i["email"], i["status"], i["total_challenge_count"]) for i in items} == {
@@ -86,7 +86,7 @@ def test_first_purchase_creates_pending_reward_and_approve(
     stats = client.get("/api/v1/admin/rewards/referrals/stats", headers=admin_headers).json()
     assert (stats["total_approved"], stats["total_pending"]) == (40.0, 0.0)
     my = client.get("/api/v1/rewards/referrals/stats", headers=referrer).json()
-    assert (my["pending_referrals"], my["total_earned"]) == (1, 40.0)
+    assert (my["pending_referrals"], my["total_earned"]) == (0, 40.0)
     mine = client.get("/api/v1/rewards/mine", headers=referrer).json()
     assert mine["total"] == 1 and mine["items"][0]["status"] == "APPROVED" and mine["items"][0]["credited_at"]
     item = mine["items"][0]

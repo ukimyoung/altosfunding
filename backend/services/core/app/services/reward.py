@@ -10,7 +10,7 @@
 
 import math
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -33,16 +33,14 @@ async def _count_invited(session: AsyncSession, user: User) -> int:
 
 async def referral_stats(session: AsyncSession, user: User) -> ReferralStatsOut:
     total_invited = await _count_invited(session, user)
-    approved_reward = exists().where(
-        and_(
-            RewardRecord.user_id == user.id,
-            RewardRecord.source_user_id == User.id,
-            RewardRecord.type == "REFERRAL_BONUS",
-            RewardRecord.status == "APPROVED",
-        )
-    )
+    # '보상 지급 대기 중인 추천 수' = 첫 구매로 추천인 리워드가 생겼고 아직 관리자 승인 전(PENDING)인 피추천인 수
+    # (2026-12-09 사용자 결정). 첫 구매 전·반려·지급 완료는 세지 않는다. 리워드는 피추천인 1명당 1건이다.
     pending = await session.scalar(
-        select(func.count()).select_from(User).where(User.id.in_(select(MemberRelation.member_id).where(MemberRelation.sponsor_id == user.id)), ~approved_reward)
+        select(func.count()).select_from(RewardRecord).where(
+            RewardRecord.user_id == user.id,
+            RewardRecord.type == "REFERRAL_BONUS",
+            RewardRecord.status == "PENDING",
+        )
     )
     earned = await session.scalar(
         select(func.coalesce(func.sum(RewardRecord.amount), 0)).where(
