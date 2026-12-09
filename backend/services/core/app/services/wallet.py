@@ -233,8 +233,9 @@ async def request_deposit(
 ) -> DepositRequest:
     # 최소 금액은 백오피스 '원화 입출금 설정 > 입금'의 1회 최소(USDT)를 USDT 입금에도 똑같이 쓴다.
     # 원화 입금이 꺼져 있어도 적용. 함수 안에서 import: krw_deposit이 wallet을 import하므로 순환을 피한다.
-    from app.services import krw_deposit
+    from app.services import krw_deposit, service_control
 
+    await service_control.ensure_open(session, "deposit")  # 긴급 점검: 입금
     value = money(amount, "입금 금액")
     minimum = Decimal(str((await krw_deposit.get_settings(session))["min_usdt"]))
     if value < minimum:
@@ -441,8 +442,9 @@ async def request_withdrawal(
 ) -> WithdrawalRequest:
     # 이용 대상은 백오피스 '원화 입출금 설정 > 출금'의 설정을 USDT 출금에도 똑같이 쓴다.
     # 함수 안에서 import: krw_withdrawal이 wallet을 import하므로 순환을 피한다.
-    from app.services import krw_withdrawal
+    from app.services import krw_withdrawal, service_control
 
+    await service_control.ensure_open(session, "withdraw")  # 긴급 점검: 출금 (보안 코드 확인 전에 막는다)
     if await krw_withdrawal.withdrawal_kyc_blocked(session, user):
         raise AppError(403, "kyc_required", "출금하려면 KYC 인증을 먼저 완료해 주세요.")
 

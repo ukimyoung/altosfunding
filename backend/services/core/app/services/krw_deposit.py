@@ -35,6 +35,7 @@ from app.models import (
     PlatformConfigHistory,
     User,
 )
+from app.services import service_control
 from app.services.wallet import money
 
 logger = logging.getLogger(__name__)
@@ -497,6 +498,7 @@ def _quote_out(usdt: Decimal, rate: dict, current: dict) -> dict:
 
 async def quote(session: AsyncSession, user: User, amount: object) -> dict:
     """화면 미리보기용 계산 (저장하지 않음)."""
+    await service_control.ensure_open(session, "deposit")  # 긴급 점검: 입금
     now = datetime.now(UTC)
     current, rate = await _quote_context(session, user, now)
     return _quote_out(_check_amount(current, amount), rate, current)
@@ -505,6 +507,7 @@ async def quote(session: AsyncSession, user: User, amount: object) -> dict:
 async def create_request(
     session: AsyncSession, user: User, amount: object, sender_name: str | None, expected_total_krw: int | None
 ) -> DepositRequest:
+    await service_control.ensure_open(session, "deposit")  # 긴급 점검: 입금
     now = datetime.now(UTC)
     name = _clean_sender_name(sender_name)
     current, rate = await _quote_context(session, user, now)

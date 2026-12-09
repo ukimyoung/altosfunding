@@ -26,6 +26,8 @@ os.environ["COOKIE_SECURE"] = "false"
 os.environ["SIGNUP_REFERRAL_REQUIRED"] = "false"
 # 양방향 거래 점검이 켜져 있으면 최종 판정 PASSED가 점검 뒤로 미뤄진다. 그 동작은 test_hedge_check.py에서 켜고 확인한다.
 os.environ["HEDGE_CHECK_SECONDS"] = "0"
+# 긴급 점검 공개 상태는 테스트마다 DB가 바뀌므로 메모리에 담아 두지 않는다.
+os.environ["SERVICE_STATUS_CACHE_SECONDS"] = "0"
 # RBAC 4단계 보안(관리자 웹 로그인 금지·재인증)은 기존 테스트에서는 끄고, tests/test_rbac_security.py에서 켜서 확인한다.
 os.environ["ADMIN_WEB_LOGIN_BLOCKED"] = "false"
 os.environ["ADMIN_REAUTH_REQUIRED"] = "false"
@@ -123,6 +125,8 @@ async def _truncate() -> None:
         await conn.execute(_reward_policy_seed())
         await conn.execute(_wallet_config_seed())
         await conn.execute(_krw_deposit_config_seed())
+        # 긴급 점검 스위치는 기본(행 없음 = 모두 켜짐)으로 되돌린다
+        await conn.execute("delete from core.platform_config where scope = 'SERVICE_CONTROL'")
         await conn.execute("truncate core.contact_messages, core.announcements, core.announcement_categories, core.faqs, core.faq_categories, core.email_verifications, core.partner_members, core.partner_member_sync_runs, core.users, core.challenges, core.challenge_schedules, core.holidays, core.products, core.rulesets, core.platform_config_history, core.jobs, core.worker_heartbeats, core.admin_audit_logs, core.admin_audit_logs_archive, core.admin_role_history, core.challenge_pass_feed restart identity cascade")
         await conn.execute("alter sequence core.wallet_request_id_seq restart")
         # 테스트가 만든 역할만 지우고 기본 역할(code 있음)은 남긴다 (admin_user_roles는 users truncate로 비워짐).

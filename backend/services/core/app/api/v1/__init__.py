@@ -43,6 +43,8 @@ from app.api.v1.payouts import router as payouts_router
 from app.api.v1.public_feed import router as public_feed_router
 from app.api.v1.rewards import admin_router as admin_rewards_router
 from app.api.v1.rewards import router as rewards_router
+from app.api.v1.service_control import admin_router as admin_service_control_router
+from app.api.v1.service_control import router as service_control_router
 from app.api.v1.system import router as admin_system_router
 from app.api.v1.wallets import admin_router as admin_wallets_router
 from app.api.v1.wallets import router as wallets_router
@@ -78,6 +80,8 @@ router.include_router(admin_marketing_popups_router)
 router.include_router(marketing_popups_router)
 router.include_router(newsletter_router)
 router.include_router(admin_system_router)
+router.include_router(service_control_router)
+router.include_router(admin_service_control_router)
 router.include_router(admin_dashboard_router)
 router.include_router(admin_mt4_account_issued_history_router)
 router.include_router(admin_affiliate_router)
