@@ -32,6 +32,7 @@ import {
   ShieldCheck,
   UserCog,
   ScrollText,
+  OctagonAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -165,6 +166,7 @@ export const NAV: NavSection[] = [
       { id: 'marketing-rate-management', label: '마케팅 비율 관리', icon: Percent },
       { id: 'krw-deposit-settings', label: '원화 입출금 설정', icon: Banknote },
       { id: 'crypto-settings', label: '암호화폐 입출금 설정', icon: Coins },
+      { id: 'emergency-maintenance', label: '긴급 점검', icon: OctagonAlert },
     ],
   },
   // 출시 시점 제외 faq, inquiry, review, promotions
@@ -246,6 +248,7 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'profit-split-settings': 'fee_setting.view',
   'krw-deposit-settings': 'krw_setting.view',
   'crypto-settings': 'crypto_setting.view',
+  'emergency-maintenance': 'emergency.view',
   'supported-languages': 'system.view',
   'admin-roles': 'admin_role.view',
   'admin-accounts': 'admin_account.view',
@@ -310,6 +313,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'marketing-rate-management': { parts: ['운영 관리', '마케팅 비율 관리'] },
   'krw-deposit-settings': { parts: ['운영 관리', '원화 입출금 설정'] },
   'crypto-settings': { parts: ['운영 관리', '암호화폐 입출금 설정'] },
+  'emergency-maintenance': { parts: ['운영 관리', '긴급 점검'] },
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: { parts: ['지원', 'FAQ'] },
   // inquiry: { parts: ['지원', '1:1 문의'] },
@@ -371,6 +375,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'marketing-rate-management': '/marketing-rate-management',
   'krw-deposit-settings': '/krw-deposit-settings',
   'crypto-settings': '/crypto-settings',
+  'emergency-maintenance': '/emergency-maintenance',
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: '/faq',
   // inquiry: '/inquiry',
