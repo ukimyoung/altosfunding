@@ -38,7 +38,7 @@ from app.models import (
     UserBankAccount,
     WithdrawalRequest,
 )
-from app.services import krw_deposit
+from app.services import krw_deposit, service_control
 from app.services import wallet as wallet_svc
 from app.services.krw_deposit import _kst_day_start, _num, _text
 
@@ -357,6 +357,7 @@ def _quote_out(usdt: Decimal, rate: dict, current: dict) -> dict:
 
 async def quote(session: AsyncSession, user: User, amount: object) -> dict:
     """화면 미리보기용 계산 (저장하지 않음)."""
+    await service_control.ensure_open(session, "withdraw")  # 긴급 점검: 출금
     current, rate = await _context(session, user)
     return _quote_out(_check_amount(current, amount), rate, current)
 
@@ -400,6 +401,7 @@ async def create_request(
     expected_payout_krw: int | None = None,
 ) -> WithdrawalRequest:
     """원화 출금 신청. 받을 원화를 지금 환율로 고정하고 USDT를 지갑에서 빼서 묶어 둔다."""
+    await service_control.ensure_open(session, "withdraw")  # 긴급 점검: 출금
     now = datetime.now(UTC)
     current, rate = await _context(session, user)
     value = _check_amount(current, amount)

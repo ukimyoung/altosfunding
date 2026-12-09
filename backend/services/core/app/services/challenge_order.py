@@ -24,7 +24,7 @@ from app.config import settings
 from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Mt4AccountIssuedHistory, Product, TradingAccount, User
 from app.security import generate_human_code
-from app.services import ib_commission, jobs, mt4, reward_admin
+from app.services import ib_commission, jobs, mt4, reward_admin, service_control
 from app.services.wallet import KST, USER_WALLET, Line, _change_balance, _post_journal, get_wallet
 
 logger = logging.getLogger(__name__)
@@ -114,6 +114,7 @@ async def purchase(
     session: AsyncSession, user: User, challenge_id: str, quantity: int, coupon_code: str | None = None
 ) -> ChallengeOrder:
     """모집 중인 대회에 참가 신청하고 통합 지갑으로 결제한다. 커밋까지 한다."""
+    await service_control.ensure_open(session, "purchase")  # 긴급 점검: 결제 진행하기
     if coupon_code and coupon_code.strip():
         raise AppError(400, "coupon_not_supported", "쿠폰은 아직 사용할 수 없습니다.")
     if not 1 <= quantity <= MAX_QUANTITY:

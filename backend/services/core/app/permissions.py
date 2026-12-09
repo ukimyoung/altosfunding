@@ -124,6 +124,8 @@ class P(StrEnum):
     KRW_SETTING_UPDATE = "krw_setting.update"
     CRYPTO_SETTING_VIEW = "crypto_setting.view"
     CRYPTO_SETTING_UPDATE = "crypto_setting.update"
+    EMERGENCY_VIEW = "emergency.view"
+    EMERGENCY_UPDATE = "emergency.update"
 
     # 시스템
     SYSTEM_VIEW = "system.view"
@@ -188,6 +190,8 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("fee_setting", "운영 관리", "수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
     Resource("krw_setting", "운영 관리", "원화 입출금 설정", ("krw-deposit-settings",)),
     Resource("crypto_setting", "운영 관리", "암호화폐 입출금 설정", ("crypto-settings",)),
+    # 백오피스 메뉴(emergency-maintenance)는 2단계에서 붙인다.
+    Resource("emergency", "운영 관리", "긴급 점검(결제·입금·출금 차단)", ()),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
     Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
     Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),
@@ -225,6 +229,7 @@ SENSITIVE: frozenset[P] = frozenset(
         P.FEE_SETTING_UPDATE,
         P.KRW_SETTING_UPDATE,
         P.CRYPTO_SETTING_UPDATE,
+        P.EMERGENCY_UPDATE,
         P.EMAIL_EXECUTE,
         P.ADMIN_ROLE_CREATE,
         P.ADMIN_ROLE_UPDATE,
