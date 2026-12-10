@@ -683,7 +683,7 @@ export const helpCenterEn: HelpCenterTranslations = {
                 'Click "Withdraw" and select "External Wallet"',
                 'Choose your preferred blockchain network',
                 'Enter the destination wallet address',
-                'Enter the withdrawal amount (minimum 10 USDT)',
+                'Enter the withdrawal amount (minimum 50 USDT)',
                 'Confirm with your 2FA code (Email OTP or Google Authenticator)',
                 'Await processing — typically a few minutes to 1 hour',
               ],
