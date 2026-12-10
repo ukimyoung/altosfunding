@@ -1,10 +1,12 @@
 import { useState, type CSSProperties, type ElementType, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  Activity, AlertTriangle, ArrowDownCircle, ArrowUpCircle, BadgeCheck, CalendarClock, CheckCircle2, Clock, Gift,
+  Activity, ArrowDownCircle, ArrowUpCircle, BadgeCheck, CalendarClock, CheckCircle2, Clock, Gift,
   MessageCircle, PlayCircle, Server, ShieldAlert, Tag, TrendingDown, TrendingUp, Trophy, Users, Wallet, XCircle,
 } from "lucide-react";
-import type { DashboardCompetition, DashboardRange, DashboardRevenueValue, DashboardSeries } from "@/api/dashboard";
+import type {
+  DashboardChallengeStage, DashboardCompetition, DashboardFundedStage, DashboardRange, DashboardRevenueValue, DashboardSeries,
+} from "@/api/dashboard";
 import { DashboardBarChart } from "../../components/dashboard/DashboardBarChart";
 import { DashboardTrendCard, PRODUCT_COLORS, formatBucketLabel } from "../../components/dashboard/DashboardTrendCard";
 import { ROUTE_BY_PAGE_ID } from "../../config/navigation";
@@ -12,9 +14,9 @@ import { useAppShell } from "../../layouts/AppShell";
 import { useDashboardSummaryQuery, useDashboardTrendsQuery } from "../../queries/dashboard";
 import { tok, type Tok } from "../../theme/tokens";
 
-// 백오피스 첫 화면. 구성: 시스템 상태 → 오늘 처리할 액션 → 핵심 매출 지표 → 매출 추이 → 대회 현황 → 계좌 생성 수 추이
+// 백오피스 첫 화면. 구성: 시스템 상태 → 오늘 처리할 액션 → 핵심 매출 지표 → Stage 별 계좌 지표 → 매출 추이 → 대회 현황 → 계좌 생성 수 추이
 // → 회원·계좌 지표 → 자금 흐름(전체 입금액·출금액, 입금액·출금액 추이).
-// 기간 전환(오늘·어제·이번 주·이번 달)은 매출 지표와 '종료 대회'에 적용되고, 액션·시스템·모집/진행 대회는 항상 지금 값이다.
+// 기간 전환(오늘·어제·이번 주·이번 달)은 매출 지표·'종료 대회'·Stage 별 계좌 지표(누적 카드 제외)에 적용되고, 액션·시스템·모집/진행 대회는 항상 지금 값이다.
 // 날짜는 모두 한국 시간(GMT+9).
 
 const RANGES: { key: DashboardRange; label: string; compare: string }[] = [
@@ -52,6 +54,72 @@ function productSeries(s: DashboardSeries | undefined) {
       values: p.values,
     })),
   };
+}
+
+// ─── Stage 별 계좌 지표 ──────────────────────────────────────────────────────
+
+const STAGE_GOOD = "#16A34A";
+const STAGE_BAD = "#DC2626";
+
+function StageRow({ label, value, color, t }: { label: string; value: number | undefined; color?: string; t: Tok }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", gap: 6, whiteSpace: "nowrap" }}>
+      <span style={{ fontSize: 12, color: t.textSec, fontFamily: KR, minWidth: 74 }}>{label}</span>
+      <span style={{ fontSize: 12, color: t.textSec }}>:</span>
+      <span style={{ fontSize: 15, fontWeight: 700, color: color ?? t.text, fontFamily: MONO }}>
+        {value == null ? "-" : fmtCount(value)}
+      </span>
+    </div>
+  );
+}
+
+function StageCard({ title, sub, rateLabel, rate, children, t }: {
+  title: string; sub?: string; rateLabel: string; rate: number | null | undefined; children: ReactNode; t: Tok;
+}) {
+  return (
+    <div style={{ background: t.surface, border: `1px solid ${t.border2}`, borderRadius: 12, padding: "16px 20px" }}>
+      <div style={{ fontSize: 12, fontWeight: 600, color: t.text, fontFamily: KR, marginBottom: 12 }}>
+        {title} {sub && <span style={{ color: t.textSec, fontWeight: 500 }}>({sub})</span>}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+        <div style={{ textAlign: "center", minWidth: 88, flexShrink: 0 }}>
+          <div style={{ fontSize: 13, color: t.textSec, fontFamily: KR, marginBottom: 6 }}>{rateLabel}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: rate == null ? t.textSec : STAGE_GOOD, fontFamily: MONO }}>
+            {rate == null ? "-" : `${rate}%`}
+          </div>
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function ChallengeStageCard({ title, sub, stage, t }: {
+  title: string; sub?: string; stage: DashboardChallengeStage | undefined; t: Tok;
+}) {
+  return (
+    <StageCard title={title} sub={sub} rateLabel="합격률" rate={stage?.pass_rate} t={t}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, max-content)", columnGap: 20, rowGap: 6 }}>
+        <StageRow label="전체 계좌" value={stage?.total} t={t} />
+        <StageRow label="합격 계좌" value={stage?.passed} color={STAGE_GOOD} t={t} />
+        <StageRow label="진행 전 계좌" value={stage?.pending} t={t} />
+        <StageRow label="탈락 계좌" value={stage?.failed} color={STAGE_BAD} t={t} />
+        <StageRow label="진행 중 계좌" value={stage?.in_progress} t={t} />
+      </div>
+    </StageCard>
+  );
+}
+
+function FundedStageCard({ sub, stage, t }: { sub: string; stage: DashboardFundedStage | undefined; t: Tok }) {
+  return (
+    <StageCard title="Funded Stage" sub={sub} rateLabel="유지율" rate={stage?.retention_rate} t={t}>
+      <div style={{ display: "grid", rowGap: 6 }}>
+        <StageRow label="전체 계좌" value={stage?.total} t={t} />
+        <StageRow label="활성 계좌" value={stage?.active} color={STAGE_GOOD} t={t} />
+        <StageRow label="종료 계좌" value={stage?.ended} color={STAGE_BAD} t={t} />
+      </div>
+    </StageCard>
+  );
 }
 
 // ─── 작은 조각들 ─────────────────────────────────────────────────────────────
@@ -290,6 +358,7 @@ export function DashboardPage() {
   const comp = data?.competitions;
   const members = data?.members;
   const funds = data?.funds;
+  const stages = data?.stages;
   // 최근 7일 신규 가입 막대 차트 (기간 전환과 상관없이 오늘까지 7일)
   const signupTrend = useDashboardTrendsQuery({ metric: "signups", period: "daily" }).data?.signups;
   const periodText = data
@@ -375,8 +444,6 @@ export function DashboardPage() {
           iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("hedge-review")} t={t} />
         <ActionCard Icon={Gift} count={actions?.rewards_pending_count ?? null} label="리워드 승인 대기"
           iconBg="rgba(124,106,247,0.14)" iconColor="#7C6AF7" onClick={() => go("reward-referral")} t={t} />
-        <ActionCard Icon={AlertTriangle} count={actions?.rule_violations_open ?? null} label="미처리 룰 위반"
-          iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("violations")} t={t} />
         <ActionCard Icon={Tag} count={null} label="쿠폰 소진 임박" disabled
           iconBg="rgba(22,163,74,0.12)" iconColor="#16A34A" t={t} />
       </div>
@@ -406,6 +473,14 @@ export function DashboardPage() {
           <div style={{ fontSize: 24, fontWeight: 800, color: "#fff", fontFamily: MONO }}>{fmtMoney(revenue?.total.amount)}</div>
           {revenue && <Delta value={revenue.total} compare={rangeInfo.compare} onHero t={t} />}
         </div>
+      </div>
+
+      {/* ── Stage 별 계좌 지표 (누적 카드는 기간과 상관없음) ── */}
+      <SectionTitle label="Stage 별 계좌 지표" sub={rangeInfo.label} t={t} />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, marginBottom: 24 }}>
+        <ChallengeStageCard title="Challenge Stage" sub="누적" stage={stages?.challenge_total} t={t} />
+        <ChallengeStageCard title="Challenge Stage" sub={rangeInfo.label} stage={stages?.challenge} t={t} />
+        <FundedStageCard sub={rangeInfo.label} stage={stages?.funded} t={t} />
       </div>
 
       {/* ── 매출 추이 ── */}

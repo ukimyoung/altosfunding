@@ -49,7 +49,7 @@ def test_summary_and_trends(client, admin_headers, buyer, round_, fake_mt4):  # 
     assert body["revenue"]["total"]["amount"] == 160
     assert body["actions"]["kyc_pending"] == 1
     assert set(body["actions"]) >= {"withdraw_pending_count", "deposit_pending_count", "contacts_unanswered",
-                                    "rewards_pending_count", "rule_violations_open", "withdraw_pending_amount",
+                                    "rewards_pending_count", "withdraw_pending_amount",
                                     "hedge_reviews_open", "hedge_reviews_overdue"}
     assert body["system"]["worker_alive"] is False and body["system"]["provisioning_accounts"] == 0
     comp = body["competitions"]
@@ -63,6 +63,12 @@ def test_summary_and_trends(client, admin_headers, buyer, round_, fake_mt4):  # 
     assert body["accounts"]["challenge_issued"] == 2 and body["accounts"]["challenge_active"] == 0
     assert body["accounts"]["funded_active"] == 0 and body["accounts"]["funded_halted"] == 0
     assert body["funds"] == {"total_deposit_amount": 300, "total_withdraw_amount": 0}
+    assert "rule_violations_open" not in body["actions"]
+    # Stage 별 계좌 지표: 누적은 대회 시작 전 계좌 2개
+    stages = body["stages"]
+    assert stages["challenge_total"] == {"total": 2, "pending": 2, "in_progress": 0, "passed": 0, "failed": 0,
+                                         "pass_rate": None}
+    assert stages["funded"] == {"total": 0, "active": 0, "ended": 0, "retention_rate": None}
 
     signups = client.get(TRENDS, headers=admin_headers, params={"metric": "signups"}).json()["signups"]
     assert len(signups["labels"]) == 7 and signups["totals"][-1] == 1 and signups["sum"] == 1
@@ -84,6 +90,37 @@ def test_summary_and_trends(client, admin_headers, buyer, round_, fake_mt4):  # 
     assert comp["recruiting"] == [] and comp["active"] == []
     assert comp["ended"] == {"competitions": 1, "participants": 2, "passed": 1, "failed": 1}
     assert comp["pass_rate"] == {"days": 30, "passed": 1, "failed": 1, "rate": 50.0}
+
+    # Stage 별 계좌 지표: 대회 기간이 오늘에 걸치면 기간 카드에 들어가고, 누적은 기간과 상관없다
+    run_sql("update core.challenges set start_at = $1 where id = $2", now - timedelta(minutes=10), round_["challenge_id"])
+    stages = client.get(SUMMARY, headers=admin_headers).json()["stages"]
+    expected = {"total": 2, "pending": 0, "in_progress": 0, "passed": 1, "failed": 1, "pass_rate": 50.0}
+    assert stages["challenge_total"] == expected and stages["challenge"] == expected
+    stages = client.get(SUMMARY, headers=admin_headers, params={"range": "yesterday"}).json()["stages"]
+    assert stages["challenge"]["total"] == 0 and stages["challenge_total"] == expected
+    # 판정 전 CLOSED는 진행 중, CANCELLED는 세지 않는다
+    run_sql("update core.trading_accounts set status = 'CLOSED' where id = $1", ids[0])
+    stages = client.get(SUMMARY, headers=admin_headers).json()["stages"]
+    assert stages["challenge"] == {"total": 2, "pending": 0, "in_progress": 1, "passed": 0, "failed": 1,
+                                   "pass_rate": 0.0}
+    run_sql("update core.trading_accounts set status = 'CANCELLED' where id = $1", ids[0])
+    assert client.get(SUMMARY, headers=admin_headers).json()["stages"]["challenge_total"]["total"] == 1
+
+    # 펀디드: 활성 계좌는 활성, 기간 안에 종료된 계좌는 종료, 기간 전에 종료된 계좌는 세지 않는다
+    run_sql("update core.trading_accounts set tier = 'FUNDED', status = 'ACTIVE' where id = any($1::uuid[])", ids)
+    funded = client.get(SUMMARY, headers=admin_headers).json()["stages"]["funded"]
+    assert funded == {"total": 2, "active": 2, "ended": 0, "retention_rate": 100.0}
+    run_sql("update core.trading_accounts set status = 'FAILED' where id = $1", ids[1])
+    run_sql("""insert into core.trading_account_status_history (account_id, action, from_status, to_status, created_at)
+            values ($1, 'RULE_VIOLATION', 'ACTIVE', 'FAILED', $2)""", ids[1], now - timedelta(minutes=1))
+    funded = client.get(SUMMARY, headers=admin_headers).json()["stages"]["funded"]
+    assert funded == {"total": 2, "active": 1, "ended": 1, "retention_rate": 50.0}
+    run_sql("update core.trading_account_status_history set created_at = $1 where account_id = $2",
+            now - timedelta(days=400), ids[1])
+    funded = client.get(SUMMARY, headers=admin_headers).json()["stages"]["funded"]
+    assert funded == {"total": 1, "active": 1, "ended": 0, "retention_rate": 100.0}
+    run_sql("update core.trading_accounts set tier = 'CHALLENGE', status = 'PASSED' where id = $1", ids[0])
+    run_sql("update core.trading_accounts set tier = 'CHALLENGE' where id = $1", ids[1])
 
     # 매출 추이: 기본 최근 7일(일별), 빈 날은 0, 마지막 칸이 오늘
     rev = client.get(TRENDS, headers=admin_headers, params={"metric": "revenue"}).json()["revenue"]

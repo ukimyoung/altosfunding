@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.account import router as account_router
 from app.api.v1.admin_accounts import router as admin_accounts_router
+from app.api.v1.admin_violations import router as admin_violations_router
 from app.api.v1.admin_affiliate import router as admin_affiliate_router
 from app.api.v1.admin_crypto_settings import router as admin_crypto_settings_router
 from app.api.v1.admin_partner_ib import router as admin_partner_ib_router
@@ -92,6 +93,7 @@ router.include_router(admin_partner_ib_router)
 router.include_router(admin_partner_members_router)
 router.include_router(affiliate_router)
 router.include_router(admin_accounts_router)
+router.include_router(admin_violations_router)
 router.include_router(payouts_router)
 router.include_router(public_feed_router)
 router.include_router(admin_hedge_reviews_router)

@@ -3,7 +3,7 @@
 화면 한 장이 여러 관리 API를 따로 부르면 DB 연결(프로세스당 5개)을 한 화면이 다 쓰게 되므로,
 대시보드에 필요한 숫자를 한 요청 안에서 한 세션으로 모아 돌려준다.
 
-- summary: 시스템 상태 · 오늘 처리할 액션 · 기간 매출(전 기간 대비) · 대회 현황
+- summary: 시스템 상태 · 오늘 처리할 액션 · 기간 매출(전 기간 대비) · 대회 현황 · Stage 별 계좌 지표
 - trends:  매출 추이(합계·상품별), 챌린지·펀디드 계좌 생성 수 추이
 
 날짜 경계는 매출 현황과 같은 한국 시간(Asia/Seoul)이다.
@@ -21,7 +21,7 @@ from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.models.contact import ContactMessage
 from app.models.job import Job, WorkerHeartbeat
 from app.models.reward import RewardRecord, TradingBonusRecord
-from app.models.trading import HedgeReview, RuleViolation
+from app.models.trading import HedgeReview, TradingAccountStatusHistory
 from app.models.wallet import DepositRequest, PayoutRequest, WithdrawalRequest
 from app.services import trading_query as q
 from app.services.wallet import as_float
@@ -163,9 +163,6 @@ async def _actions(session: AsyncSession) -> dict:
             User.kyc_status == "PENDING", User.role == "USER", User.status != "WITHDRAWN"
         )
     )
-    violations = await session.scalar(
-        select(func.count()).select_from(RuleViolation).where(RuleViolation.status == "OPEN")
-    )
     # 양방향 거래 검토 대기(검토 대기·소명 요청)와 그중 처리 목표 기한(3영업일)이 지난 건
     hedge_open, hedge_overdue = (
         await session.execute(
@@ -182,7 +179,6 @@ async def _actions(session: AsyncSession) -> dict:
         "contacts_unanswered": contacts or 0,
         "rewards_pending_count": (rewards or 0) + (bonuses or 0),
         "kyc_pending": kyc or 0,
-        "rule_violations_open": violations or 0,
         "hedge_reviews_open": hedge_open or 0,
         "hedge_reviews_overdue": hedge_overdue or 0,
     }
@@ -402,6 +398,89 @@ async def summary(session: AsyncSession, range_: str | None, now: datetime | Non
         "members": await _members(session, start, end, prev_start, prev_end),
         "accounts": await _accounts(session, start, end, prev_start, prev_end, now),
         "funds": await _funds(session),
+        "stages": await _stages(session, start, end),
+    }
+
+
+# ── Stage 별 계좌 지표 (2026-12-10 사용자 결정) ─────────────────
+
+# 챌린지 계좌 상태 묶음. 발급 실패·환불(CANCELLED)은 세지 않는다.
+CHALLENGE_STAGE_GROUPS = {
+    "pending": ("PENDING",),  # 대회 시작 전
+    # 대회 진행 중 + 대회는 끝났지만 최종 판정 전이거나 양방향 검토로 보류된 계좌(CLOSED)
+    "in_progress": ("ACTIVE", "IN_PROGRESS", "CLOSED"),
+    "passed": ("PASSED",),
+    "failed": ("FAILED", "INACTIVE", "BANNED"),
+}
+# 펀디드: 활성 = 거래 중·수익 출금 처리 중, 종료 = 그 밖의 상태
+FUNDED_ACTIVE = ("ACTIVE", "PENDING_PAYOUT")
+FUNDED_ENDED = ("FAILED", "INACTIVE", "BANNED", "CLOSED")
+
+
+def _rate(part: int, whole: int) -> float | None:
+    return round(part / whole * 100, 1) if whole else None
+
+
+async def _challenge_stage(session: AsyncSession, *filters) -> dict:
+    st = TradingAccount.status
+    row = (
+        await session.execute(
+            select(
+                *(func.count().filter(st.in_(v)) for v in CHALLENGE_STAGE_GROUPS.values())
+            )
+            .select_from(TradingAccount)
+            .join(Challenge, Challenge.challenge_id == TradingAccount.challenge_id)
+            .where(TradingAccount.tier == "CHALLENGE", TradingAccount.provision_status != "FAILED", *filters)
+        )
+    ).one()
+    counts = dict(zip(CHALLENGE_STAGE_GROUPS, (v or 0 for v in row), strict=True))
+    return {
+        "total": sum(counts.values()),
+        **counts,
+        # 합격률 = 합격 ÷ (합격 + 탈락)
+        "pass_rate": _rate(counts["passed"], counts["passed"] + counts["failed"]),
+    }
+
+
+async def _funded_stage(session: AsyncSession, s: datetime, e: datetime) -> dict:
+    """선택 기간에 하루라도 살아 있던 펀디드 계좌: 기간 끝 전에 발급됐고, 아직 활성이거나 종료 시각이 기간 시작 이후.
+
+    종료 시각 = 계좌 상태 이력에서 종료 상태로 바뀐 마지막 시각 (이력이 없으면 계좌 수정 시각).
+    """
+    ended_at = (
+        select(func.max(TradingAccountStatusHistory.created_at))
+        .where(
+            TradingAccountStatusHistory.account_id == TradingAccount.id,
+            TradingAccountStatusHistory.to_status.in_(FUNDED_ENDED),
+        )
+        .correlate(TradingAccount)
+        .scalar_subquery()
+    )
+    is_active = TradingAccount.status.in_(FUNDED_ACTIVE)
+    total, active = (
+        await session.execute(
+            select(func.count(), func.count().filter(is_active)).where(
+                TradingAccount.tier == "FUNDED",
+                TradingAccount.provision_status != "FAILED",
+                TradingAccount.status != "CANCELLED",
+                TradingAccount.created_at < e,
+                is_active | (func.coalesce(ended_at, TradingAccount.updated_at) >= s),
+            )
+        )
+    ).one()
+    total, active = total or 0, active or 0
+    return {"total": total, "active": active, "ended": total - active, "retention_rate": _rate(active, total)}
+
+
+async def _stages(session: AsyncSession, start: date, end: date) -> dict:
+    s, e = _utc_bounds(start, end)
+    ended_at = func.coalesce(Challenge.closed_at, Challenge.end_at)
+    return {
+        # 누적: 기간 선택과 상관없이 지금까지 발급된 모든 챌린지 계좌
+        "challenge_total": await _challenge_stage(session),
+        # 기간: 대회 기간이 선택 기간에 하루라도 걸친 챌린지 계좌
+        "challenge": await _challenge_stage(session, Challenge.start_at < e, ended_at >= s),
+        "funded": await _funded_stage(session, s, e),
     }
 
 
