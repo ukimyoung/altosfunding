@@ -293,9 +293,9 @@ export function TransactionHistoryPage() {
 
       <DataTable
         columns={[
-          { key: 'user', label: '유저', width: '18%' },
-          { key: 'type', label: '유형', width: '14%' },
-          { key: 'deposit', label: '입금', width: '14%' },
+          { key: 'user', label: '유저', width: '16%' },
+          { key: 'type', label: '유형', width: '12%' },
+          { key: 'deposit', label: '입금', width: '12%' },
           {
             key: 'withdraw',
             label: (
@@ -306,10 +306,11 @@ export function TransactionHistoryPage() {
                 </div>
               </>
             ),
-            width: '14%',
+            width: '13%',
           },
-          { key: 'sourceAccount', label: '출처 계좌', width: '16%' },
-          { key: 'timestamp', label: '날짜', width: '14%' },
+          { key: 'sourceAccount', label: '출처 계좌', width: '13%' },
+          { key: 'timestamp', label: '신청 날짜', width: '12%' },
+          { key: 'processedAt', label: '승인 날짜', width: '12%' },
           { key: 'status', label: '상태', width: '10%' },
         ]}
         rows={visibleTransfers}
@@ -484,6 +485,33 @@ export function TransactionHistoryPage() {
                 <div style={{ fontSize: 12, color: t.textSec, fontFamily: "'DM Mono', monospace" }}>
                   {formatKstDateTime(transfer.created_at)}
                 </div>
+              </td>
+              <td style={{ padding: '16px' }}>
+                {transfer.processed_at ? (
+                  <div style={{ fontSize: 12, color: t.textSec, fontFamily: "'DM Mono', monospace" }}>
+                    {formatKstDateTime(transfer.processed_at)}
+                    {transfer.status === 'REJECTED' && (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          marginLeft: 6,
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          fontSize: 10,
+                          fontWeight: 600,
+                          fontFamily: 'inherit',
+                          color: '#ef4444',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          verticalAlign: 'middle',
+                        }}
+                      >
+                        반려
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: 12, color: t.textHint, fontFamily: "'DM Mono', monospace" }}>—</span>
+                )}
               </td>
               <td style={{ padding: '16px' }}>
                 <span
