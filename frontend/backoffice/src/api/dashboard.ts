@@ -23,7 +23,6 @@ export interface DashboardActions {
   contacts_unanswered: number;
   rewards_pending_count: number;
   kyc_pending: number;
-  rule_violations_open: number;
   // 양방향 거래 검토 대기(검토 대기·소명 요청)와 그중 처리 기한(3영업일) 초과
   hedge_reviews_open?: number;
   hedge_reviews_overdue?: number;
@@ -88,6 +87,38 @@ export interface DashboardFunds {
   total_withdraw_amount: number;
 }
 
+/** Stage 별 계좌 지표: 챌린지 (상태는 지금 상태, CANCELLED 제외) */
+export interface DashboardChallengeStage {
+  total: number;
+  /** 진행 전 = PENDING */
+  pending: number;
+  /** 진행 중 = ACTIVE·IN_PROGRESS·판정 전 CLOSED */
+  in_progress: number;
+  passed: number;
+  /** 탈락 = FAILED·INACTIVE·BANNED */
+  failed: number;
+  /** 합격 ÷ (합격 + 탈락) × 100, 판정 계좌가 없으면 null */
+  pass_rate: number | null;
+}
+
+/** Stage 별 계좌 지표: 펀디드 (선택 기간에 하루라도 살아 있던 계좌) */
+export interface DashboardFundedStage {
+  total: number;
+  /** 활성 = ACTIVE·PENDING_PAYOUT */
+  active: number;
+  ended: number;
+  /** 활성 ÷ 전체 × 100 */
+  retention_rate: number | null;
+}
+
+export interface DashboardStages {
+  /** 누적 (기간 선택과 상관없음) */
+  challenge_total: DashboardChallengeStage;
+  /** 대회 기간이 선택 기간에 걸친 계좌 */
+  challenge: DashboardChallengeStage;
+  funded: DashboardFundedStage;
+}
+
 export interface DashboardSummary {
   range: DashboardRange;
   start_date: string;
@@ -102,6 +133,7 @@ export interface DashboardSummary {
   members: DashboardMembers;
   accounts: DashboardAccounts;
   funds: DashboardFunds;
+  stages?: DashboardStages;
 }
 
 export interface DashboardSeriesProduct {
