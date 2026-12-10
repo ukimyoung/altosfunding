@@ -79,7 +79,7 @@ export const helpCenterEn: HelpCenterTranslations = {
             {
               id: 's9',
               type: 'p',
-              text: 'In the Deposit window: 1) enter the amount (min 10 USDT), 2) select the network (e.g. TRC-20), 3) send USDT to the address shown, then 4) paste your Transaction ID (TxID) and click Deposit.',
+              text: 'In the Deposit window: 1) enter the amount (min 50 USDT), 2) select the network (e.g. TRC-20), 3) send USDT to the address shown, then 4) paste your Transaction ID (TxID) and click Deposit.',
             },
             {
               id: 's10',

@@ -79,7 +79,7 @@ export const helpCenterKo: HelpCenterTranslations = {
             {
               id: 's9',
               type: 'p',
-              text: '입금 창에서 1) 금액을 입력하고(최소 10 USDT), 2) 네트워크를 선택한 뒤(예: TRC-20), 3) 표시된 주소로 USDT를 보내고, 4) 거래 ID(TxID)를 붙여 넣은 다음 입금을 클릭하세요.',
+              text: '입금 창에서 1) 금액을 입력하고(최소 50 USDT), 2) 네트워크를 선택한 뒤(예: TRC-20), 3) 표시된 주소로 USDT를 보내고, 4) 거래 ID(TxID)를 붙여 넣은 다음 입금을 클릭하세요.',
             },
             {
               id: 's10',
