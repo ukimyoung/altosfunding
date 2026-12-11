@@ -57,6 +57,17 @@ class PermanentJobError(Exception):
     """재시도해도 결과가 같은 오류 (잘못된 payload 등). 바로 FAILED로 끝낸다."""
 
 
+class RetryAt(Exception):
+    """실패로 기록하되 다음 시도를 정해진 시각(run_at)에 한다 (기본 백오프 대신). 시도 횟수 한도는 그대로 따진다.
+
+    예: 장이 닫혀 청산이 안 되면 다음 장 시작 시각으로 미룬다 (mt4.close_all_and_lock).
+    """
+
+    def __init__(self, message: str, run_at: datetime) -> None:
+        super().__init__(message)
+        self.run_at = run_at
+
+
 def handler(kind: str) -> Callable[[Handler], Handler]:
     def register(fn: Handler) -> Handler:
         if kind in _handlers and _handlers[kind] is not fn:
@@ -199,7 +210,9 @@ async def _attempt_row(session: AsyncSession, job: Job) -> JobAttempt | None:
     )
 
 
-async def _finish_failure(session: AsyncSession, job_id: int, error: str, permanent: bool) -> str:
+async def _finish_failure(
+    session: AsyncSession, job_id: int, error: str, permanent: bool, run_at: datetime | None = None
+) -> str:
     job = await session.get(Job, job_id, with_for_update=True, populate_existing=True)
     if job is None or job.status != RUNNING:
         await session.commit()
@@ -213,7 +226,7 @@ async def _finish_failure(session: AsyncSession, job_id: int, error: str, perman
         attempt_status = FAILED
         await _run_failure_handler(session, job, error)
     else:
-        job.status, job.run_at = PENDING, now + retry_delay(job.attempts)
+        job.status, job.run_at = PENDING, max(run_at, now) if run_at is not None else now + retry_delay(job.attempts)
         attempt_status = "RETRY"
     if attempt is not None:
         attempt.status, attempt.error, attempt.finished_at = attempt_status, error[:4000], now
@@ -239,7 +252,10 @@ async def run_job(sessionmaker: async_sessionmaker[AsyncSession], job_id: int) -
             await session.rollback()
             permanent = isinstance(exc, PermanentJobError) or (isinstance(exc, AppError) and exc.status_code < 500)
             error = f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=5)}"
-            status = await _finish_failure(session, job_id, error, permanent)
+            run_at = exc.run_at if isinstance(exc, RetryAt) else None
+            if run_at is not None:
+                error = f"{type(exc).__name__}: {exc} (다음 시도 {run_at:%Y-%m-%d %H:%M:%S} UTC)"
+            status = await _finish_failure(session, job_id, error, permanent, run_at)
             log = logger.error if status == FAILED else logger.warning
             log("작업 실패: id=%s kind=%s → %s (%s)", job_id, kind, status, exc)
             return status

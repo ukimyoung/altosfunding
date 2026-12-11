@@ -26,6 +26,8 @@ export interface DashboardActions {
   // 양방향 거래 검토 대기(검토 대기·소명 요청)와 그중 처리 기한(3영업일) 초과
   hedge_reviews_open?: number;
   hedge_reviews_overdue?: number;
+  // 전량 청산을 기한(5일) 안에 끝내지 못한 계좌 수 (관리자가 MT4에서 직접 닫아야 함)
+  close_failed_accounts?: number;
 }
 
 export interface DashboardRevenueValue {

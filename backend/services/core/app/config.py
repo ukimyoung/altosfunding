@@ -104,6 +104,15 @@ class Settings(BaseSettings):
     mt4_admin_refresh_min_seconds: int = 10
     # MT4 서버 시각의 시간대. 조회 기간(dateFrom/dateTo)을 이 시간대로 보내고, 시간대 없는 응답 시각도 이 시간대로 읽는다.
     mt4_server_timezone: str = "Europe/Athens"
+    # 전량 청산(mt4.close_all_and_lock) 재시도 (2026-12-11 사용자 결정). 장이 닫혀 청산이 안 되면 바로 읽기 전용을 걸고
+    # 다음 장 시작(MT4 서버 시각)에 다시 시도한다. 그 뒤 RETRY_WINDOW 동안 RETRY_INTERVAL 간격, 그래도 안 되면 다음 장으로.
+    mt4_market_open_time: str = "01:05"
+    mt4_close_retry_interval_seconds: int = 300
+    mt4_close_retry_window_seconds: int = 7200
+    # 이 기간 안에 청산하지 못하면 작업을 FAILED로 끝내고 대시보드 '청산 실패 계좌'에 표시한다
+    mt4_close_give_up_days: int = 5
+    # 놓친 계좌 정리 주기(초, 0이면 끔): FAILED·CLOSED인데 MT4 읽기 전용이 아닌 계좌에 전량 청산·잠금 작업을 다시 넣는다
+    mt4_lock_reconcile_seconds: float = 300
     # MT4 연결 확인 (Worker, 2026-12-03 사용자 결정): 이 주기마다 demo·live 서버 시각 API를 한 번씩 부른다.
     mt4_check_seconds: float = 60
     # 연결 실패 알림 메일 받는 주소(쉼표로 구분). 비우면 보내지 않는다 (운영 Worker에만 설정, Sandbox는 같은 MT4 서버라 비움).

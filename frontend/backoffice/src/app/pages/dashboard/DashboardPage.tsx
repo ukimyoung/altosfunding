@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type ElementType, type ReactNode } from "
 import { useNavigate } from "react-router";
 import {
   Activity, ArrowDownCircle, ArrowUpCircle, BadgeCheck, CalendarClock, CheckCircle2, Clock, Gift,
-  MessageCircle, PlayCircle, Server, ShieldAlert, Tag, TrendingDown, TrendingUp, Trophy, Users, Wallet, XCircle,
+  MessageCircle, OctagonAlert, PlayCircle, Server, ShieldAlert, Tag, TrendingDown, TrendingUp, Trophy, Users, Wallet, XCircle,
 } from "lucide-react";
 import type {
   DashboardChallengeStage, DashboardCompetition, DashboardFundedStage, DashboardRange, DashboardRevenueValue, DashboardSeries,
@@ -444,6 +444,10 @@ export function DashboardPage() {
           iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("hedge-review")} t={t} />
         <ActionCard Icon={Gift} count={actions?.rewards_pending_count ?? null} label="리워드 승인 대기"
           iconBg="rgba(124,106,247,0.14)" iconColor="#7C6AF7" onClick={() => go("reward-referral")} t={t} />
+        <ActionCard Icon={OctagonAlert} count={actions ? actions.close_failed_accounts ?? 0 : null} label="청산 실패 계좌"
+          sub={(actions?.close_failed_accounts ?? 0) > 0 ? "MT4에서 직접 청산 필요" : undefined}
+          warn={(actions?.close_failed_accounts ?? 0) > 0}
+          iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("challenge-account")} t={t} />
         <ActionCard Icon={Tag} count={null} label="쿠폰 소진 임박" disabled
           iconBg="rgba(22,163,74,0.12)" iconColor="#16A34A" t={t} />
       </div>
