@@ -17,12 +17,12 @@ import uuid
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import String, and_, cast, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.errors import AppError
-from app.models import Challenge, ChallengeOrder, Mt4AccountIssuedHistory, Product, TradingAccount, User
+from app.models import Challenge, ChallengeOrder, Job, Mt4AccountIssuedHistory, Product, TradingAccount, User
 from app.security import generate_human_code
 from app.services import ib_commission, jobs, mt4, reward_admin, service_control
 from app.services.wallet import KST, USER_WALLET, Line, _change_balance, _post_journal, get_wallet
@@ -46,6 +46,7 @@ PROVISION_JOB = "mt4.provision_challenge_account"
 READ_ONLY_JOB = "mt4.set_read_only"
 # 전량 청산 + 읽기 전용 (룰 위반·대회 종료·펀디드 하루 정지)
 CLOSE_ALL_JOB = "mt4.close_all_and_lock"
+CLOSE_ALL_MAX_ATTEMPTS = 1000
 ISSUED_MAIL_JOB = "notify.challenge_account_issued"
 # 룰 위반으로 FAILED 처리 안내 (account_violated), 챌린지 최종 결과 안내 (challenge_passed / challenge_failed)
 VIOLATION_MAIL_JOB = "notify.account_violated"
@@ -249,12 +250,66 @@ def should_be_read_only(account: TradingAccount, now: datetime | None = None) ->
 
 
 async def enqueue_close_all(session: AsyncSession, account: TradingAccount, reason: str) -> None:
-    """미결 포지션·대기 주문을 모두 청산하고 읽기 전용으로 잠그는 작업 (Worker가 MT4 호출)."""
+    """미결 포지션·대기 주문을 모두 청산하고 읽기 전용으로 잠그는 작업 (Worker가 MT4 호출).
+
+    재시도는 처리기가 장 시간에 맞춰 정하고 기한(MT4_CLOSE_GIVE_UP_DAYS, 기본 5일)으로 끝낸다. 횟수 한도는 넉넉히 둔다.
+    """
     await jobs.enqueue(
         session, CLOSE_ALL_JOB, {"account_id": str(account.id), "reason": reason[:200]},
         dedupe_key=f"closeall:{account.id}", ref_type="trading_account", ref_id=str(account.id), priority=8,
-        max_attempts=8,
+        max_attempts=CLOSE_ALL_MAX_ATTEMPTS,
     )
+
+
+# 놓친 잠금 정리 대상 상태: 대회가 끝났거나(CLOSED) 룰 위반·불합격(FAILED)이면 MT4에서 거래할 수 없어야 한다.
+RECONCILE_LOCK_STATUSES = ("FAILED", "CLOSED")
+RECONCILE_LOCK_LIMIT = 200
+
+
+async def reconcile_locks(session: AsyncSession) -> dict:
+    """놓친 계좌 정리 (Worker, MT4_LOCK_RECONCILE_SECONDS마다, 2026-12-11 사용자 결정).
+
+    FAILED·CLOSED인데 MT4 읽기 전용이 아닌(is_read_only = false) 발급 완료 계좌에 전량 청산·잠금 작업을 다시 넣는다.
+    진행 중인 청산 작업이 있거나, 최근 기한(MT4_CLOSE_GIVE_UP_DAYS) 안에 청산을 포기한(FAILED) 계좌는 넣지 않는다
+    (포기한 계좌는 대시보드 '청산 실패 계좌'로 관리자가 처리한다).
+    """
+    if not settings.risk_enforce:
+        return {"enqueued": 0}
+    since = _now() - timedelta(days=settings.mt4_close_give_up_days)
+    busy = (
+        select(Job.id)
+        .where(
+            Job.kind == CLOSE_ALL_JOB,
+            Job.ref_type == "trading_account",
+            Job.ref_id == cast(TradingAccount.id, String),
+            or_(Job.status.in_((jobs.PENDING, jobs.RUNNING)), and_(Job.status == jobs.FAILED, Job.finished_at >= since)),
+        )
+        .exists()
+    )
+    accounts = list(
+        await session.scalars(
+            select(TradingAccount)
+            .where(
+                TradingAccount.status.in_(RECONCILE_LOCK_STATUSES),
+                TradingAccount.is_read_only.is_(False),
+                TradingAccount.provision_status == DONE,
+                TradingAccount.mt4_login.is_not(None),
+                ~busy,
+            )
+            .order_by(TradingAccount.id)
+            .limit(RECONCILE_LOCK_LIMIT)
+        )
+    )
+    for account in accounts:
+        reason = "challenge closed" if account.status == "CLOSED" else "rule violation"
+        await enqueue_close_all(session, account, reason)
+    await session.commit()
+    if accounts:
+        logger.warning(
+            "잠기지 않은 FAILED·CLOSED 계좌 %d개에 청산·잠금 작업을 다시 넣음: %s",
+            len(accounts), [a.mt4_login for a in accounts],
+        )
+    return {"enqueued": len(accounts)}
 
 
 async def enqueue_read_only(session: AsyncSession, account: TradingAccount, read_only: bool) -> None:
