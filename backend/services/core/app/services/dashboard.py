@@ -12,7 +12,7 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -172,6 +172,7 @@ async def _actions(session: AsyncSession) -> dict:
             ).where(HedgeReview.status.in_(("OPEN", "INFO_REQUESTED")))
         )
     ).one()
+    close_failed = await close_failed_accounts(session)
     return {
         "withdraw_pending_count": withdraw_count or 0,
         "withdraw_pending_amount": as_float(withdraw_amount) or 0.0,
@@ -181,7 +182,23 @@ async def _actions(session: AsyncSession) -> dict:
         "kyc_pending": kyc or 0,
         "hedge_reviews_open": hedge_open or 0,
         "hedge_reviews_overdue": hedge_overdue or 0,
+        "close_failed_accounts": close_failed,
     }
+
+
+async def close_failed_accounts(session: AsyncSession) -> int:
+    """청산 실패 계좌: 전량 청산 작업이 기한(5일) 안에 끝내 실패(FAILED)했고, 그 뒤 성공했거나 진행 중인 청산 작업이 없는 계좌 수.
+    관리자가 MT4에서 직접 포지션을 닫아야 한다 (최근 30일)."""
+    value = await session.scalar(
+        text(
+            "select count(distinct f.ref_id) from core.jobs f "
+            "where f.kind = 'mt4.close_all_and_lock' and f.status = 'FAILED' "
+            "and f.finished_at >= now() - interval '30 days' "
+            "and not exists (select 1 from core.jobs n where n.kind = f.kind and n.ref_id = f.ref_id "
+            "and n.id > f.id and n.status in ('PENDING', 'RUNNING', 'SUCCEEDED'))"
+        )
+    )
+    return int(value or 0)
 
 
 async def _challenge_revenue(session: AsyncSession, start: date, end: date) -> float:

@@ -43,6 +43,7 @@ from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
 from app.services import admin_access, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, trading_rules
+from app.services import challenge_order
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
 from app.services.files import public_base_url
@@ -257,6 +258,14 @@ class Worker:
             loops.append(
                 self._every("trading_rules", settings.risk_seconds, lambda: trading_rules.run(self.sessionmaker))
             )
+            if settings.mt4_lock_reconcile_seconds > 0:
+                # 놓친 계좌 정리: FAILED·CLOSED인데 MT4 읽기 전용이 아닌 계좌에 청산·잠금 작업을 다시 넣는다
+                loops.append(
+                    self._every(
+                        "lock_reconcile", settings.mt4_lock_reconcile_seconds,
+                        lambda: self._session_task(challenge_order.reconcile_locks),
+                    )
+                )
             if settings.hedge_check_seconds > 0:
                 loops.append(
                     self._every("hedge_check", settings.hedge_check_seconds, lambda: hedge_check.run(self.sessionmaker))

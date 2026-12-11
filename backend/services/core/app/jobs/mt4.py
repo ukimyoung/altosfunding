@@ -14,7 +14,8 @@ mt4.provision_challenge_account — 챌린지·데모 계좌 1개 발급 (데모
 mt4.set_read_only — 대회 시작·종료 때 계좌 거래 잠금 해제·잠금 (펀디드 하루 정지 해제 포함)
 mt4.close_all_and_lock — 미결 포지션·대기 주문을 모두 청산하고 읽기 전용으로 잠금 (룰 위반·대회 종료·펀디드 하루 정지).
   MT4는 읽기 전용 계좌를 청산하지 못하므로(400 Trade is disabled) 청산 → 잠금 순서. 이미 잠겨 있으면 잠깐 풀고 청산 후 다시 잠근다.
-  청산 뒤에도 열린 포지션이 남아 있으면 오류로 재시도한다.
+  청산이 실패해도(장 휴식·주말 등) 바로 읽기 전용으로 잠그고, 다음 시도는 market_hours.close_retry_at 시각에 한다.
+  청산 뒤에도 열린 포지션이 남아 있으면 같은 방식으로 다시 시도한다. 5일(MT4_CLOSE_GIVE_UP_DAYS) 넘으면 FAILED.
 notify.challenge_account_issued — 계좌 발급 메일 (계좌 번호·비밀번호)
 notify.account_violated — 룰 위반으로 FAILED 처리 안내 메일
 notify.challenge_result — 챌린지 최종 결과(합격·불합격) 메일
@@ -27,13 +28,14 @@ notify.funded_account_issued — 펀디드 계좌 발급 메일 (funding_account
 import logging
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models import (
     Challenge,
     HedgeReview,
@@ -44,8 +46,9 @@ from app.models import (
     User,
 )
 from app.security import decrypt_text, encrypt_text
+from app.services import challenge as challenge_svc
 from app.services import challenge_order as orders
-from app.services import funded, hedge_review, jobs, mt4, notify
+from app.services import funded, hedge_review, jobs, market_hours, mt4, notify
 from app.services.email import get_email_sender
 
 logger = logging.getLogger(__name__)
@@ -337,21 +340,13 @@ def close_comment(reason: str | None) -> str:
     return (reason.title() if reason else "Rule Violation")[:60]
 
 
-@jobs.handler(orders.CLOSE_ALL_JOB)
-async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
-    account = await session.get(TradingAccount, _account_id(job), with_for_update=True)
-    if account is None:
-        raise jobs.PermanentJobError("계좌가 없습니다.")
-    if account.mt4_login is None or account.provision_status != orders.DONE:
-        return {"skipped": "not_issued"}
-    if not orders.should_be_read_only(account):
-        # 그 사이 거래 가능 상태로 돌아왔으면(예: 하루 정지 해제) 청산하지 않는다.
-        return {"skipped": "stale"}
-    client = mt4.client_for(account.mt4_server)
-    login = account.mt4_login
-    comment = close_comment(job.payload.get("reason"))
-    # MT4는 읽기 전용 계좌의 주문을 API로도 닫지 못한다 (400 "Trade is disabled").
-    # 그래서 먼저 청산하고 나서 잠근다. 이미 잠겨 있으면(지난 시도·대회 종료 잠금 등) 잠깐 풀고 청산한 뒤 다시 잠근다.
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def _close_positions(client: mt4.Mt4Client, account: TradingAccount, login: int, comment: str) -> None:
+    """전량 청산. MT4는 읽기 전용 계좌의 주문을 API로도 닫지 못한다 (400 "Trade is disabled").
+    이미 잠겨 있으면(지난 시도·대회 종료 잠금 등) 잠깐 풀고 청산한 뒤 다시 잠근다 (청산이 실패해도 다시 잠근다)."""
     try:
         await client.close_all(login, comment)
     except mt4.Mt4Error as exc:
@@ -363,6 +358,65 @@ async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
             await client.close_all(login, comment)
         finally:
             await client.set_read_only(login, True)
+
+
+async def _lock_and_retry_later(
+    session: AsyncSession, job: Job, account: TradingAccount, client: mt4.Mt4Client, now: datetime, reason: Exception
+) -> None:
+    """청산이 안 됐을 때: 먼저 읽기 전용으로 잠그고(장이 닫혀 있어도 된다) 다음 시도 시각을 정해 RetryAt을 던진다.
+
+    다음 시도 = 장이 닫혀 있으면 다음 장 시작(MT4 서버 01:05), 열려 있으면 5분 간격 2시간 뒤 다음 장 (market_hours).
+    MT4_CLOSE_GIVE_UP_DAYS(기본 5일)를 넘기면 FAILED로 끝낸다 → 대시보드 '청산 실패 계좌'.
+    """
+    login = account.mt4_login
+    await client.set_read_only(login, True)
+    account.is_read_only = True
+    await session.commit()
+    closures = await challenge_svc.active_holidays(session)
+    retry_at = market_hours.close_retry_at(now, job.created_at, closures)
+    if retry_at > _give_up_at(job):
+        raise jobs.PermanentJobError(
+            f"{settings.mt4_close_give_up_days}일 안에 청산하지 못했습니다 (계좌는 읽기 전용): {reason}"
+        )
+    logger.info(
+        "MT4 %s 계좌 %s 청산 실패 → 읽기 전용으로 잠금, 다음 시도 %s UTC (%s)",
+        account.mt4_server, login, f"{retry_at:%Y-%m-%d %H:%M}", reason,
+    )
+    raise jobs.RetryAt(f"청산 실패, 읽기 전용으로 잠금: {reason}", retry_at)
+
+
+def _give_up_at(job: Job) -> datetime:
+    return job.created_at + timedelta(days=settings.mt4_close_give_up_days)
+
+
+@jobs.handler(orders.CLOSE_ALL_JOB)
+async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
+    """전량 청산 + 읽기 전용 (2026-12-11 사용자 결정 순서).
+
+    1) 청산 시도  2) 결과와 상관없이 읽기 전용  3) 청산이 안 됐으면 다음 시도 예약 (장이 닫힌 동안은 시도하지 않음).
+    """
+    account = await session.get(TradingAccount, _account_id(job), with_for_update=True)
+    if account is None:
+        raise jobs.PermanentJobError("계좌가 없습니다.")
+    if account.mt4_login is None or account.provision_status != orders.DONE:
+        return {"skipped": "not_issued"}
+    if not orders.should_be_read_only(account):
+        # 그 사이 거래 가능 상태로 돌아왔으면(예: 하루 정지 해제) 청산하지 않는다.
+        return {"skipped": "stale"}
+    now = _now()
+    if now > _give_up_at(job):
+        raise jobs.PermanentJobError(f"{settings.mt4_close_give_up_days}일 안에 청산하지 못했습니다.")
+    client = mt4.client_for(account.mt4_server)
+    login = account.mt4_login
+    comment = close_comment(job.payload.get("reason"))
+    try:
+        await _close_positions(client, account, login, comment)
+    except mt4.Mt4Error as exc:
+        if exc.status == 404:
+            raise jobs.PermanentJobError(f"MT4에 계좌가 없습니다: {exc}") from exc
+        await _lock_and_retry_later(session, job, account, client, now, exc)
+    except Exception as exc:  # 타임아웃·연결 오류 등도 먼저 잠그고 다시 시도한다
+        await _lock_and_retry_later(session, job, account, client, now, exc)
     await client.set_read_only(login, True)
     account.is_read_only = True
     await session.commit()
@@ -370,7 +424,9 @@ async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
     # 청산과 잠금 사이에 새로 연 주문이 있으면 다음 시도에서 다시 청산한다.
     left = await client.open_orders(login)
     if left:
-        raise RuntimeError(f"청산 후에도 열린 주문 {len(left)}개 — 다시 시도")
+        await _lock_and_retry_later(
+            session, job, account, client, now, RuntimeError(f"청산 후에도 열린 주문 {len(left)}개")
+        )
     return {"mt4_login": account.mt4_login, "closed": True}
 
 
