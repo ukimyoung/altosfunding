@@ -163,6 +163,10 @@ export interface AccountDetailResponse {
 export interface AccountTradeItem {
   deal_id: number;
   date: string;
+  /** 청산 시각의 거래일 (MT4 서버 날짜 YYYY-MM-DD, 최소 거래일 판정 기준) */
+  trading_date?: string | null;
+  /** 진입 시각의 거래일 (MT4 서버 날짜) */
+  open_trading_date?: string | null;
   symbol: string;
   action: 'BUY' | 'SELL' | 'BALANCE' | string;
   volume: number;

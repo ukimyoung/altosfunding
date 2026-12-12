@@ -146,6 +146,7 @@ def test_collects_trades_balance_and_shows_them(client, admin_headers, buyer, ac
     first = trades["items"][1]
     assert first["action"] == "BUY" and first["profit"] == 120 and first["fee"] == -2.5 and first["swap"] == -0.5
     assert first["price"] == 1.1 and first["close_price"] == 1.101 and first["entry"] == "Out"
+    assert first["trading_date"] == "2026-11-19"
 
     # 다른 회원은 볼 수 없다
     from tests.test_admin_users import _create
@@ -274,3 +275,21 @@ def test_parse_time_and_action(monkeypatch):
     assert [mt4_ingest.action_of(t) for t in ("Buy", "SellStop", "Balance", "Credit", "")] == [
         "BUY", "SELL", "BALANCE", "CREDIT", "OTHER"
     ]
+
+
+def test_trade_out_trading_date_uses_mt4_server_day():
+    """거래 내역의 거래일은 최소 거래일 판정과 같은 MT4 서버 날짜 (한국 날짜 아님)."""
+    from datetime import date
+
+    from app.models import TradingAccountTrade
+
+    # 한국 12-11 06:55 = 서버(아테네) 12-10 23:55 → 거래일 12-10
+    t = TradingAccountTrade(
+        mt4_order=1, action="SELL", is_open=False,
+        open_time=datetime(2026, 12, 9, 21, 30, tzinfo=UTC),  # 서버 12-09 23:30
+        close_time=datetime(2026, 12, 10, 21, 55, 28, tzinfo=UTC),
+    )
+    out = mt4_ingest.trade_out(t)
+    assert out["trading_date"] == date(2026, 12, 10)
+    assert out["open_trading_date"] == date(2026, 12, 9)
+    assert mt4_ingest.trade_out(TradingAccountTrade(mt4_order=2, action="BUY"))["trading_date"] is None

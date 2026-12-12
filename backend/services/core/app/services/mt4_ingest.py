@@ -747,6 +747,8 @@ async def refresh_account(session: AsyncSession, account: TradingAccount, now: d
 
 def trade_out(t: TradingAccountTrade) -> dict:
     """기존 서버 TradeOut과 같은 모양 (웹 거래내역·백오피스 계좌 상세)."""
+    from app.services import trading_rules
+
     return {
         "deal_id": t.mt4_order,
         "date": t.close_time,
@@ -756,6 +758,9 @@ def trade_out(t: TradingAccountTrade) -> dict:
         "price": float(t.open_price or 0),
         "close_price": float(t.close_price) if t.close_price is not None else None,
         "open_time": t.open_time,
+        # 거래일 = MT4 서버 날짜 (최소 거래일 판정과 같은 기준, trading_rules.trading_date)
+        "trading_date": trading_rules.trading_date(t.close_time) if t.close_time else None,
+        "open_trading_date": trading_rules.trading_date(t.open_time) if t.open_time else None,
         "profit": float(t.profit or 0),
         "fee": float(t.commission or 0),
         "commission": float(t.commission or 0),

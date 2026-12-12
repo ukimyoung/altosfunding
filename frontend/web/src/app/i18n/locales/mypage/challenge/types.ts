@@ -154,6 +154,10 @@ export interface ChallengeTranslations {
   colDeal: string;
   colSymbol: string;
   colDate: string;
+  /** 서버 기준 거래일 옆 표시 (최소 거래일 판정 기준) */
+  serverDayTag: string;
+  serverDayHint: string;
+  entryTradingDay: string;
   colTrade: string;
   colEntry: string;
   colVolume: string;

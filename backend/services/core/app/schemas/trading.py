@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date as Date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -294,6 +294,8 @@ class AdminTrade(BaseModel):
     price: float  # 진입가
     close_price: float | None = None
     open_time: datetime | None = None
+    trading_date: Date | None = None  # 청산 시각의 거래일 (MT4 서버 날짜, 최소 거래일 판정 기준)
+    open_trading_date: Date | None = None  # 진입 시각의 거래일 (MT4 서버 날짜)
     profit: float
     fee: float  # 수수료 (commission과 같은 값, 기존 화면 호환)
     commission: float = 0
