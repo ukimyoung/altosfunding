@@ -959,7 +959,7 @@ export function AccountDetailDrawer({
                 <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
                   <colgroup>
                     <col style={{ width: 72 }} />
-                    <col style={{ width: 130 }} />
+                    <col style={{ width: 150 }} />
                     <col style={{ width: 72 }} />
                     <col style={{ width: 72 }} />
                     <col style={{ width: 50 }} />
@@ -971,7 +971,7 @@ export function AccountDetailDrawer({
                     <tr style={{ background: t.surface2, borderBottom: `1px solid ${t.border}` }}>
                       {[
                         'DEAL',
-                        '날짜 / 시간',
+                        '거래일(서버) / 한국 시간',
                         'SYMBOL',
                         'ACTION',
                         'ENTRY',
@@ -1026,13 +1026,28 @@ export function AccountDetailDrawer({
                           </td>
                           <td style={{ padding: '0 8px' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                              <span style={{ fontSize: 11, color: t.textSec }}>
-                                {tradeDate.date}
-                              </span>
+                              {row.trading_date ? (
+                                <span
+                                  style={{ fontSize: 11, color: t.textSec }}
+                                  title="거래일 = MT4 서버 날짜 (최소 거래일 판정 기준)"
+                                >
+                                  {row.trading_date}
+                                  <span style={{ fontSize: 9, color: t.textHint, marginLeft: 4 }}>
+                                    (서버)
+                                  </span>
+                                </span>
+                              ) : null}
+                              {row.trading_date &&
+                                row.open_trading_date &&
+                                row.open_trading_date !== row.trading_date && (
+                                  <span style={{ fontSize: 9, color: t.textHint }}>
+                                    진입 거래일 {row.open_trading_date} (서버)
+                                  </span>
+                                )}
                               <span
                                 style={{ fontSize: 9, color: t.textHint, fontStyle: 'italic' }}
                               >
-                                {tradeDate.time} (GMT+9)
+                                {tradeDate.date} {tradeDate.time} (GMT+9)
                               </span>
                             </div>
                           </td>

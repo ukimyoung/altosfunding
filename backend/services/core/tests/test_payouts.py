@@ -193,11 +193,14 @@ def live_mt4(monkeypatch):
 
 
 def _trade(account_id, order, days_ago):
+    # 서버 거래일 정오(11시 진입·12시 청산)에 둔다: now() 기준이면 MT4 서버 자정 직후 실행 때
+    # 진입·청산이 서로 다른 거래일로 나뉘어 거래일 수가 달라진다.
     run_sql(
         "insert into core.trading_account_trades (account_id, mt4_order, mt4_login, type, action, is_open,"
-        " open_time, close_time) values ($1, $2, $3, 'Buy', 'BUY', false,"
-        " now() - make_interval(days => $4) - interval '1 hour', now() - make_interval(days => $4))",
-        account_id, order, LOGIN, days_ago,
+        " open_time, close_time) select $1, $2, $3, 'Buy', 'BUY', false, noon - interval '1 hour', noon"
+        " from (select (date_trunc('day', now() at time zone $5) - make_interval(days => $4)"
+        " + interval '12 hours') at time zone $5 as noon) d",
+        account_id, order, LOGIN, days_ago, settings.risk_trading_timezone,
     )
 
 
