@@ -150,7 +150,8 @@ async def list_users(
     page: int,
     size: int,
 ) -> tuple[list[UserOut], int]:
-    conditions = [User.status != "WITHDRAWN"] if status != "WITHDRAWN" else []
+    # 탈퇴 회원도 목록에 보인다 (2026-12-12 사용자 요청). 상태 필터 WITHDRAWN이면 탈퇴 회원만.
+    conditions = []
     if keyword and keyword.strip():
         like = f"%{keyword.strip()}%"
         conditions.append(
@@ -162,6 +163,7 @@ async def list_users(
                 User.phone.ilike(like),
                 User.referral_code.ilike(like),
                 User.partner_member_id.ilike(like),
+                User.withdrawn_partner_member_id.ilike(like),
             )
         )
     if status:

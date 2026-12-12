@@ -83,6 +83,7 @@ export function StatusBadge({ status, t }: { status: string; t: Tok }) {
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
+    Withdrawn: { label: '탈퇴', bg: t.surface2, color: t.textHint, border: t.border2 },
   };
   const s = m[status] ?? { label: status, bg: t.surface2, color: t.textHint, border: t.border };
   return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} />;

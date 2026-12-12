@@ -348,6 +348,7 @@ def to_user_out(
         is_email_enabled=user.is_email_enabled,
         created_at=user.created_at,
         last_login_at=user.last_login_at,
+        withdrawn_at=user.withdrawn_at,
         referral_code=user.referral_code,
         referrer_code=referrer_code,
         agreed_to_terms=user.agreed_to_terms,

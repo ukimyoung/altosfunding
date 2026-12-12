@@ -112,6 +112,8 @@ class UserOut(BaseModel):
     pii_masked: bool = False
     # 사전 가입으로 만들어졌고 아직 활성화하지 않은 제휴 계정 (백오피스 '비활성' 라벨)
     is_partner_pending: bool = False
+    # 탈퇴 시각 (status=WITHDRAWN일 때만 값이 있다)
+    withdrawn_at: datetime | None = None
 
 
 class LoginRequest(BaseModel):
