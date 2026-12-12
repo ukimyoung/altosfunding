@@ -30,7 +30,7 @@ import type {
   User,
   UserGrade,
   UserKycStatus,
-  UserStatus,
+  UserListStatus,
 } from '../../../api/user';
 import { Can } from '../../auth/Can';
 
@@ -103,6 +103,9 @@ const mapKycFilterToParam = (status: string): UserKycStatus | undefined => {
 const mapStatus = (user: User) => {
   const normalized = String(user.status ?? '').toUpperCase();
 
+  if (normalized === 'WITHDRAWN') {
+    return 'Withdrawn';
+  }
   if (normalized === 'BANNED') {
     return 'Banned';
   }
@@ -177,7 +180,7 @@ export function MemberListPage() {
   const usersQueryParams = useMemo(
     () => ({
       keyword: search || undefined,
-      status: status === 'all' ? undefined : (status as UserStatus),
+      status: status === 'all' ? undefined : (status as UserListStatus),
       grade: grade === 'all' ? undefined : (grade as UserGrade),
       kyc_status: mapKycFilterToParam(kycStatus),
       user_type:
@@ -434,6 +437,7 @@ export function MemberListPage() {
             { value: 'ACTIVE', label: '활성' },
             { value: 'INACTIVE', label: '비활성' },
             { value: 'BANNED', label: '영구정지' },
+            { value: 'WITHDRAWN', label: '탈퇴' },
           ]}
         />
       </TableFilterBar>

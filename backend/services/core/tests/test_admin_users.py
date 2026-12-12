@@ -197,8 +197,14 @@ def test_admin_withdraw_user(client, admin_headers):
     target = _create(client, admin_headers)
     res = client.post(f"/api/v1/admin/users/{target['id']}/withdraw", headers=admin_headers)
     assert res.json()["status"] == "WITHDRAWN"
-    assert client.get("/api/v1/admin/users", headers=admin_headers).json()["total"] == 1
-    assert client.get("/api/v1/admin/users", headers=admin_headers, params={"status": "WITHDRAWN"}).json()["total"] == 1
+    # 탈퇴 회원도 전체 목록에 보인다 (관리자 1 + 탈퇴 회원 1). 상태 필터 WITHDRAWN이면 탈퇴 회원만.
+    assert client.get("/api/v1/admin/users", headers=admin_headers).json()["total"] == 2
+    res = client.get("/api/v1/admin/users", headers=admin_headers, params={"status": "WITHDRAWN"}).json()
+    assert res["total"] == 1
+    assert res["items"][0]["status"] == "WITHDRAWN" and res["items"][0]["withdrawn_at"]
+    uid = res["items"][0]["uid"]
+    assert client.get("/api/v1/admin/users", headers=admin_headers, params={"keyword": uid}).json()["total"] == 1
+    assert client.get("/api/v1/admin/users", headers=admin_headers, params={"status": "ACTIVE"}).json()["total"] == 1
     assert client.post(f"/api/v1/admin/users/{target['id']}/withdraw", headers=admin_headers).status_code == 409
 
 

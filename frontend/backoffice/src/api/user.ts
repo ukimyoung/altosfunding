@@ -36,6 +36,8 @@ export interface MeResponse {
 }
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'BANNED';
+/** 조회 응답·목록 필터용. 탈퇴(WITHDRAWN)는 탈퇴 처리로만 되며 생성·수정 값으로는 쓰지 않는다. */
+export type UserListStatus = UserStatus | 'WITHDRAWN';
 export type UserGrade = 'NORMAL' | 'VIP';
 export type UserRole = 'USER' | 'ADMIN';
 export type UserLocale = 'en' | 'ko';
@@ -114,7 +116,7 @@ export interface User {
   email: string;
   role: string;
   is_active: boolean;
-  status?: UserStatus | null;
+  status?: UserListStatus | null;
   kyc_status: UserKycStatus | null;
   kyc_reject_reason: string | null;
   kyc_submitted_at: string | null;
@@ -158,11 +160,13 @@ export interface User {
   partner_member_id?: string | null;
   /** 사전 가입으로 만들어졌고 아직 활성화하지 않은 제휴 계정 */
   is_partner_pending?: boolean;
+  /** 탈퇴 시각 (탈퇴 회원만) */
+  withdrawn_at?: string | null;
 }
 
 export interface ListUsersParams {
   keyword?: string | null;
-  status?: UserStatus | null;
+  status?: UserListStatus | null;
   grade?: UserGrade | null;
   kyc_status?: UserKycStatus | null;
   is_active?: boolean | null;
