@@ -69,7 +69,7 @@ async def list_users(
     page: Page = 1,
     size: Size = 20,
 ) -> UserPage:
-    """keyword는 이메일, 회원 번호, 이름, 전화번호, 초대 코드에서 찾는다. 탈퇴 회원은 status=WITHDRAWN일 때만 보인다.
+    """keyword는 이메일, 회원 번호, 이름, 전화번호, 초대 코드에서 찾는다. 탈퇴 회원도 함께 보이고, status=WITHDRAWN이면 탈퇴 회원만 보인다.
 
     user_type: GENERAL=일반 회원(이메일·Google 가입), PARTNER=제휴 회원(제휴사 Member ID 계정, 활성화 전 포함).
     """

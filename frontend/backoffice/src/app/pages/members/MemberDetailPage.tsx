@@ -96,6 +96,7 @@ const getUserType = (grade?: string | null): 'VIP' | 'Normal' =>
 
 const getMemberStatus = (status?: string | null, isActive?: boolean | null) => {
   const normalized = String(status ?? '').toUpperCase();
+  if (normalized === 'WITHDRAWN') return 'Withdrawn';
   if (normalized === 'BANNED') return 'Banned';
   if (normalized === 'INACTIVE') return 'Inactive';
   if (isActive === false) return 'Inactive';
@@ -361,6 +362,7 @@ export function MemberDetailPage() {
     pageSize: responseWithdrawPageSize,
     currentPageItemCount: visibleWithdrawRows.length,
   });
+  const isWithdrawn = String(user?.status ?? '').toUpperCase() === 'WITHDRAWN';
   const memberName = getDisplayName(user);
   const member = {
     name: memberName,
@@ -642,6 +644,7 @@ export function MemberDetailPage() {
                 `Email : ${member.email}`,
                 `가입일: ${member.regDate}`,
                 ...(user?.partner_member_id ? [`제휴사 Member ID : ${user.partner_member_id}`] : []),
+                ...(isWithdrawn ? [`탈퇴일: ${formatMemberDate(user?.withdrawn_at)}`] : []),
               ].map(
                 (info, i) => (
                   <span
@@ -660,6 +663,8 @@ export function MemberDetailPage() {
           </div>
         </div>
         {/* Right: action buttons */}
+        {/* 탈퇴 회원은 상태 변경·탈퇴 처리를 할 수 없다 (서버도 거절) */}
+        {!isWithdrawn && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexShrink: 0 }}>
           {member.status === 'Inactive'
             ? actionBtn('활성 복귀', 'rgba(22,163,74,0.1)', '#16A34A', () =>
@@ -679,6 +684,7 @@ export function MemberDetailPage() {
             t.border2,
           )}
         </div>
+        )}
       </div>
 
       {/* ── 2-col grid ── */}
@@ -703,6 +709,7 @@ export function MemberDetailPage() {
             >
               기본 인적사항
             </span>
+            {!isWithdrawn && (
             <Can perm="member.update">
             <button
               style={{
@@ -721,6 +728,7 @@ export function MemberDetailPage() {
               정보 수정
             </button>
             </Can>
+            )}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
             <MemberReadOnlyField label="이름" value={member.name} t={t} />
@@ -760,6 +768,7 @@ export function MemberDetailPage() {
             >
               보안
             </span>
+            {!isWithdrawn && (
             <Can perm="member.execute">
             <button
               style={{
@@ -778,6 +787,7 @@ export function MemberDetailPage() {
               정보수정
             </button>
             </Can>
+            )}
           </div>
           <SecuritySubTitle title="KYC 인증 현황" hint="솔루션 자동 처리" t={t} />
           <KycReadOnly
