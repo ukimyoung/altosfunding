@@ -15,6 +15,8 @@ from app.models.news import (
     NewsEventType,
     NewsScope,
     NewsScopeSymbol,
+    PayoutNewsCheck,
+    PayoutNewsHit,
 )
 from app.models.manual_email import (
     ManualEmailDraft,
@@ -134,6 +136,8 @@ __all__ = [
     "NewsEventType",
     "NewsScope",
     "NewsScopeSymbol",
+    "PayoutNewsCheck",
+    "PayoutNewsHit",
     "ManualEmailJob",
     "ManualEmailRecipient",
     "Mt4AccountIssuedHistory",
