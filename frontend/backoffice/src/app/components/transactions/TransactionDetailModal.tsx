@@ -8,6 +8,9 @@ import { getWalletStatusBadge, getWalletTypeLabel, isKrwDeposit, isKrwWithdrawal
 import { KrwDepositSection, type KrwApprovalState } from './KrwDepositSection';
 import { KrwWithdrawalSection } from './KrwWithdrawalSection';
 import { useCan } from '../../queries/permissions';
+import type { PayoutApproveMode } from '../../../api/wallet';
+import { usePayoutNewsCheckQuery } from '../../queries/payout';
+import { PayoutNewsCheckSection } from './PayoutNewsCheckSection';
 
 const CUSTOM_REASON = '__custom__';
 
@@ -21,6 +24,7 @@ interface TransactionDetailModalProps {
     txHash?: string,
     krw?: KrwApproval,
     krwWithdrawal?: KrwWithdrawalApproval,
+    payout?: { mode: PayoutApproveMode; note: string | null },
   ) => void | Promise<void>;
   /** reason=한국어, reasonEn=영어(비면 회원에게 한국어가 보인다) */
   onReject?: (requestId: string | number, reason: string, reasonEn: string | null) => void | Promise<void>;
@@ -57,6 +61,14 @@ export function TransactionDetailModal({
     mode === 'approval' && isKrwIn && (transfer.status === 'PENDING' || transfer.status === 'EXPIRED');
   const [krwWithdrawalApproval, setKrwWithdrawalApproval] = useState<KrwWithdrawalApproval | null>(null);
   const krwWithdrawalEditable = mode === 'approval' && isKrwOut && transfer.status === 'REQUESTED';
+  // 펀디드 수익 출금: 뉴스 거래 점검 결과와 승인 방식 (승인(전액) · 거절(계좌 정지) · 걸린 거래 수익 빼고 지급)
+  const isPayout = transfer.source === 'PAYOUT_REQ';
+  const payoutId = isPayout ? Number(transfer.ref_id ?? transfer.id) : null;
+  const newsCheck = usePayoutNewsCheckQuery(payoutId);
+  const excludePreview = newsCheck.data?.exclude_preview ?? null;
+  const canExclude = Boolean(excludePreview?.available);
+  const [payoutMode, setPayoutMode] = useState<PayoutApproveMode>('FULL');
+  const [approveNote, setApproveNote] = useState('');
 
   const t = {
     surface: dark ? '#0F1829' : '#ffffff',
@@ -124,8 +136,9 @@ export function TransactionDetailModal({
     }
   };
 
-  const handleApproveClick = () => {
+  const handleApproveClick = (nextMode: PayoutApproveMode = 'FULL') => {
     if (mode === 'approval') {
+      setPayoutMode(nextMode);
       setShowApproveConfirm(true);
     }
   };
@@ -159,6 +172,7 @@ export function TransactionDetailModal({
         ? { received_krw: krwApproval.received_krw, received_at: krwApproval.received_at }
         : undefined,
       krwWithdrawalEditable && krwWithdrawalApproval ? krwWithdrawalApproval : undefined,
+      isPayout ? { mode: payoutMode, note: approveNote.trim() || null } : undefined,
     );
   };
 
@@ -202,10 +216,23 @@ export function TransactionDetailModal({
           }}
         >
           <div style={{ fontSize: 16, fontWeight: 600, color: t.text, marginBottom: 12 }}>
-            입출금 승인
+            {isPayout ? (payoutMode === 'EXCLUDE_NEWS' ? '걸린 거래 수익 빼고 지급' : '승인 (전액)') : '입출금 승인'}
           </div>
-          <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.6, marginBottom: 24 }}>
-            {krwEditable && krwApproval?.preview ? (
+          <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.6, marginBottom: isPayout ? 16 : 24 }}>
+            {isPayout && payoutMode === 'EXCLUDE_NEWS' && excludePreview ? (
+              <>
+                걸린 거래 이익 {formatUsdMoney(excludePreview.excluded_profit)}를 빼고{' '}
+                <strong style={{ color: '#16A34A' }}>{formatUsdMoney(excludePreview.amount)}</strong>를 지급합니다
+                (전액이면 {formatUsdMoney(excludePreview.full_amount)}). MT4에서는 수익 전액을 차감하고, 뺀 수익은 회수됩니다.
+              </>
+            ) : isPayout ? (
+              <>
+                수익 전액 기준으로 <strong style={{ color: '#16A34A' }}>{formatUsdMoney(Math.abs(transfer.amount))}</strong>를 지급합니다.
+                {newsCheck.data?.current?.status === 'HITS' && (
+                  <span style={{ color: '#DC2626' }}> 뉴스 거래 점검에 걸린 거래가 {newsCheck.data.current.hit_trades_count}건 있습니다.</span>
+                )}
+              </>
+            ) : krwEditable && krwApproval?.preview ? (
               <>
                 받은 금액 ₩{krwApproval.received_krw.toLocaleString('ko-KR')}으로{' '}
                 <strong style={{ color: '#16A34A' }}>
@@ -225,6 +252,19 @@ export function TransactionDetailModal({
               '해당 입출금 요청을 승인하시겠습니까?'
             )}
           </div>
+          {isPayout && (
+            <textarea
+              value={approveNote}
+              onChange={(e) => setApproveNote(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder="메모 (선택, 처리 이력에 남습니다)"
+              style={{
+                width: '100%', boxSizing: 'border-box', padding: '8px 12px', borderRadius: 8, marginBottom: 16,
+                border: `1px solid ${t.border}`, background: t.surface2, color: t.text, fontSize: 13, resize: 'none',
+              }}
+            />
+          )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button
               onClick={() => setShowApproveConfirm(false)}
@@ -296,7 +336,9 @@ export function TransactionDetailModal({
             입출금 반려
           </div>
           <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.6, marginBottom: 24 }}>
-            해당 입출금 요청을 반려하시겠습니까?
+            {isPayout
+              ? '출금을 거절하면 계좌가 정지(INACTIVE)되고 거래 잠금이 유지됩니다. 다시 거래하게 하려면 계좌 관리에서 활성 복귀해야 합니다. 거절하시겠습니까?'
+              : '해당 입출금 요청을 반려하시겠습니까?'}
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button
@@ -358,7 +400,7 @@ export function TransactionDetailModal({
         style={{
           background: t.surface,
           borderRadius: 12,
-          width: 560,
+          width: isPayout ? 760 : 560,
           maxHeight: '90vh',
           overflow: 'hidden',
           display: 'flex',
@@ -680,6 +722,10 @@ export function TransactionDetailModal({
             <DetailField label="일시" value={formatKstDateTime(transfer.created_at)} t={t} />
           </div>
 
+          {isPayout && payoutId != null && (
+            <PayoutNewsCheckSection payoutId={payoutId} t={t} dark={dark} canRecheck={can('payout.approve')} />
+          )}
+
           {/* Reject Section (Approval mode only) */}
           {mode === 'approval' && showRejectSection && (
             <div style={{ marginBottom: 20 }}>
@@ -809,10 +855,30 @@ export function TransactionDetailModal({
                   cursor: 'pointer',
                 }}
               >
-                반려
+                {isPayout ? '거절 (계좌 정지)' : '반려'}
               </button>
+              {isPayout && (
+                <button
+                  onClick={() => handleApproveClick('EXCLUDE_NEWS')}
+                  disabled={!canExclude}
+                  title={canExclude ? undefined : '뉴스 거래 점검에 걸린 이익 거래가 없거나 점검이 끝나지 않았습니다'}
+                  style={{
+                    height: 36,
+                    padding: '0 16px',
+                    borderRadius: 8,
+                    border: canExclude ? '1px solid #D97706' : `1px solid ${t.border}`,
+                    background: 'transparent',
+                    color: canExclude ? '#D97706' : t.textHint,
+                    fontSize: 13,
+                    fontWeight: 500,
+                    cursor: canExclude ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  걸린 거래 수익 빼고 지급
+                </button>
+              )}
               <button
-                onClick={handleApproveClick}
+                onClick={() => handleApproveClick('FULL')}
                 disabled={isApproveConfirmDisabled}
                 style={{
                   height: 36,
@@ -826,7 +892,7 @@ export function TransactionDetailModal({
                   cursor: isApproveConfirmDisabled ? 'not-allowed' : 'pointer',
                 }}
               >
-                승인
+                {isPayout ? '승인 (전액)' : '승인'}
               </button>
             </div>
           )}

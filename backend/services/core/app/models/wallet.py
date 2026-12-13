@@ -240,6 +240,11 @@ class PayoutRequest(Base):
     wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
     journal_entry_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.journal_entries.id"))
     last_error: Mapped[str | None]
+    # 승인 방식 (20261214030000): FULL | EXCLUDE_NEWS(뉴스 거래 점검에 걸린 거래 이익을 빼고 지급)
+    payout_mode: Mapped[str] = mapped_column(server_default="FULL")
+    excluded_profit: Mapped[Decimal] = mapped_column(Money, server_default="0")
+    news_check_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.payout_news_checks.id"))
+    approve_note: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

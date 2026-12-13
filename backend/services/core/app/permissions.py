@@ -128,6 +128,8 @@ class P(StrEnum):
     REJECT_REASON_UPDATE = "reject_reason.update"
     EMERGENCY_VIEW = "emergency.view"
     EMERGENCY_UPDATE = "emergency.update"
+    NEWS_CALENDAR_VIEW = "news_calendar.view"
+    NEWS_CALENDAR_UPDATE = "news_calendar.update"
 
     # 시스템
     SYSTEM_VIEW = "system.view"
@@ -194,6 +196,7 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("reject_reason", "운영 관리", "입출금 관리 · 입출금 반려 사유 관리", ("wallet-reject-reasons",)),
     Resource("fee_setting", "운영 관리", "입출금 관리 · 수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
     Resource("emergency", "운영 관리", "긴급 점검(결제·입금·출금 차단)", ("emergency-maintenance",)),
+    Resource("news_calendar", "운영 관리", "뉴스 발표 일정(펀디드 뉴스 거래 점검)", ("news-calendar",)),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
     Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
     Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),

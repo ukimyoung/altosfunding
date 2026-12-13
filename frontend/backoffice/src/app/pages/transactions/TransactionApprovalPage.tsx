@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { WalletTransaction } from '../../../api/wallet';
 import { TransactionDetailModal } from '../../components/transactions/TransactionDetailModal';
+import { newsCheckBadge } from '../../components/transactions/PayoutNewsCheckSection';
+import { apiErrorMessage } from '../../../api/affiliate';
 import { Toast } from '../../components/shared/Toast';
 import { NewItemsBanner, RefreshButton, useNewItemsWatch } from '../../components/shared/RefreshControls';
 import { useAppShell } from '../../layouts/AppShell';
@@ -419,6 +421,19 @@ export function TransactionApprovalPage() {
                     <span style={{ fontSize: 13, color: isKrw(transfer) ? '#2563EB' : t.textSec }}>
                       {getWalletTypeLabel(transfer)}
                     </span>
+                    {(() => {
+                      const badge = newsCheckBadge(transfer.news_check);
+                      return badge ? (
+                        <div
+                          style={{
+                            display: 'inline-block', marginTop: 4, padding: '1px 8px', borderRadius: 10,
+                            fontSize: 11, fontWeight: 600, color: badge.color, background: badge.bg,
+                          }}
+                        >
+                          {badge.label}
+                        </div>
+                      ) : null;
+                    })()}
                     {isKrwDeposit(transfer) && (
                       <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
                         송금인 {transfer.sender_name || '—'}
@@ -560,7 +575,7 @@ export function TransactionApprovalPage() {
           dark={dark}
           mode="approval"
           onClose={() => setSelectedTransfer(null)}
-          onApprove={async (requestId, txHash, krw, krwWithdrawal) => {
+          onApprove={async (requestId, txHash, krw, krwWithdrawal, payout) => {
             try {
               if (isKrwWithdrawal(selectedTransfer)) {
                 await approveWithdrawalMutation.mutateAsync({ requestId, krw: krwWithdrawal });
@@ -573,7 +588,11 @@ export function TransactionApprovalPage() {
                 }
 
                 if (selectedTransfer.source === 'PAYOUT_REQ') {
-                  await approvePayoutMutation.mutateAsync(getPayoutId(selectedTransfer, requestId));
+                  await approvePayoutMutation.mutateAsync({
+                    payoutId: getPayoutId(selectedTransfer, requestId),
+                    mode: payout?.mode ?? 'FULL',
+                    note: payout?.note ?? null,
+                  });
                 } else {
                   await approveWithdrawalMutation.mutateAsync({
                     requestId,
@@ -585,8 +604,8 @@ export function TransactionApprovalPage() {
               }
               setSelectedTransfer(null);
               setToast({ message: '승인이 완료되었습니다.', type: 'success' });
-            } catch {
-              setToast({ message: '승인 처리에 실패했습니다.', type: 'warning' });
+            } catch (error) {
+              setToast({ message: apiErrorMessage(error, '승인 처리에 실패했습니다.'), type: 'warning' });
             }
           }}
           onReject={async (requestId, reason, reasonEn) => {

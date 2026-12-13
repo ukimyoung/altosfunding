@@ -1,7 +1,7 @@
 """펀디드 수익 출금(Payout) — 회원 API 스키마 (웹 frontend/web/src/api/payouts.ts·accounts.ts 계약)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -87,6 +87,88 @@ class FundingSummary(BaseModel):
 # ── 관리자: 펀디드 출금이력 ─────────────────────────────────
 
 
+class PayoutNewsCheckSummary(BaseModel):
+    """뉴스 거래 점검 요약 (WAITING=점검 대기, CLEAN=걸린 거래 없음, HITS=걸린 거래 있음)."""
+
+    id: int
+    status: str
+    complete: bool | None = None
+    hit_trades_count: int = 0
+    hit_profit: float = 0
+    checked_at: datetime | None = None
+
+
+class PayoutNewsHitOut(BaseModel):
+    mt4_order: int
+    symbol: str | None = None
+    symbol_base: str
+    trade_type: str | None = None
+    volume: float | None = None
+    leg: str = Field(description="OPEN(진입 체결) | CLOSE(청산 체결)")
+    exec_time: datetime
+    close_reason: str | None = None
+    trade_profit: float = Field(description="그 거래의 순손익 (손익+수수료+스왑)")
+    event_id: int
+    event_type_code: str | None = None
+    event_name: str | None = None
+    scope_code: str | None = None
+    scheduled_at: datetime
+    offset_seconds: int = Field(description="체결 시각 − 발표 시각 (초, 음수 = 발표 전)")
+
+
+class PayoutNewsCheckOut(PayoutNewsCheckSummary):
+    payout_request_id: int
+    period_from: datetime
+    period_to: datetime
+    before_seconds: int
+    after_seconds: int
+    incomplete_reasons: list[dict] = Field(default_factory=list)
+    events_count: int = 0
+    trades_count: int = 0
+    hits_count: int = 0
+    unmapped_symbols: list[str] = Field(default_factory=list)
+    empty_weeks: list[date] = Field(default_factory=list)
+    unconfirmed_weeks: list[date] = Field(default_factory=list)
+    trades_synced_at: datetime | None = None
+    is_current: bool
+    requested_by_email: str | None = None
+    request_reason: str | None = None
+    last_error: str | None = None
+    created_at: datetime
+    hits: list[PayoutNewsHitOut] = Field(default_factory=list)
+
+
+class PayoutExcludePreview(BaseModel):
+    """'걸린 거래 수익 빼고 지급' 미리 계산 (걸린 거래 중 이익 난 거래의 순손익 합계를 뺌)."""
+
+    gross_profit: float
+    excluded_profit: float
+    payable_profit: float
+    profit_split_pct: float
+    trader_share: float
+    amount: float
+    full_amount: float = Field(description="승인(전액) 때 실지급액")
+    available: bool = Field(description="뺀 뒤 지급할 금액이 남는지")
+
+
+class PayoutNewsCheckDetail(BaseModel):
+    exclude_preview: PayoutExcludePreview | None = None
+    payout_mode: str = "FULL"
+    excluded_profit: float = 0
+    approve_note: str | None = None
+    current: PayoutNewsCheckOut | None = None
+    previous: list[PayoutNewsCheckOut] = Field(default_factory=list)
+
+
+class PayoutApproveIn(BaseModel):
+    mode: str = Field(default="FULL", description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래 수익 빼고 지급")
+    note: str | None = Field(default=None, max_length=500, description="관리자 메모 (상태 이력에 남음)")
+
+
+class PayoutNewsRecheckIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class AdminPayoutOut(PayoutOut):
     user_uid: str | None = None
     product_name: str | None = None
@@ -98,6 +180,10 @@ class AdminPayoutOut(PayoutOut):
     mt4_deducted_at: datetime | None = None
     last_error: str | None = None
     updated_at: datetime | None = None
+    payout_mode: str = Field(default="FULL", description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래 수익 빼고 지급")
+    excluded_profit: float = 0
+    approve_note: str | None = None
+    news_check: PayoutNewsCheckSummary | None = None
 
 
 class AdminPayoutPage(BaseModel):

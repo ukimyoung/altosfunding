@@ -14,6 +14,7 @@ import {
 import type {
   KrwApproval,
   ListPendingWalletRequestsParams,
+  PayoutApproveMode,
   ListWalletRequestHistoryParams,
   WalletRequestHistoryTotalsParams,
   WalletRequestsSummaryParams,
@@ -151,8 +152,9 @@ export function useRejectWithdrawalRequestMutation() {
 }
 
 export function useApprovePayoutRequestMutation() {
-  return useWalletRequestActionMutation((payoutId: string | number) =>
-    approvePayoutRequest(payoutId),
+  return useWalletRequestActionMutation(
+    ({ payoutId, mode, note }: { payoutId: string | number; mode?: PayoutApproveMode; note?: string | null }) =>
+      approvePayoutRequest(payoutId, { mode, note }),
   );
 }
 

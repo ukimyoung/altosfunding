@@ -17,6 +17,8 @@ import {
   TableFilterBar,
 } from '../../components/shared/TableFilters';
 import { useAppShell } from '../../layouts/AppShell';
+import { PayoutNewsCheckSection, newsCheckBadge } from '../../components/transactions/PayoutNewsCheckSection';
+import { useCan } from '../../queries/permissions';
 import {
   useAdminPayoutQuery,
   useAdminPayoutSummaryQuery,
@@ -356,13 +358,22 @@ export function FundedPayoutHistoryPage() {
                 >
                   {badge.label}
                 </span>
+                {(() => {
+                  const news = newsCheckBadge(row.news_check);
+                  return news ? (
+                    <div style={{ marginTop: 4, fontSize: 11, fontWeight: 600, color: news.color, whiteSpace: 'nowrap' }}>{news.label}</div>
+                  ) : null;
+                })()}
+                {row.payout_mode === 'EXCLUDE_NEWS' && (
+                  <div style={{ marginTop: 2, fontSize: 11, color: t.textSec, whiteSpace: 'nowrap' }}>걸린 거래 수익 뺌</div>
+                )}
               </td>
             </>
           );
         }}
       />
 
-      {selectedId != null && <PayoutDetailModal payoutId={selectedId} onClose={() => setSelectedId(null)} t={t} />}
+      {selectedId != null && <PayoutDetailModal payoutId={selectedId} onClose={() => setSelectedId(null)} t={t} dark={dark} />}
     </div>
   );
 }
@@ -404,8 +415,9 @@ const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   BANNED: '영구정지 (BANNED)',
 };
 
-function PayoutDetailModal({ payoutId, onClose, t }: { payoutId: number; onClose: () => void; t: Tokens }) {
+function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; onClose: () => void; t: Tokens; dark: boolean }) {
   const { data, isLoading, isError } = useAdminPayoutQuery(payoutId);
+  const { can } = useCan();
   const mono = "'DM Mono', monospace";
 
   const field = (label: string, value: ReactNode, color?: string) => (
@@ -437,7 +449,7 @@ function PayoutDetailModal({ payoutId, onClose, t }: { payoutId: number; onClose
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 560,
+          width: 760,
           maxHeight: '88vh',
           overflowY: 'auto',
           background: t.surface,
@@ -513,12 +525,24 @@ function PayoutDetailModal({ payoutId, onClose, t }: { payoutId: number; onClose
                 '금액',
                 <>
                   {field('수익 (분배 전)', formatUsdMoney(data.gross_profit))}
-                  {field(`트레이더 몫 (${data.profit_split_pct}%)`, formatUsdMoney(data.trader_share))}
+                  {data.payout_mode === 'EXCLUDE_NEWS' &&
+                    field('뺀 수익 (뉴스 거래, 회수)', `−${formatUsdMoney(data.excluded_profit ?? 0)}`, '#DC2626')}
+                  {field(
+                    `트레이더 몫 (${data.payout_mode === 'EXCLUDE_NEWS' ? '뺀 뒤 수익 × ' : ''}${data.profit_split_pct}%)`,
+                    formatUsdMoney(data.trader_share),
+                  )}
                   {field('수수료', formatUsdMoney(data.fee))}
                   {field('지급액 (통합 지갑)', formatUsdMoney(data.amount), '#16A34A')}
                   {field('회사 몫', formatUsdMoney(data.company_share))}
                 </>,
               )}
+
+              <PayoutNewsCheckSection
+                payoutId={payoutId}
+                t={t}
+                dark={dark}
+                canRecheck={can('payout.approve') && ['REQUESTED', 'FAILED'].includes(data.status)}
+              />
 
               {section(
                 '계좌',

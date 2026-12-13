@@ -6,6 +6,18 @@ from app.models.email_template import EmailLog, EmailTemplate, EmailTemplateCont
 from app.models.faq import Faq, FaqCategory
 from app.models.job import Job, JobAttempt, WorkerHeartbeat
 from app.models.marketing_popup import MarketingPopup
+from app.models.news import (
+    NewsCalendarImport,
+    NewsCalendarWeek,
+    NewsEvent,
+    NewsEventAlias,
+    NewsEventHistory,
+    NewsEventType,
+    NewsScope,
+    NewsScopeSymbol,
+    PayoutNewsCheck,
+    PayoutNewsHit,
+)
 from app.models.manual_email import (
     ManualEmailDraft,
     ManualEmailJob,
@@ -116,6 +128,16 @@ __all__ = [
     "LoginHistory",
     "ManualEmailDraft",
     "MarketingPopup",
+    "NewsCalendarImport",
+    "NewsCalendarWeek",
+    "NewsEvent",
+    "NewsEventAlias",
+    "NewsEventHistory",
+    "NewsEventType",
+    "NewsScope",
+    "NewsScopeSymbol",
+    "PayoutNewsCheck",
+    "PayoutNewsHit",
     "ManualEmailJob",
     "ManualEmailRecipient",
     "Mt4AccountIssuedHistory",
