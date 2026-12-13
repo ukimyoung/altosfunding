@@ -18,7 +18,11 @@ export interface TestimonialItem {
 
 export interface AccountTooltips {
   profitTarget: string;
+  /** 펀딩 단계 수익 목표 */
+  fundedProfitTarget: string;
   maxDrawdownEod: string;
+  /** 펀딩 단계 최대 낙폭(EOD) */
+  fundedMaxDrawdownEod: string;
   dailyLossLimit: string;
   /** 최소 거래일 (룰셋) */
   minTradingDays: string;
