@@ -31,16 +31,39 @@ def _sched(**extra):
 
 
 def test_next_start_skips_weekend_and_holiday():
-    s = _sched()
-    # 2026-11-20은 금요일. 다음 시작은 토·일을 건너뛰고 월요일 22:00.
-    last = SimpleNamespace(start_at=_utc(2026, 11, 20, 22), end_at=_utc(2026, 11, 23, 21))
-    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 21), []) == _utc(2026, 11, 23, 22)
-    # 월요일이 휴장일이면 화요일
-    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 21), _day(2026, 11, 23)) == _utc(2026, 11, 24, 22)
-    # 휴장일 제외를 끄면 토요일에도 시작
-    assert svc.compute_next_start_at(_sched(exclude_holiday=False), last, _utc(2026, 11, 21), []) == _utc(
-        2026, 11, 21, 22
-    )
+    # 실제 스케줄처럼 23:00 UTC 시작(KST 08:00). 주말은 MT4 서버 시각(Europe/Athens) 기준.
+    s = _sched(start_time=time(23, 0), end_time=time(21, 55))
+    # 2026-11-19(목) 23:00 UTC 시작 → 금 23:00 UTC는 서버 토요일 01:00, 토 23:00 UTC는 서버 일요일이라 건너뛰고
+    # 일요일 23:00 UTC(서버 월요일 01:00, KST 월 08:00)에 시작
+    last = SimpleNamespace(start_at=_utc(2026, 11, 19, 23), end_at=_utc(2026, 11, 26, 21, 55))
+    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 20), []) == _utc(2026, 11, 22, 23)
+    # 일요일(UTC) 하루가 휴장 기간이면 다음 서버 평일인 월요일 23:00 UTC
+    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 20), _day(2026, 11, 22)) == _utc(2026, 11, 23, 23)
+    # 휴장일 제외를 끄면 금요일 23:00 UTC에도 시작
+    off = _sched(start_time=time(23, 0), exclude_holiday=False)
+    assert svc.compute_next_start_at(off, last, _utc(2026, 11, 20), []) == _utc(2026, 11, 20, 23)
+
+
+def test_weekend_uses_mt4_server_time():
+    """2026-12-13 사용자 지적: 장은 일요일 23:00 UTC(겨울)부터 열린다. KST 월 08:00 대회가 화요일로 밀리면 안 된다."""
+    # 일요일 23:00 UTC = 서버 월요일 01:00 → 거래 가능, 금요일 23:00 UTC = 서버 토요일 01:00 → 주말
+    assert svc.is_trading_time(_utc(2026, 12, 13, 23), [])
+    assert not svc.is_trading_time(_utc(2026, 12, 18, 23), [])
+    # 금요일 21:55 UTC(서버 23:55)는 아직 금요일
+    assert svc.is_trading_time(_utc(2026, 12, 18, 21, 55), [])
+    # 서머타임(서버 UTC+3)에도 일요일 23:00 UTC는 서버 월요일 02:00
+    assert svc.is_trading_time(_utc(2026, 7, 5, 23), [])
+
+    s = _sched(duration_days=5, start_time=time(23, 0), end_time=time(21, 55))
+    # 12-11(금) 23:00 UTC(KST 토 08:00)에 시작한 직전 대회 다음은 12-13(일) 23:00 UTC = KST 12-14(월) 08:00
+    last = SimpleNamespace(start_at=_utc(2026, 12, 11, 23), end_at=_utc(2026, 12, 18, 21, 55))
+    start = svc.compute_next_start_at(s, last, _utc(2026, 12, 12), [])
+    assert start == _utc(2026, 12, 13, 23)
+    # 5 거래일 → 12-18(금) 21:55 UTC = KST 12-19(토) 06:55
+    assert svc.compute_end_at(s, start, []) == _utc(2026, 12, 18, 21, 55)
+    # 목요일 23:00 UTC 시작(KST 금 08:00) 다음 날은 금요일 23:00 UTC(서버 토요일)라 일요일 23:00 UTC로
+    thu = SimpleNamespace(start_at=_utc(2026, 12, 17, 23), end_at=_utc(2026, 12, 24, 21, 55))
+    assert svc.compute_next_start_at(s, thu, _utc(2026, 12, 18), []) == _utc(2026, 12, 20, 23)
 
 
 def test_end_counts_trading_days():
@@ -54,17 +77,16 @@ def test_end_counts_trading_days():
 
 
 def test_interval_zero_starts_after_previous_end():
-    last = SimpleNamespace(start_at=_utc(2026, 11, 16, 22), end_at=_utc(2026, 11, 20, 21))
-    # 금요일 21:00에 끝나면 같은 날 22:00에 다음 회차 시작
-    assert svc.compute_next_start_at(_sched(interval_days=0), last, _utc(2026, 11, 17), []) == _utc(2026, 11, 20, 22)
-    # 그날이 휴장일이면 다음 영업일(월요일)
-    holidays = _day(2026, 11, 20)
-    assert svc.compute_next_start_at(_sched(interval_days=0), last, _utc(2026, 11, 17), holidays) == (
-        _utc(2026, 11, 23, 22)
-    )
+    last = SimpleNamespace(start_at=_utc(2026, 11, 12, 23), end_at=_utc(2026, 11, 19, 21, 55))
+    s = _sched(interval_days=0, start_time=time(23, 0), end_time=time(21, 55))
+    # 목요일 21:55 UTC에 끝나면 같은 날 23:00 UTC(서버 금요일 01:00)에 다음 회차 시작
+    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 17), []) == _utc(2026, 11, 19, 23)
+    # 그날이 휴장일이면 다음 서버 평일: 금 23:00 UTC는 서버 토요일이므로 일요일 23:00 UTC
+    holidays = _day(2026, 11, 19)
+    assert svc.compute_next_start_at(s, last, _utc(2026, 11, 17), holidays) == _utc(2026, 11, 22, 23)
     # start_time이 종료 시각보다 이르면 다음 날로
     early = _sched(interval_days=0, start_time=time(9, 0), exclude_holiday=False)
-    assert svc.compute_next_start_at(early, last, _utc(2026, 11, 17), []) == _utc(2026, 11, 21, 9)
+    assert svc.compute_next_start_at(early, last, _utc(2026, 11, 17), []) == _utc(2026, 11, 20, 9)
 
 
 def test_holiday_period_uses_time_of_day():
