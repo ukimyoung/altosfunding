@@ -31,7 +31,7 @@ export const startNewChallengeKo: StartNewChallengeTranslations = {
   paymentComingSoonMsg: '챌린지 결제 기능은 곧 제공될 예정입니다.',
   tooltips: {
     profitTarget: '챌린지 단계를 통과하기 위해 달성해야 하는 목표 수익금입니다.',
-    fundedProfitTarget: '펀디드 단계에서는 달성해야 하는 목표 수익금입니다.',
+    fundedProfitTarget: '펀디드 단계에서 달성해야 하는 목표 수익금입니다.',
     maxDrawdownEod: '매 거래일 장 마감(EOD) 평가금액으로 판정하는 최대 허용 손실폭입니다. 실시간 미적용으로 장중에 일시적으로 최대 낙폭 금액 이상 손실시에도 위반이 아닙니다.',
     fundedMaxDrawdownEod: '매 거래일 장 마감(EOD) 평가금액으로 판정하는 최대 허용 손실폭입니다. 실시간 적용으로 장중에도 최대 낙폭 금액 이상 손실시 위반입니다.',
     dailyLossLimit: '하루 동안 허용되는 최대 손실 한도입니다.',
