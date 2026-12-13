@@ -336,7 +336,7 @@ export function AlphaAccountSizes() {
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <span className="inline-flex items-center gap-1.5 text-gray-400 text-sm shrink-0">
-                            <InfoTooltip content={TT.profitTarget} />
+                            <InfoTooltip content={TT.fundedProfitTarget} />
                             {L.profitTarget}
                           </span>
                           <span className="text-white text-sm font-bold text-right">
@@ -345,7 +345,7 @@ export function AlphaAccountSizes() {
                         </div>
                         <div className="flex items-start justify-between gap-3">
                           <span className="inline-flex items-center gap-1.5 text-gray-400 text-sm shrink-0">
-                            <InfoTooltip content={TT.maxDrawdownEod} />
+                            <InfoTooltip content={TT.fundedMaxDrawdownEod} />
                             {L.maxDrawdownEod}
                           </span>
                           <span className="text-white text-sm font-bold text-right">{tier.fundedStage.maxDrawdown ?? L.none}</span>
