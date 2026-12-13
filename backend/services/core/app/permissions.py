@@ -196,8 +196,7 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("reject_reason", "운영 관리", "입출금 관리 · 입출금 반려 사유 관리", ("wallet-reject-reasons",)),
     Resource("fee_setting", "운영 관리", "입출금 관리 · 수익 분배 / 출금 조건 설정", ("profit-split-settings",)),
     Resource("emergency", "운영 관리", "긴급 점검(결제·입금·출금 차단)", ("emergency-maintenance",)),
-    # 메뉴(news-calendar)는 2단계 백오피스 화면에서 붙인다.
-    Resource("news_calendar", "운영 관리", "뉴스 발표 일정(펀디드 뉴스 거래 점검)", ()),
+    Resource("news_calendar", "운영 관리", "뉴스 발표 일정(펀디드 뉴스 거래 점검)", ("news-calendar",)),
     Resource("system", "시스템", "시스템 설정(지원 언어·Worker 상태)", ("supported-languages",)),
     Resource("admin_role", "시스템", "권한 관리", ("admin-roles",)),
     Resource("admin_account", "시스템", "관리자 계정", ("admin-accounts",)),

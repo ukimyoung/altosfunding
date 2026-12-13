@@ -37,6 +37,7 @@ import {
   UserCog,
   ScrollText,
   OctagonAlert,
+  Newspaper,
   Megaphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -188,6 +189,7 @@ export const NAV: NavSection[] = [
           { id: 'profit-split-settings', label: '수익 분배 / 출금 조건 설정' },
         ],
       },
+      { id: 'news-calendar', label: '뉴스 발표 일정', icon: Newspaper },
       { id: 'emergency-maintenance', label: '긴급 점검', icon: OctagonAlert },
     ],
   },
@@ -271,6 +273,7 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'krw-deposit-settings': 'krw_setting.view',
   'crypto-settings': 'crypto_setting.view',
   'wallet-reject-reasons': 'reject_reason.view',
+  'news-calendar': 'news_calendar.view',
   'emergency-maintenance': 'emergency.view',
   'supported-languages': 'system.view',
   'admin-roles': 'admin_role.view',
@@ -338,6 +341,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'krw-deposit-settings': { parts: ['운영 관리', '입출금 관리', '원화 입출금 설정'] },
   'crypto-settings': { parts: ['운영 관리', '입출금 관리', '암호화폐 입출금 설정'] },
   'wallet-reject-reasons': { parts: ['운영 관리', '입출금 관리', '입출금 반려 사유 관리'] },
+  'news-calendar': { parts: ['운영 관리', '뉴스 발표 일정'] },
   'emergency-maintenance': { parts: ['운영 관리', '긴급 점검'] },
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: { parts: ['지원', 'FAQ'] },
@@ -401,6 +405,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'krw-deposit-settings': '/krw-deposit-settings',
   'crypto-settings': '/crypto-settings',
   'wallet-reject-reasons': '/wallet-reject-reasons',
+  'news-calendar': '/news-calendar',
   'emergency-maintenance': '/emergency-maintenance',
   // 출시 시점 제외 faq, inquiry, review, promotions
   // faq: '/faq',
