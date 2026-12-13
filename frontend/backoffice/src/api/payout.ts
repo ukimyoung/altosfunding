@@ -1,4 +1,7 @@
 import api from './axios';
+import type { PayoutNewsCheckSummary } from './wallet';
+
+export type { PayoutNewsCheckSummary };
 
 // 재무/정산 > 펀디드 출금이력 (펀디드 계좌 수익 출금 신청 전체)
 // 승인·거절은 입출금 승인 관리 화면(Payout 유형)에서 한다.
@@ -32,6 +35,10 @@ export interface AdminPayout {
   mt4_deducted_at: string | null;
   last_error: string | null;
   created_at: string;
+  payout_mode?: 'FULL' | 'EXCLUDE_NEWS' | string;
+  excluded_profit?: number;
+  approve_note?: string | null;
+  news_check?: PayoutNewsCheckSummary | null;
 }
 
 export interface AdminPayoutHistory {
@@ -92,3 +99,79 @@ export const getAdminPayout = async (payoutId: number) => {
   const response = await api.get<AdminPayoutDetail>(`/v1/admin/payouts/${payoutId}`);
   return response.data;
 };
+
+// ── 뉴스 거래 점검 (펀디드 출금 신청 때 발표 전후 거래 점검, 2026-12-14) ──
+
+export interface PayoutNewsHit {
+  mt4_order: number;
+  symbol: string | null;
+  symbol_base: string;
+  trade_type: string | null;
+  volume: number | null;
+  leg: 'OPEN' | 'CLOSE';
+  exec_time: string;
+  close_reason: string | null;
+  trade_profit: number;
+  event_id: number;
+  event_type_code: string | null;
+  event_name: string | null;
+  scope_code: string | null;
+  scheduled_at: string;
+  offset_seconds: number;
+}
+
+export interface PayoutNewsIncompleteReason {
+  code: 'TRADES_NOT_SYNCED' | 'UNMAPPED_SYMBOLS' | 'TIME_UNKNOWN_EVENTS' | 'EMPTY_WEEKS' | string;
+  message: string;
+  symbols?: string[];
+  weeks?: string[];
+  events?: { id: number; name: string; date: string }[];
+}
+
+export interface PayoutNewsCheck extends PayoutNewsCheckSummary {
+  payout_request_id: number;
+  period_from: string;
+  period_to: string;
+  before_seconds: number;
+  after_seconds: number;
+  incomplete_reasons: PayoutNewsIncompleteReason[];
+  events_count: number;
+  trades_count: number;
+  hits_count: number;
+  unmapped_symbols: string[];
+  empty_weeks: string[];
+  unconfirmed_weeks: string[];
+  trades_synced_at: string | null;
+  is_current: boolean;
+  requested_by_email: string | null;
+  request_reason: string | null;
+  last_error: string | null;
+  created_at: string;
+  hits: PayoutNewsHit[];
+}
+
+export interface PayoutExcludePreview {
+  gross_profit: number;
+  excluded_profit: number;
+  payable_profit: number;
+  profit_split_pct: number;
+  trader_share: number;
+  amount: number;
+  full_amount: number;
+  available: boolean;
+}
+
+export interface PayoutNewsCheckDetail {
+  exclude_preview: PayoutExcludePreview | null;
+  payout_mode: 'FULL' | 'EXCLUDE_NEWS' | string;
+  excluded_profit: number;
+  approve_note: string | null;
+  current: PayoutNewsCheck | null;
+  previous: PayoutNewsCheck[];
+}
+
+export const getPayoutNewsCheck = async (payoutId: number) =>
+  (await api.get<PayoutNewsCheckDetail>(`/v1/admin/payouts/${payoutId}/news-check`)).data;
+
+export const recheckPayoutNews = async (payoutId: number, reason?: string | null) =>
+  (await api.post<PayoutNewsCheckDetail>(`/v1/admin/payouts/${payoutId}/news-check/recheck`, { reason: reason || null })).data;
