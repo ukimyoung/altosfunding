@@ -5,7 +5,9 @@
 - 다음 회차 시작 = 직전 회차 시작일 + interval_days 일의 start_time (UTC).
   interval_days가 0이면 직전 회차 종료일의 start_time (종료 뒤 바로 시작).
 - 종료 = 시작일 + duration_days 일의 end_time (UTC).
-- exclude_holiday가 켜져 있으면 주말(토·일, UTC)과 휴장 기간을 건너뛴다.
+- exclude_holiday가 켜져 있으면 주말과 휴장 기간을 건너뛴다. 주말은 MT4 서버 시각(MT4_SERVER_TIMEZONE,
+  Europe/Athens)의 토·일이다 (2026-12-13 사용자 결정). 장은 서버 월요일 0시(겨울 일요일 22:00 UTC)에 열리고
+  서버 토요일 0시(겨울 금요일 22:00 UTC)에 닫히므로, 일요일 23:00 UTC 시작은 평일, 금요일 23:00 UTC 시작은 주말이다.
   시작 시각이 주말·휴장 기간에 걸리면 다음 영업일 같은 시각으로 미룬다.
   진행 기간(일)은 그날 종료 시각이 주말·휴장 기간이 아닌 날만 센다.
 - 회차 번호({seq})는 스케줄의 created_count + 1.
@@ -26,6 +28,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeSchedule, Holiday, Product, Ruleset
 from app.security import generate_human_code
 from app.services import challenge_order
+from app.services.market_hours import server_zone
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +46,8 @@ Closures = list[tuple[datetime, datetime]]
 
 
 def is_trading_time(value: datetime, holidays: Closures) -> bool:
-    """value가 평일(UTC)이고 어떤 휴장 기간에도 들지 않으면 True."""
-    return value.weekday() < 5 and not any(start <= value < end for start, end in holidays)
+    """value가 MT4 서버 시각으로 평일이고 어떤 휴장 기간에도 들지 않으면 True."""
+    return value.astimezone(server_zone()).weekday() < 5 and not any(start <= value < end for start, end in holidays)
 
 
 def next_trading_datetime(value: datetime, holidays: Closures) -> datetime:
