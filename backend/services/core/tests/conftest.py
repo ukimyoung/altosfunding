@@ -116,6 +116,19 @@ def _ib_policy_seed() -> str:
     )
 
 
+def _news_calendar_seed() -> str:
+    """마이그레이션이 넣는 뉴스 거래 제한 시간·대상 지표·종목 매핑 기본값을 테스트마다 다시 넣는다
+    (updated_by 등이 users를 가리켜 users truncate cascade로 지워지므로)."""
+    sql = next(MIGRATIONS_DIR.glob("*_core_news_calendar.sql")).read_text(encoding="utf-8")
+    start = sql.index("-- 제한 시간 설정")
+    end = sql.index("-- 권한:")
+    return (
+        "truncate core.news_event_types, core.news_scope_symbols, core.news_calendar_weeks, core.news_calendar_imports, "
+        "core.news_events restart identity cascade;\n"
+        "delete from core.platform_config where scope = 'NEWS_TRADING';\n" + sql[start:end]
+    )
+
+
 async def _truncate() -> None:
     import asyncpg
 
@@ -133,6 +146,7 @@ async def _truncate() -> None:
         await conn.execute("delete from core.admin_roles where code is null; update core.admin_roles set is_active = true")
         await conn.execute(_email_template_seed())
         await conn.execute(_ib_policy_seed())
+        await conn.execute(_news_calendar_seed())
     finally:
         await conn.close()
 

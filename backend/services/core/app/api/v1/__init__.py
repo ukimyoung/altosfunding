@@ -39,6 +39,7 @@ from app.api.v1.mt4_account_issued_history import (
 )
 from app.api.v1.newsletter import router as newsletter_router
 from app.api.v1.admin_reject_reasons import admin_router as admin_reject_reasons_router
+from app.api.v1.admin_news_calendar import admin_router as admin_news_calendar_router
 from app.api.v1.orders import admin_router as admin_orders_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.payouts import router as payouts_router
@@ -75,6 +76,7 @@ router.include_router(wallets_router)  # /accounts/my-asset — orders_router의
 router.include_router(admin_wallets_router)
 router.include_router(admin_crypto_settings_router)
 router.include_router(admin_reject_reasons_router)
+router.include_router(admin_news_calendar_router)
 router.include_router(admin_email_templates_router)
 router.include_router(admin_email_logs_router)
 router.include_router(admin_manual_email_router)
