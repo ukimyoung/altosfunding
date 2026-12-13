@@ -154,6 +154,9 @@ export function StartNewChallengePage() {
     rules?.dd_calc_method === 'EOD' ? text.maxDrawdownEod : text.maxDrawdown;
   const maxDrawdownTooltip = (rules: ChallengeOfferRules | null) =>
     rules?.dd_calc_method === 'EOD' ? tooltips.maxDrawdownEod : tooltips.maxDrawdown;
+  // 펀딩 단계 최대 낙폭(EOD)은 장중 실시간 판정이라 문구가 다름
+  const fundedMaxDrawdownTooltip = (rules: ChallengeOfferRules | null) =>
+    rules?.dd_calc_method === 'EOD' ? tooltips.fundedMaxDrawdownEod : tooltips.maxDrawdown;
   const [selectedAccount, setSelectedAccount] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
   const [showPaymentSuccessToast, setShowPaymentSuccessToast] = useState<boolean>(false);
@@ -1133,7 +1136,7 @@ export function StartNewChallengePage() {
                             <div className="space-y-3">
                             <div className="flex items-start justify-between gap-3">
                               <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-gray-400">
-                                <InfoTooltip content={tooltips.profitTarget} />
+                                <InfoTooltip content={tooltips.fundedProfitTarget} />
                                 {text.profitTarget}
                               </span>
                               <span className="text-right text-sm font-bold text-white">
@@ -1142,7 +1145,7 @@ export function StartNewChallengePage() {
                             </div>
                             <div className="flex items-start justify-between gap-3">
                               <span className="inline-flex shrink-0 items-center gap-1.5 text-sm text-gray-400">
-                                <InfoTooltip content={maxDrawdownTooltip(funded.rules)} />
+                                <InfoTooltip content={fundedMaxDrawdownTooltip(funded.rules)} />
                                 {maxDrawdownLabel(funded.rules)}
                               </span>
                               <span className="text-right text-sm font-bold text-white">

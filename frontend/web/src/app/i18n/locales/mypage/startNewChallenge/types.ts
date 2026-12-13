@@ -35,7 +35,11 @@ export interface StartNewChallengeTranslations {
   paymentComingSoonMsg: string;
   tooltips: {
     profitTarget: string;
+    /** 펀딩 단계 수익 목표 */
+    fundedProfitTarget: string;
     maxDrawdownEod: string;
+    /** 펀딩 단계 최대 낙폭(EOD) */
+    fundedMaxDrawdownEod: string;
     dailyLossLimit: string;
     minTradingDays: string;
     consistency: string;
