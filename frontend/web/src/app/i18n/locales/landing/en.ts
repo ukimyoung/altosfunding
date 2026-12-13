@@ -119,7 +119,7 @@ export const landingEn: LandingTranslations = {
         dailyLossLimit: 'The maximum amount of loss permitted within a single trading day.',
         minTradingDays: 'The minimum number of days you must trade to pass the challenge stage.',
         consistency: 'The rule ensuring profits are distributed across multiple trading days.',
-        tradingPeriod: 'The total number of days the challenge account can trade. Counted in trading days, this is 7 days including Saturday and Sunday.',
+        tradingPeriod: 'The total number of days the challenge account can trade. Counted in trading days, this is 7 days including Saturday and Sunday (plus one day for each public holiday in the period).',
         profitSplit: 'Traders keep 80% of the profits generated, and the firm takes 20%.',
       },
     },

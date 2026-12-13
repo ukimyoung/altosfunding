@@ -118,7 +118,7 @@ export const landingKo: LandingTranslations = {
         dailyLossLimit: '하루 동안 허용되는 최대 손실 한도입니다.',
         minTradingDays: '챌린지 단계를 통과하려면 거래해야 하는 최소 일수입니다.',
         consistency: '특정 단일 일자에 수익이 과도하게 집중되는 것을 방지하는 일관성 룰입니다.',
-        tradingPeriod: '챌린지 계좌의 거래 가능한 총 일 수 입니다. 거래일 기준으로 토/일 포함시 7일 입니다.',
+        tradingPeriod: '챌린지 계좌의 거래 가능한 총 일 수 입니다. 거래일 기준으로 토/일 포함시 7일 입니다 (공휴일이 있을 경우 해당 일수만큼 추가).',
         profitSplit: '트레이더가 수익금의 80%를 가져가고 회사가 20%를 가져갑니다.',
       },
     },
