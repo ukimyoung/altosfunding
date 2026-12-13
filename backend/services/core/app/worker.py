@@ -42,7 +42,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import admin_access, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, trading_rules
+from app.services import admin_access, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, payout_news_check, trading_rules
 from app.services import challenge_order
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
@@ -191,7 +191,7 @@ class Worker:
 
         next_start = state["next_start"]
         logger.info(
-            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] 양방향점검[%s] 환율[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
+            "상태: 대회[%s] 예약메일[%s] 작업큐[%s] MT4[%s] 펀디드거래수집[%s] 챌린지수집[%s] 룰감시[%s] 평가금액감시[%s] 양방향점검[%s] 뉴스점검[%s] 환율[%s] | 활성 스케줄 %d, 모집 중 대회 %d (다음 시작 %s), "
             "진행 중 대회 %d, 대기 작업 %d",
             result("challenges"),
             result("manual_emails"),
@@ -202,6 +202,7 @@ class Worker:
             result("trading_rules"),
             result("equity_watch"),
             result("hedge_check"),
+            result("news_check"),
             result("fx_rate"),
             state["schedules"],
             state["pending_rounds"],
@@ -269,6 +270,10 @@ class Worker:
             if settings.hedge_check_seconds > 0:
                 loops.append(
                     self._every("hedge_check", settings.hedge_check_seconds, lambda: hedge_check.run(self.sessionmaker))
+                )
+            if settings.news_check_seconds > 0:
+                loops.append(
+                    self._every("news_check", settings.news_check_seconds, lambda: payout_news_check.run(self.sessionmaker))
                 )
             if settings.risk_equity_watch_seconds > 0:
                 loops.append(

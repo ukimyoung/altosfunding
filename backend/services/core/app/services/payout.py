@@ -46,7 +46,7 @@ from app.models import (
     User,
 )
 from app.services import challenge_order as orders
-from app.services import jobs, mt4, payout_settings
+from app.services import jobs, mt4, payout_news_check, payout_settings
 
 CENT = Decimal("0.01")
 CURRENCY = "USDT"
@@ -260,9 +260,12 @@ async def request(session: AsyncSession, user: User, account_id: uuid.UUID) -> P
         account_id=account.id, user_id=user.id, mt4_login=account.mt4_login, capital=capital,
         balance_at_request=balance, gross_profit=q["gross_profit"], profit_split_pct=q["profit_split_pct"],
         trader_share=q["trader_share"], fee=q["fee"], amount=q["amount"], currency=CURRENCY, status="REQUESTED",
+        created_at=now,
     )
     session.add(req)
     await session.flush()
+    # 뉴스 거래 점검 대기 (Worker가 거래 수집이 신청 시각을 넘긴 뒤 점검, 결과는 기록만)
+    await payout_news_check.create_waiting(session, req, account)
     session.add(PayoutRequestHistory(payout_request_id=req.id, from_status=None, to_status="REQUESTED"))
     session.add(
         TradingAccountStatusHistory(
@@ -698,9 +701,12 @@ async def admin_list(
     total = await session.scalar(
         select(func.count()).select_from(pr).join(User, User.id == pr.user_id).where(*cond)
     ) or 0
-    rows = await session.execute(base.order_by(pr.created_at.desc(), pr.id.desc()).offset((page - 1) * size).limit(size))
+    rows = (
+        await session.execute(base.order_by(pr.created_at.desc(), pr.id.desc()).offset((page - 1) * size).limit(size))
+    ).tuples().all()
+    news = await payout_news_check.current_summaries(session, [r.id for r, _, _ in rows])
     return {
-        "items": [admin_payout_out(r, u, name) for r, u, name in rows.tuples()],
+        "items": [{**admin_payout_out(r, u, name), "news_check": news.get(r.id)} for r, u, name in rows],
         "total": total, "page": page, "size": size, "pages": math.ceil(total / size) if size else 0,
     }
 
@@ -768,6 +774,7 @@ async def admin_detail(session: AsyncSession, payout_id: int) -> dict:
     out.update(
         {
             "account_status": account.status if account else None,
+            "news_check": (await payout_news_check.current_summaries(session, [req.id])).get(req.id),
             "approved_by_email": actors.get(req.approved_by),
             "rejected_by_email": actors.get(req.rejected_by),
             "history": [

@@ -11,7 +11,9 @@
     POST /admin/payouts/{id}/reject    거절 {note} → 계좌 INACTIVE·잠금 유지 (REQUESTED·FAILED, MT4 차감 전)
     GET  /admin/payouts                재무/정산 > 펀디드 출금이력 (전체 신청, 상태·검색어·신청일 필터)
     GET  /admin/payouts/summary        상단 카드
-    GET  /admin/payouts/{id}           상세 (금액 근거·MT4 차감·상태 이력)
+    GET  /admin/payouts/{id}           상세 (금액 근거·MT4 차감·상태 이력·뉴스 거래 점검 요약)
+    GET  /admin/payouts/{id}/news-check          뉴스 거래 점검 결과 (걸린 거래·불완전 이유·이전 결과)
+    POST /admin/payouts/{id}/news-check/recheck  다시 점검 {reason} (일정·종목 매핑을 고친 뒤)
 """
 
 import uuid
@@ -32,11 +34,14 @@ from app.schemas.payout import (
     PayoutCalculateIn,
     PayoutCalculateOut,
     PayoutCheckOut,
+    PayoutNewsCheckDetail,
+    PayoutNewsRecheckIn,
     PayoutOut,
     PayoutPage,
     PayoutRequestIn,
 )
 from app.services import payout as svc
+from app.services import payout_news_check as news_check
 
 router = APIRouter(tags=["payouts"])
 
@@ -125,6 +130,25 @@ async def admin_payouts_summary(
     end_date: str | None = None,
 ) -> dict:
     return await svc.admin_summary(session, keyword=keyword, start_date=start_date, end_date=end_date)
+
+
+@router.get(
+    "/admin/payouts/{payout_id}/news-check", response_model=PayoutNewsCheckDetail, summary="뉴스 거래 점검 결과 (관리자)"
+)
+async def admin_payout_news_check(
+    payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)], session: Session
+) -> dict:
+    return await news_check.detail(session, payout_id)
+
+
+@router.post(
+    "/admin/payouts/{payout_id}/news-check/recheck", response_model=PayoutNewsCheckDetail,
+    summary="뉴스 거래 다시 점검 (관리자, 일정·종목 매핑을 고친 뒤)",
+)
+async def admin_payout_news_recheck(
+    payout_id: int, body: PayoutNewsRecheckIn, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session
+) -> dict:
+    return await news_check.recheck(session, admin, payout_id, body.reason)
 
 
 @router.get("/admin/payouts/{payout_id}", response_model=AdminPayoutDetail, summary="펀디드 출금 상세 (관리자)")

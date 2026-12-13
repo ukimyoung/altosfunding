@@ -2,8 +2,9 @@
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import BigInteger, ForeignKey, Identity, func
+from sqlalchemy import BigInteger, Date, ForeignKey, Identity, Numeric, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TEXT, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -125,3 +126,61 @@ class NewsEventHistory(Base):
     import_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.news_calendar_imports.id"))
     changed_by: Mapped[uuid.UUID | None] = mapped_column(_UUID, ForeignKey("core.users.id"))
     changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PayoutNewsCheck(Base):
+    """출금 신청 1건의 뉴스 거래 점검 (20261214020000_core_payout_news_checks.sql)."""
+
+    __tablename__ = "payout_news_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    payout_request_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_requests.id"))
+    account_id: Mapped[uuid.UUID] = mapped_column(_UUID, ForeignKey("core.trading_accounts.id"))
+    period_from: Mapped[datetime]
+    period_to: Mapped[datetime]
+    before_seconds: Mapped[int]
+    after_seconds: Mapped[int]
+    status: Mapped[str] = mapped_column(server_default="WAITING")
+    complete: Mapped[bool | None]
+    incomplete_reasons: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    events_count: Mapped[int] = mapped_column(server_default="0")
+    trades_count: Mapped[int] = mapped_column(server_default="0")
+    hit_trades_count: Mapped[int] = mapped_column(server_default="0")
+    hits_count: Mapped[int] = mapped_column(server_default="0")
+    hit_profit: Mapped[Decimal] = mapped_column(Numeric(20, 2), server_default="0")
+    unmapped_symbols: Mapped[list[str]] = mapped_column(ARRAY(TEXT), server_default="{}")
+    empty_weeks: Mapped[list[date]] = mapped_column(ARRAY(Date), server_default="{}")
+    unconfirmed_weeks: Mapped[list[date]] = mapped_column(ARRAY(Date), server_default="{}")
+    trades_synced_at: Mapped[datetime | None]
+    is_current: Mapped[bool] = mapped_column(server_default="true")
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(_UUID, ForeignKey("core.users.id"))
+    request_reason: Mapped[str | None]
+    last_error: Mapped[str | None]
+    checked_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PayoutNewsHit(Base):
+    """점검에 걸린 거래 체결 1건 × 발표 1건."""
+
+    __tablename__ = "payout_news_hits"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    check_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_news_checks.id"))
+    mt4_order: Mapped[int] = mapped_column(BigInteger)
+    symbol: Mapped[str | None]
+    symbol_base: Mapped[str]
+    trade_type: Mapped[str | None]
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    leg: Mapped[str]
+    exec_time: Mapped[datetime]
+    close_reason: Mapped[str | None]
+    trade_profit: Mapped[Decimal] = mapped_column(Numeric(20, 2), server_default="0")
+    event_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.news_events.id"))
+    event_type_code: Mapped[str | None]
+    event_name: Mapped[str | None]
+    scope_code: Mapped[str | None]
+    scheduled_at: Mapped[datetime]
+    offset_seconds: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

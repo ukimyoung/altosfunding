@@ -150,6 +150,9 @@ class Settings(BaseSettings):
     # 계좌 간 양방향(반대 방향) 거래 점검 (Worker, 2026-12-04 사용자 결정). 대회가 끝나 기존 룰로 합격한 챌린지 계좌를
     # 같은 시기 다른 챌린지 계좌 거래와 비교해 짝을 기록한다. 결정은 관리자가 한다 (시스템이 상태를 바꾸지 않음). 0이면 끔.
     hedge_check_seconds: float = 60
+    # 펀디드 출금 뉴스 거래 점검 (WAITING 처리 주기, 0=끔) · 거래 수집을 기다리는 최대 시간
+    news_check_seconds: float = 60
+    news_check_max_wait_seconds: float = 600
     # 긴급 점검 공개 상태(GET /service-status)를 Core 메모리에 담아 두는 시간(초). 회원 수와 상관없이 DB는 이 간격에 한 번만 읽는다.
     # 구매·입금·출금 차단 검사는 이 값과 상관없이 매번 DB를 읽는다 (2026-12-09 사용자 결정).
     service_status_cache_seconds: float = 10
