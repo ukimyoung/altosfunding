@@ -502,7 +502,7 @@ export function MyPage() {
           x: isMobile ? (isMobileSidebarOpen ? 0 : -256) : 0,
         }}
         transition={{ duration: 0.3, ease: 'easeInOut' }}
-        className="bg-[#0a0a12] border-r border-white/25 fixed top-0 left-0 h-screen w-64 flex flex-col overflow-y-auto z-40 shadow-[4px_0_24px_0_rgba(0,0,0,0.4)]"
+        className="bg-[#0a0a12] border-r border-white/25 fixed top-0 left-0 h-dvh w-64 flex flex-col overflow-y-auto z-40 shadow-[4px_0_24px_0_rgba(0,0,0,0.4)]"
       >
         <div className="p-4 border-b border-gray-400/10 bg-[#0a0a12]">
           <Link to="/" className="flex items-center gap-2 min-w-0">
