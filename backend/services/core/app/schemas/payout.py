@@ -138,9 +138,31 @@ class PayoutNewsCheckOut(PayoutNewsCheckSummary):
     hits: list[PayoutNewsHitOut] = Field(default_factory=list)
 
 
+class PayoutExcludePreview(BaseModel):
+    """'걸린 거래 수익 빼고 지급' 미리 계산 (걸린 거래 중 이익 난 거래의 순손익 합계를 뺌)."""
+
+    gross_profit: float
+    excluded_profit: float
+    payable_profit: float
+    profit_split_pct: float
+    trader_share: float
+    amount: float
+    full_amount: float = Field(description="승인(전액) 때 실지급액")
+    available: bool = Field(description="뺀 뒤 지급할 금액이 남는지")
+
+
 class PayoutNewsCheckDetail(BaseModel):
+    exclude_preview: PayoutExcludePreview | None = None
+    payout_mode: str = "FULL"
+    excluded_profit: float = 0
+    approve_note: str | None = None
     current: PayoutNewsCheckOut | None = None
     previous: list[PayoutNewsCheckOut] = Field(default_factory=list)
+
+
+class PayoutApproveIn(BaseModel):
+    mode: str = Field(default="FULL", description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래 수익 빼고 지급")
+    note: str | None = Field(default=None, max_length=500, description="관리자 메모 (상태 이력에 남음)")
 
 
 class PayoutNewsRecheckIn(BaseModel):
@@ -158,6 +180,9 @@ class AdminPayoutOut(PayoutOut):
     mt4_deducted_at: datetime | None = None
     last_error: str | None = None
     updated_at: datetime | None = None
+    payout_mode: str = Field(default="FULL", description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래 수익 빼고 지급")
+    excluded_profit: float = 0
+    approve_note: str | None = None
     news_check: PayoutNewsCheckSummary | None = None
 
 

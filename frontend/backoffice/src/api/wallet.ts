@@ -40,6 +40,18 @@ export interface WalletTransaction {
   // USDT 입금: 회원 화면에 보인 입금 주소, 지금 '암호화폐 입출금 설정'의 주소와 같은지 (false = 이전 주소)
   deposit_address?: string | null;
   deposit_address_is_current?: boolean | null;
+  // 펀디드 수익 출금(PAYOUT_REQ): 뉴스 거래 점검 요약·승인 방식
+  news_check?: PayoutNewsCheckSummary | null;
+  payout_mode?: PayoutApproveMode | string;
+}
+
+export interface PayoutNewsCheckSummary {
+  id: number;
+  status: 'WAITING' | 'CLEAN' | 'HITS' | string;
+  complete: boolean | null;
+  hit_trades_count: number;
+  hit_profit: number;
+  checked_at: string | null;
 }
 
 export interface KrwWithdrawalDetail {
@@ -204,8 +216,14 @@ export const rejectWithdrawalRequest = async (
   await api.post(`/v1/admin/wallets/withdrawals/${requestId}/reject`, params);
 };
 
-export const approvePayoutRequest = async (payoutId: string | number): Promise<void> => {
-  await api.post(`/v1/admin/payouts/${payoutId}/approve`);
+/** FULL = 승인(전액), EXCLUDE_NEWS = 뉴스 거래 점검에 걸린 거래 수익 빼고 지급 */
+export type PayoutApproveMode = 'FULL' | 'EXCLUDE_NEWS';
+
+export const approvePayoutRequest = async (
+  payoutId: string | number,
+  params: { mode?: PayoutApproveMode; note?: string | null } = {},
+): Promise<void> => {
+  await api.post(`/v1/admin/payouts/${payoutId}/approve`, { mode: params.mode ?? 'FULL', note: params.note || null });
 };
 
 export const rejectPayoutRequest = async (

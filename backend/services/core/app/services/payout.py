@@ -414,8 +414,23 @@ def _history(session: AsyncSession, req: PayoutRequest, to_status: str, actor: U
     )
 
 
-async def approve(session: AsyncSession, admin: User, payout_id: int) -> PayoutRequest:
-    """REQUESTED·FAILED → APPROVED, Worker 지급 작업을 넣는다."""
+PAYOUT_MODES = {"FULL": "승인(전액)", "EXCLUDE_NEWS": "걸린 거래 수익 빼고 지급"}
+
+
+async def approve(
+    session: AsyncSession, admin: User, payout_id: int, mode: str | None = None, note: str | None = None
+) -> PayoutRequest:
+    """REQUESTED·FAILED → APPROVED, Worker 지급 작업을 넣는다.
+
+    mode FULL = 수익 전액 기준 지급, EXCLUDE_NEWS = 뉴스 거래 점검에 걸린 거래의 이익을 빼고 분배율 적용
+    (MT4에서는 두 경우 모두 수익 전액을 차감한다, 2026-12-14 결정).
+    """
+    mode = (mode or "FULL").strip().upper()
+    if mode not in PAYOUT_MODES:
+        raise AppError(422, "invalid_payout_mode", "승인 방식이 올바르지 않습니다.")
+    note = (note or "").strip()
+    if len(note) > 500:
+        raise AppError(422, "note_too_long", "메모는 500자 이하로 입력해 주세요.")
     req = await _lock_request(session, payout_id)
     if req.status not in ("REQUESTED", "FAILED"):
         raise AppError(409, "invalid_payout_status", f"승인할 수 없는 상태입니다 ({req.status}).")
@@ -425,8 +440,28 @@ async def approve(session: AsyncSession, admin: User, payout_id: int) -> PayoutR
             409, "invalid_account_status",
             f"계좌가 출금 대기(PENDING_PAYOUT) 상태가 아닙니다 ({account.status if account else '-'}).",
         )
+    check = await payout_news_check.current_check(session, req.id)
+    excluded = Decimal("0")
+    if mode == "EXCLUDE_NEWS":
+        if check is None or check.status != "HITS":
+            raise AppError(
+                409, "news_check_no_hits",
+                "뉴스 거래 점검에 걸린 거래가 없어 '걸린 거래 수익 빼고 지급'을 할 수 없습니다."
+                if check is None or check.status == "CLEAN" else "뉴스 거래 점검이 아직 끝나지 않았습니다.",
+            )
+        excluded = await payout_news_check.excluded_profit(session, check.id)
+    q = payout_news_check.split_amounts(req, excluded)
+    if q["amount"] <= 0:
+        raise AppError(409, "nothing_to_pay", "걸린 거래 수익을 빼면 지급할 금액이 없습니다. 거절을 검토해 주세요.")
+    req.payout_mode, req.excluded_profit = mode, q["excluded_profit"]
+    req.trader_share, req.amount = q["trader_share"], q["amount"]
+    req.news_check_id = check.id if check else None
+    req.approve_note = note or None
     now = _now()
-    _history(session, req, "APPROVED", admin)
+    detail = PAYOUT_MODES[mode]
+    if mode == "EXCLUDE_NEWS":
+        detail += f" (뺀 수익 {q['excluded_profit']:,.2f}, 지급 {q['amount']:,.2f} USDT)"
+    _history(session, req, "APPROVED", admin, f"{detail}: {note}" if note else detail)
     req.status, req.approved_by, req.approved_at, req.last_error = "APPROVED", admin.id, now, None
     await jobs.enqueue(
         session, EXECUTE_JOB, {"payout_id": req.id},
@@ -678,6 +713,9 @@ def admin_payout_out(req: PayoutRequest, user: User | None, product_name: str | 
             "mt4_deducted_at": req.mt4_deducted_at,
             "last_error": req.last_error,
             "updated_at": req.updated_at,
+            "payout_mode": req.payout_mode,
+            "excluded_profit": float(req.excluded_profit or 0),
+            "approve_note": req.approve_note,
         }
     )
     return out

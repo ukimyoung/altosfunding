@@ -166,3 +166,73 @@ def test_news_check_permissions(client, admin_headers, buyer):  # noqa: F811
     assert client.get(NEWS.format(999), headers=admin_headers).status_code == 404
     assert client.get(NEWS.format(1), headers=buyer).status_code == 403
     assert client.post(NEWS.format(1) + "/recheck", headers=buyer, json={}).status_code == 403
+
+
+def test_approve_excluding_news_hits(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    """4단계: 승인(전액)·거절(계좌 정지)에 더해 '걸린 거래 수익 빼고 지급'.
+    걸린 거래 중 이익 난 거래의 순손익만 빼고(손실 거래로 상계 안 함) 분배율을 적용, MT4는 수익 전액 차감."""
+    from tests.test_challenge_orders import _balance, _ledger
+    from tests.test_payouts import _work
+
+    _, account_id, _ = _funded_account(client, admin_headers, payout_period_days=0)
+    now = datetime.now(UTC).replace(microsecond=0)
+    issued = now - timedelta(days=3)
+    run_sql("update core.trading_accounts set issued_at = $2 where id = $1", account_id, issued)
+    cpi = now - timedelta(days=2)
+    _event("CA_CPI_MM", cpi)
+    _fill_weeks(issued, now)
+    _trade(account_id, 1, "USDCAD.ao", cpi, cpi + timedelta(hours=1), profit=101)  # 순 100 (이익)
+    _trade(account_id, 2, "USDCAD.ao", cpi - timedelta(hours=1), cpi + timedelta(seconds=60), profit=-51)  # 순 −52
+
+    # 점검이 끝나기 전에는 '빼고 지급' 불가
+    pid = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)}).json()["id"]
+    _work()  # 거래 잠금
+    url = f"/api/v1/admin/payouts/{pid}/approve"
+    res = client.post(url, headers=admin_headers, json={"mode": "EXCLUDE_NEWS"})
+    assert res.status_code == 409 and res.json()["error_code"] == "news_check_no_hits"
+    assert client.post(url, headers=admin_headers, json={"mode": "HALF"}).status_code == 422
+
+    _synced(account_id, datetime.now(UTC) + timedelta(seconds=1))
+    _run()
+    out = client.get(NEWS.format(pid), headers=admin_headers).json()
+    assert out["current"]["hit_trades_count"] == 2
+    assert out["exclude_preview"] == {
+        "gross_profit": 500.0, "excluded_profit": 100.0, "payable_profit": 400.0, "profit_split_pct": 80.0,
+        "trader_share": 320.0, "amount": 320.0, "full_amount": 400.0, "available": True,
+    }
+
+    wallet_before = _balance(client, buyer)
+    res = client.post(url, headers=admin_headers, json={"mode": "EXCLUDE_NEWS", "note": "CAD CPI 발표 거래"})
+    assert res.status_code == 200, res.text
+    assert (res.json()["trader_share"], res.json()["amount"], res.json()["gross_profit"]) == (320.0, 320.0, 500.0)
+    _work(rounds=3)
+
+    row = run_sql("select * from core.payout_requests where id = $1", pid)[0]
+    assert (row["status"], row["payout_mode"], float(row["excluded_profit"]), row["news_check_id"]) == (
+        "EXECUTED", "EXCLUDE_NEWS", 100, out["current"]["id"]
+    )
+    # MT4는 수익 전액 차감 (잔고 = 자본금), 지갑엔 줄어든 트레이더 몫
+    assert live_mt4.balance == 10000
+    assert _balance(client, buyer) == wallet_before + 320
+    assert _ledger()["EXPENSE:FUNDED_PAYOUT"] == -320
+    note = run_sql("select note from core.payout_request_history where payout_request_id = $1 and to_status = 'APPROVED'", pid)
+    assert note[0]["note"] == "걸린 거래 수익 빼고 지급 (뺀 수익 100.00, 지급 320.00 USDT): CAD CPI 발표 거래"
+    detail = client.get(f"/api/v1/admin/payouts/{pid}", headers=admin_headers).json()
+    assert (detail["payout_mode"], detail["excluded_profit"], detail["company_share"]) == ("EXCLUDE_NEWS", 100.0, 180.0)
+    hist = client.get("/api/v1/admin/wallets/requests/history", headers=admin_headers,
+                      params={"display_tx_type": "Payout"}).json()["items"][0]
+    assert hist["payout_mode"] == "EXCLUDE_NEWS" and hist["news_check"]["hit_trades_count"] == 2
+
+
+def test_approve_full_still_default(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    """바디 없이 승인하면 지금처럼 전액 (점검 결과가 HITS여도 막지 않음)."""
+    from tests.test_payouts import _work
+
+    _, account_id, _ = _funded_account(client, admin_headers, payout_period_days=0)
+    pid = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)}).json()["id"]
+    _work()
+    pending = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers).json()["items"][0]
+    assert pending["news_check"]["status"] == "WAITING" and pending["payout_mode"] == "FULL"
+    res = client.post(f"/api/v1/admin/payouts/{pid}/approve", headers=admin_headers)
+    assert res.status_code == 200, res.text
+    assert (res.json()["amount"], res.json()["trader_share"]) == (400.0, 400.0)

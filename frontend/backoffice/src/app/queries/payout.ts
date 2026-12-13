@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getAdminPayout, getAdminPayoutSummary, listAdminPayouts } from '@/api/payout';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getAdminPayout, getAdminPayoutSummary, getPayoutNewsCheck, listAdminPayouts, recheckPayoutNews } from '@/api/payout';
 import type { AdminPayoutSummaryParams, ListAdminPayoutsParams } from '@/api/payout';
 
 export const payoutQueryKeys = {
@@ -7,6 +7,7 @@ export const payoutQueryKeys = {
   list: (params: ListAdminPayoutsParams = {}) => [...payoutQueryKeys.all, 'list', params] as const,
   summary: (params: AdminPayoutSummaryParams = {}) => [...payoutQueryKeys.all, 'summary', params] as const,
   detail: (payoutId: number) => [...payoutQueryKeys.all, 'detail', payoutId] as const,
+  newsCheck: (payoutId: number) => [...payoutQueryKeys.all, 'news-check', payoutId] as const,
 };
 
 export function useAdminPayoutsQuery(params: ListAdminPayoutsParams = {}) {
@@ -29,5 +30,27 @@ export function useAdminPayoutQuery(payoutId: number | null) {
     queryKey: payoutQueryKeys.detail(payoutId ?? 0),
     queryFn: () => getAdminPayout(payoutId as number),
     enabled: payoutId != null,
+  });
+}
+
+/** 뉴스 거래 점검 결과. 점검 대기(WAITING) 중이면 15초마다 다시 본다. */
+export function usePayoutNewsCheckQuery(payoutId: number | null) {
+  return useQuery({
+    queryKey: payoutQueryKeys.newsCheck(payoutId ?? 0),
+    queryFn: () => getPayoutNewsCheck(payoutId as number),
+    enabled: payoutId != null,
+    refetchInterval: (query) => (query.state.data?.current?.status === 'WAITING' ? 15_000 : false),
+  });
+}
+
+export function useRecheckPayoutNewsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ payoutId, reason }: { payoutId: number; reason?: string | null }) => recheckPayoutNews(payoutId, reason),
+    onSuccess: (data, { payoutId }) => {
+      queryClient.setQueryData(payoutQueryKeys.newsCheck(payoutId), data);
+      void queryClient.invalidateQueries({ queryKey: payoutQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
+    },
   });
 }

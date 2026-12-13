@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -367,9 +367,55 @@ def _check_out(check: PayoutNewsCheck, hits: list[PayoutNewsHit], requested_by_e
     }
 
 
+async def current_check(session: AsyncSession, payout_id: int) -> PayoutNewsCheck | None:
+    return await session.scalar(
+        select(PayoutNewsCheck)
+        .where(PayoutNewsCheck.payout_request_id == payout_id, PayoutNewsCheck.is_current.is_(True))
+        .execution_options(populate_existing=True)
+    )
+
+
+async def excluded_profit(session: AsyncSession, check_id: int) -> Decimal:
+    """'걸린 거래 수익 빼고 지급'에서 뺄 금액: 걸린 거래(중복 없이) 중 이익 난 거래의 순손익 합계 (손실 거래로 상계하지 않음)."""
+    rows = (
+        await session.execute(
+            select(PayoutNewsHit.mt4_order, func.max(PayoutNewsHit.trade_profit))
+            .where(PayoutNewsHit.check_id == check_id)
+            .group_by(PayoutNewsHit.mt4_order)
+        )
+    ).tuples().all()
+    return sum((p for _, p in rows if p is not None and p > 0), _ZERO)
+
+
+def split_amounts(req: PayoutRequest, excluded: Decimal) -> dict:
+    """뺄 수익을 반영한 지급 기준 수익·트레이더 몫·실지급액 (분배율은 신청 때 값)."""
+    excluded = min(max(excluded, _ZERO), req.gross_profit)
+    base = req.gross_profit - excluded
+    trader = (base * req.profit_split_pct / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return {"excluded_profit": excluded, "payable_profit": base, "trader_share": trader, "amount": trader - req.fee}
+
+
+async def exclude_preview(session: AsyncSession, req: PayoutRequest, check: PayoutNewsCheck | None) -> dict | None:
+    if check is None or check.status != "HITS":
+        return None
+    q = split_amounts(req, await excluded_profit(session, check.id))
+    full = split_amounts(req, _ZERO)
+    return {
+        "gross_profit": float(req.gross_profit),
+        "excluded_profit": float(q["excluded_profit"]),
+        "payable_profit": float(q["payable_profit"]),
+        "profit_split_pct": float(req.profit_split_pct),
+        "trader_share": float(q["trader_share"]),
+        "amount": float(q["amount"]),
+        "full_amount": float(full["amount"]),
+        "available": q["amount"] > 0,
+    }
+
+
 async def detail(session: AsyncSession, payout_id: int) -> dict:
-    """지금 결과(hits 포함)와 이전 결과(요약만) 목록."""
-    if await session.get(PayoutRequest, payout_id) is None:
+    """지금 결과(hits 포함)와 이전 결과(요약만) 목록, '걸린 거래 수익 빼고 지급' 미리 계산."""
+    req = await session.get(PayoutRequest, payout_id)
+    if req is None:
         raise AppError(404, "payout_not_found", "출금 신청을 찾을 수 없습니다.")
     checks = (
         await session.scalars(
@@ -395,6 +441,10 @@ async def detail(session: AsyncSession, payout_id: int) -> dict:
         )
     ).all() if current else []
     return {
+        "exclude_preview": await exclude_preview(session, req, current),
+        "payout_mode": req.payout_mode,
+        "excluded_profit": float(req.excluded_profit or 0),
+        "approve_note": req.approve_note,
         "current": _check_out(current, list(hits), emails.get(current.requested_by)) if current else None,
         "previous": [
             {**_check_out(c, [], emails.get(c.requested_by)), "hits": []} for c in checks if not c.is_current

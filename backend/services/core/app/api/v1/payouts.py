@@ -7,7 +7,7 @@
     GET  /accounts/funding-summary              웹 Funded 화면 상단 요약
 
 관리자 (백오피스 '입출금 승인' 화면에서 Payout 유형으로 함께 보인다: GET /admin/wallets/requests/pending)
-    POST /admin/payouts/{id}/approve   승인 → Worker가 MT4 차감·지갑 적립 (REQUESTED·FAILED)
+    POST /admin/payouts/{id}/approve   승인 {mode: FULL|EXCLUDE_NEWS, note} → Worker가 MT4 차감·지갑 적립 (REQUESTED·FAILED)
     POST /admin/payouts/{id}/reject    거절 {note} → 계좌 INACTIVE·잠금 유지 (REQUESTED·FAILED, MT4 차감 전)
     GET  /admin/payouts                재무/정산 > 펀디드 출금이력 (전체 신청, 상태·검색어·신청일 필터)
     GET  /admin/payouts/summary        상단 카드
@@ -33,6 +33,7 @@ from app.schemas.payout import (
     FundingSummary,
     PayoutCalculateIn,
     PayoutCalculateOut,
+    PayoutApproveIn,
     PayoutCheckOut,
     PayoutNewsCheckDetail,
     PayoutNewsRecheckIn,
@@ -94,8 +95,14 @@ async def funding_summary(user: CurrentUser, session: Session) -> dict:
 
 
 @router.post("/admin/payouts/{payout_id}/approve", response_model=PayoutOut, summary="펀디드 수익 출금 승인 (관리자)")
-async def approve_payout(payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE, reauth=True)], session: Session) -> dict:
-    req = await svc.approve(session, admin, payout_id)
+async def approve_payout(
+    payout_id: int,
+    admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE, reauth=True)],
+    session: Session,
+    body: PayoutApproveIn | None = None,
+) -> dict:
+    body = body or PayoutApproveIn()
+    req = await svc.approve(session, admin, payout_id, body.mode, body.note)
     return svc.payout_out(req)
 
 
