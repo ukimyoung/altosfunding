@@ -14,6 +14,9 @@
     GET  /admin/payouts/{id}           상세 (금액 근거·MT4 차감·상태 이력·뉴스 거래 점검 요약)
     GET  /admin/payouts/{id}/news-check          뉴스 거래 점검 결과 (걸린 거래·불완전 이유·이전 결과)
     POST /admin/payouts/{id}/news-check/recheck  다시 점검 {reason} (일정·종목 매핑을 고친 뒤)
+    GET  /admin/payouts/{id}/hedge-check                양방(헤지) 거래 점검 결과 (다른 펀디드 계좌와의 짝·연관 근거·이전 결과)
+    POST /admin/payouts/{id}/hedge-check/recheck        다시 점검 {reason}
+    POST /admin/payouts/{id}/hedge-check/request-info   소명 요청 {message} → 회원 메일 (답은 1:1 문의)
 """
 
 import uuid
@@ -35,6 +38,8 @@ from app.schemas.payout import (
     PayoutCalculateOut,
     PayoutApproveIn,
     PayoutCheckOut,
+    PayoutHedgeCheckDetail,
+    PayoutHedgeInfoRequestIn,
     PayoutNewsCheckDetail,
     PayoutNewsRecheckIn,
     PayoutOut,
@@ -42,6 +47,7 @@ from app.schemas.payout import (
     PayoutRequestIn,
 )
 from app.services import payout as svc
+from app.services import payout_hedge_check as hedge_check
 from app.services import payout_news_check as news_check
 
 router = APIRouter(tags=["payouts"])
@@ -156,6 +162,37 @@ async def admin_payout_news_recheck(
     payout_id: int, body: PayoutNewsRecheckIn, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session
 ) -> dict:
     return await news_check.recheck(session, admin, payout_id, body.reason)
+
+
+@router.get(
+    "/admin/payouts/{payout_id}/hedge-check", response_model=PayoutHedgeCheckDetail,
+    summary="양방(헤지) 거래 점검 결과 (관리자)",
+)
+async def admin_payout_hedge_check(
+    payout_id: int, admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)], session: Session
+) -> dict:
+    return await hedge_check.detail(session, payout_id)
+
+
+@router.post(
+    "/admin/payouts/{payout_id}/hedge-check/recheck", response_model=PayoutHedgeCheckDetail,
+    summary="양방(헤지) 거래 다시 점검 (관리자)",
+)
+async def admin_payout_hedge_recheck(
+    payout_id: int, body: PayoutNewsRecheckIn, admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session
+) -> dict:
+    return await hedge_check.recheck(session, admin, payout_id, body.reason)
+
+
+@router.post(
+    "/admin/payouts/{payout_id}/hedge-check/request-info", response_model=PayoutHedgeCheckDetail,
+    summary="양방(헤지) 거래 소명 요청 메일 (관리자)",
+)
+async def admin_payout_hedge_request_info(
+    payout_id: int, body: PayoutHedgeInfoRequestIn,
+    admin: Annotated[User, RequirePerm(P.PAYOUT_APPROVE)], session: Session,
+) -> dict:
+    return await hedge_check.request_info(session, admin, payout_id, body.message)
 
 
 @router.get("/admin/payouts/{payout_id}", response_model=AdminPayoutDetail, summary="펀디드 출금 상세 (관리자)")

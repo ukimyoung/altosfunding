@@ -513,6 +513,37 @@ DEFAULT_TEMPLATES.update(
     }
 )
 
+# 펀디드 출금 양방 거래 점검 (2026-12-14 사용자 결정): 소명 요청 (답은 1:1 문의). 관리자 판단 사유는 넣지 않는다.
+DEFAULT_TEMPLATES.update(
+    {
+        "payout_hedge_info_request": {
+            "name": "펀디드 출금 양방 거래 소명 요청",
+            "description": "펀디드 수익 출금 신청의 양방 거래 점검에서 관리자가 소명을 요청하면 발송 (답변은 1:1 문의)",
+            "variables": ["user_name", "mt4_login", "payout_id", "message"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Request for clarification on your payout request (MT4 {{ mt4_login }})",
+                    "html": _H2 + "Request for Clarification</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>While reviewing the payout request for the funded account below, we found trades that were opened in the opposite direction at almost the same time as trades in another funded account. "
+                    "The payout request is on hold until the review is complete.</p>\n"
+                    + _rows(("MT4 Login Account", "{{ mt4_login }}"), ("Payout Request No.", "{{ payout_id }}"))
+                    + "\n<p><strong>What we would like you to explain</strong></p>\n" + _BOX + "{{ message|nl2br }}</div>\n"
+                    "<p>Please reply through <strong>1:1 Inquiry</strong> on our website. We will let you know the result after reviewing your reply.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 펀디드 출금 신청 확인을 위한 소명 요청 (MT4 {{ mt4_login }})",
+                    "html": _H2 + "소명 요청 안내</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>아래 펀디드 계좌의 수익 출금 신청을 확인하는 중에, 다른 펀디드 계좌와 거의 같은 시각에 반대 방향으로 진입한 거래가 확인되었습니다. "
+                    "확인이 끝날 때까지 출금 처리가 보류됩니다.</p>\n"
+                    + _rows(("MT4 계좌", "{{ mt4_login }}"), ("출금 신청 번호", "{{ payout_id }}"))
+                    + "\n<p><strong>요청 내용</strong></p>\n" + _BOX + "{{ message|nl2br }}</div>\n"
+                    "<p>웹사이트의 <strong>1:1 문의</strong>로 답변해 주세요. 답변 내용을 확인한 뒤 결과를 안내해 드립니다.</p>",
+                },
+            },
+        },
+    }
+)
+
 # 기존 서버에서 옮겨 온 템플릿(입출금·챌린지·KYC 등). 각 기능을 Core로 옮길 때 연결한다.
 DEFAULT_TEMPLATES.update(LEGACY_TEMPLATES)
 
