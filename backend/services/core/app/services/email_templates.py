@@ -24,10 +24,29 @@ DEFAULT_LOCALE = "en"
 
 
 @dataclass(frozen=True)
+class EmailAttachment:
+    """메일에 붙이는 파일.
+
+    content_id가 있으면 본문 이미지(<img src="cid:...">)로 쓰고 첨부 목록에는 넣지 않는다 (inline).
+    없으면 일반 첨부 파일이다.
+    """
+
+    filename: str
+    content: bytes
+    mime_type: str  # 예: image/png
+    content_id: str | None = None
+
+
+@dataclass(frozen=True)
 class RenderedEmail:
     subject: str
     html: str
     text: str
+    attachments: tuple[EmailAttachment, ...] = ()
+
+
+# 템플릿 본문이 이 값을 쓰지 않았으면(관리자가 {{ 변수 }}를 넣지 않았으면) 본문 끝에 붙인다. 예: 출금 인증서 이미지.
+APPEND_HTML_VAR = "_append_html"
 
 
 def lang(locale: str | None) -> str:
@@ -114,6 +133,9 @@ def html_to_text(html: str) -> str:
 
 def build(subject_src: str, html_src: str, locale: str, variables: dict[str, Any]) -> RenderedEmail:
     content = render_html(html_src, variables)
+    extra = variables.get(APPEND_HTML_VAR)
+    if extra and str(extra) not in content:
+        content += "\n" + str(extra)
     return RenderedEmail(
         subject=render_subject(subject_src, variables),
         html=layout(content, locale),

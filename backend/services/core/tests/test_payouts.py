@@ -427,7 +427,11 @@ def test_payout_approve_and_execute(client, admin_headers, buyer, live_mt4, sent
         "select to_status from core.payout_request_history where payout_request_id = $1 order by id", pid)] == [
         "REQUESTED", "APPROVED", "EXECUTED"
     ]
-    assert [m["purpose"] for m in sent_emails if m.get("payout_id") == pid] == ["payout_approved"]
+    approved = [m for m in sent_emails if m.get("payout_id") == pid]
+    assert [m["purpose"] for m in approved] == ["payout_approved"]
+    # 보상 인증서: PNG 첨부 + 본문 이미지
+    assert approved[0]["attachments"] == "Altos-Funding-Certificate-of-Reward.png,certificate-preview.jpg"
+    assert "cid:payout-certificate" in approved[0]["html"]
     hist = client.get(HISTORY_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()["items"]
     assert [(h["ref_id"], h["display_status"]) for h in hist] == [(pid, "Completed")]
     # 웹: 누적 정산액
