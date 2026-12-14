@@ -48,7 +48,7 @@ const STATUS_BADGE: Record<string, { label: string; bg: string; color: string; b
   REJECTED: { label: '거절', bg: 'rgba(107,114,128,0.12)', color: '#6B7280', border: 'rgba(107,114,128,0.25)' },
 };
 
-const statusBadge = (status: string) =>
+export const statusBadge = (status: string) =>
   STATUS_BADGE[status] ?? { label: status, bg: 'rgba(107,114,128,0.12)', color: '#6B7280', border: 'rgba(107,114,128,0.25)' };
 
 const parsePageParam = (value: string | null) => {
@@ -415,7 +415,7 @@ const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   BANNED: '영구정지 (BANNED)',
 };
 
-function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; onClose: () => void; t: Tokens; dark: boolean }) {
+export function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; onClose: () => void; t: Tokens; dark: boolean }) {
   const { data, isLoading, isError } = useAdminPayoutQuery(payoutId);
   const { can } = useCan();
   const mono = "'DM Mono', monospace";

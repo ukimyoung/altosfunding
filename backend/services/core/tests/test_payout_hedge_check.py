@@ -122,6 +122,18 @@ def test_hedge_check_on_payout_request(client, admin_headers, buyer, live_mt4): 
     pending = client.get("/api/v1/admin/wallets/requests/pending", headers=admin_headers).json()["items"][0]
     assert pending["hedge_check"]["paired_trades_count"] == 2
 
+    # 대회 > 양방향 거래 검토 '펀디드 출금' 탭: hedge=HITS·status=PENDING 필터, 요약, 대시보드 카드 건수
+    def _ids(query):
+        return [i["id"] for i in client.get(f"/api/v1/admin/payouts?{query}", headers=admin_headers).json()["items"]]
+
+    assert _ids("hedge=HITS") == [pid] and _ids("hedge=HITS&status=PENDING") == [pid]
+    assert _ids("hedge=CLEAN") == [] and _ids("hedge=HITS&status=EXECUTED") == []
+    hs = client.get("/api/v1/admin/payouts/summary?hedge=HITS", headers=admin_headers).json()
+    assert (hs["total_count"], hs["pending_count"], hs["info_requested_count"]) == (1, 1, 0)
+    assert client.get("/api/v1/admin/payouts/summary?hedge=CLEAN", headers=admin_headers).json()["total_count"] == 0
+    actions = client.get("/api/v1/admin/dashboard/summary", headers=admin_headers).json()["actions"]
+    assert (actions["payout_hedge_open"], actions["hedge_reviews_open"]) == (1, 0)
+
     # '빼고 지급' 미리 계산: 짝 있는 거래 중 이익 난 거래(순 300)만 뺀다 — 뉴스 점검 API도 같은 값
     preview = {"gross_profit": 500.0, "excluded_profit": 300.0, "payable_profit": 200.0, "profit_split_pct": 80.0,
                "trader_share": 160.0, "amount": 160.0, "full_amount": 400.0, "available": True}

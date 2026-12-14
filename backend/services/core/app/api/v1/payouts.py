@@ -123,14 +123,20 @@ async def admin_payouts(
     admin: Annotated[User, RequirePerm(P.PAYOUT_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="회원 이름·이메일·UID, MT4 번호, 신청 번호")] = None,
-    status: Annotated[str | None, Query(description="REQUESTED | APPROVED | EXECUTED | REJECTED | FAILED")] = None,
+    status: Annotated[
+        str | None, Query(description="REQUESTED | APPROVED | EXECUTED | REJECTED | FAILED | PENDING(=REQUESTED+FAILED)")
+    ] = None,
     start_date: Annotated[str | None, Query(description="신청일 YYYY-MM-DD (한국 시간)")] = None,
     end_date: str | None = None,
+    hedge: Annotated[
+        str | None, Query(description="지금 양방(헤지) 점검 결과: HITS(짝 있음) | WAITING | CLEAN")
+    ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict:
     return await svc.admin_list(
-        session, keyword=keyword, status=status, start_date=start_date, end_date=end_date, page=page, size=size
+        session, keyword=keyword, status=status, start_date=start_date, end_date=end_date, page=page, size=size,
+        hedge=hedge,
     )
 
 
@@ -141,8 +147,9 @@ async def admin_payouts_summary(
     keyword: str | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
+    hedge: Annotated[str | None, Query(description="지금 양방(헤지) 점검 결과: HITS | WAITING | CLEAN")] = None,
 ) -> dict:
-    return await svc.admin_summary(session, keyword=keyword, start_date=start_date, end_date=end_date)
+    return await svc.admin_summary(session, keyword=keyword, start_date=start_date, end_date=end_date, hedge=hedge)
 
 
 @router.get(

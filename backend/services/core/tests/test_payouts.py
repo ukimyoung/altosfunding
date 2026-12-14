@@ -540,7 +540,7 @@ def test_payout_reports_and_history(client, admin_headers, buyer, live_mt4):  # 
     assert client.get("/api/v1/admin/payouts", headers=buyer).status_code == 403
     summary = client.get("/api/v1/admin/payouts/summary", headers=admin_headers).json()
     assert summary == {"total_count": 2, "pending_count": 0, "processing_count": 0, "executed_count": 1,
-                       "executed_amount": 400.0, "company_amount": 100.0, "rejected_count": 1}
+                       "executed_amount": 400.0, "company_amount": 100.0, "rejected_count": 1, "info_requested_count": 0}
     detail = client.get(f"/api/v1/admin/payouts/{pid}", headers=admin_headers).json()
     assert detail["approved_by_email"] == ADMIN_EMAIL and detail["account_status"] == "INACTIVE"
     assert [(h["to_status"], h["actor_email"]) for h in detail["history"]] == [
