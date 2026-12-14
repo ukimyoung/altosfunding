@@ -7,6 +7,7 @@
 회원 본인이 한 요청(출금 인증코드·출금 신청·본인 탈퇴)도 회원 언어로 보낸다 (브라우저 언어가 아니라).
 """
 
+import dataclasses
 import logging
 from datetime import datetime
 from decimal import Decimal
@@ -50,6 +51,7 @@ async def send(
     *,
     locale: str = DEFAULT_NOTIFY_LOCALE,
     meta: dict | None = None,
+    attachments: tuple[email_templates.EmailAttachment, ...] = (),
 ) -> bool:
     """메일을 보낸다. 보냈으면 True, 꺼져 있거나 실패하면 False (예외를 올리지 않는다)."""
     try:
@@ -57,6 +59,8 @@ async def send(
         if mail is None:
             logger.info("메일 템플릿이 꺼져 있어 보내지 않음: %s → %s", template_id, to)
             return False
+        if attachments:
+            mail = dataclasses.replace(mail, attachments=tuple(attachments))
         await sender.send(to, mail, template_id, {"locale": locale, **(meta or {})})
         return True
     except Exception:
@@ -73,13 +77,17 @@ async def to_user(
     *,
     locale: str | None = None,
     meta: dict | None = None,
+    attachments: tuple[email_templates.EmailAttachment, ...] = (),
 ) -> bool:
     """회원에게 보낸다. locale을 주지 않으면 회원 언어."""
     locale = locale or user.locale or DEFAULT_NOTIFY_LOCALE
     if user.status == "WITHDRAWN" or user.email.endswith("@deleted.local"):
         return False
     values = {"user_name": user_name(user), **(variables or {})}
-    return await send(session, sender, user.email, template_id, values, locale=locale, meta={"user_id": str(user.id), **(meta or {})})
+    return await send(
+        session, sender, user.email, template_id, values, locale=locale,
+        meta={"user_id": str(user.id), **(meta or {})}, attachments=attachments,
+    )
 
 
 def localized_reason(user: User, ko: str | None, en: str | None) -> str:
