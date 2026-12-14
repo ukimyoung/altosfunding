@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw } from 'lucide-react';
 import { apiErrorMessage } from '../../../api/affiliate';
-import type { PayoutNewsCheck, PayoutNewsCheckDetail, PayoutNewsHit } from '../../../api/payout';
+import type { PayoutExcludePreview, PayoutNewsCheck, PayoutNewsHit } from '../../../api/payout';
 import { usePayoutNewsCheckQuery, useRecheckPayoutNewsMutation } from '../../queries/payout';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
 
@@ -113,16 +113,17 @@ function HitsTable({ t, hits }: { t: Theme; hits: PayoutNewsHit[] }) {
   );
 }
 
-function ExcludePreview({ t, data }: { t: Theme; data: PayoutNewsCheckDetail }) {
-  const p = data.exclude_preview;
+/** '걸린 거래 수익 빼고 지급' 미리 계산 (뉴스·양방 합산). 두 점검 영역 아래(양방 점검 영역 끝)에 한 번 보인다. */
+export function ExcludePreview({ t, preview }: { t: Theme; preview: PayoutExcludePreview | null }) {
+  const p = preview;
   if (!p) return null;
   return (
     <div style={{ padding: '10px 12px', borderRadius: 8, border: `1px solid ${t.border}`, fontSize: 12, color: t.textSec, lineHeight: 1.7, marginBottom: 12 }}>
-      <div style={{ fontWeight: 600, color: t.text, marginBottom: 4 }}>'걸린 거래 수익 빼고 지급' 하면</div>
+      <div style={{ fontWeight: 600, color: t.text, marginBottom: 4 }}>'걸린 거래 수익 빼고 지급' 하면 (뉴스 거래 + 양방 의심 거래)</div>
       수익 {formatUsdMoney(p.gross_profit)} − 걸린 거래 이익 {formatUsdMoney(p.excluded_profit)} = {formatUsdMoney(p.payable_profit)} × {p.profit_split_pct}%
       {' '}→ <b style={{ color: p.available ? GREEN : RED }}>{formatUsdMoney(p.amount)}</b> 지급 (전액 승인이면 {formatUsdMoney(p.full_amount)})
       <div style={{ color: t.textHint }}>
-        뺄 금액은 걸린 거래 중 이익 난 거래의 순손익(수수료·스왑 포함) 합계이고, 손실 거래로 상계하지 않습니다. MT4에서는 수익 전액을 차감합니다.
+        뺄 금액은 뉴스 거래 점검과 양방 거래 점검에 걸린 거래(같은 거래는 한 번) 중 이익 난 거래의 순손익(수수료·스왑 포함) 합계이고, 손실 거래로 상계하지 않습니다. MT4에서는 수익 전액을 차감합니다.
       </div>
     </div>
   );
@@ -241,7 +242,6 @@ export function PayoutNewsCheckSection({ payoutId, t, dark, canRecheck }: { payo
             </div>
           )}
           {check.hits.length > 0 && <HitsTable t={t} hits={check.hits} />}
-          <ExcludePreview t={t} data={data} />
           <div style={{ fontSize: 11, color: t.textHint }}>
             점검 {check.checked_at ? formatKstDateTime(check.checked_at) : '-'}
             {check.requested_by_email ? ` · 다시 점검: ${check.requested_by_email}${check.request_reason ? ` (${check.request_reason})` : ''}` : ' · 신청 때 자동'}
