@@ -2,6 +2,7 @@
 
 payout.execute       — 관리자 승인 뒤 MT4 잔고 차감 → 통합 지갑 적립 → 계좌 재개. 재시도를 다 쓰면 신청 FAILED.
 notify.payout_result — 지급 완료(payout_approved)·거절(payout_rejected) 메일.
+notify.payout_hedge_info_request — 양방 거래 소명 요청 메일 (보낼 때의 최신 요청 내용).
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Job, PayoutRequest, User
 from app.services import jobs, notify
 from app.services import payout as svc
+from app.services import payout_hedge_check
 from app.services.email import get_email_sender
 
 
@@ -48,6 +50,23 @@ async def send_payout_mail(session: AsyncSession, job: Job) -> dict | None:
         variables["reason"] = notify.localized_reason(user, req.rejected_reason, req.rejected_reason_en)
     sent = await notify.to_user(
         session, get_email_sender(), user, "payout_approved" if executed else "payout_rejected", variables,
+        meta={"payout_id": req.id},
+    )
+    return {"sent": sent}
+
+
+@jobs.handler(payout_hedge_check.INFO_REQUEST_MAIL_JOB)
+async def send_payout_hedge_info_request_mail(session: AsyncSession, job: Job) -> dict | None:
+    """양방 거래 소명 요청 메일. 그 사이 신청이 처리(지급·거절)됐으면 보내지 않는다."""
+    req = await session.get(PayoutRequest, _payout_id(job))
+    if req is None or req.status not in ("REQUESTED", "FAILED", "APPROVED") or not req.info_request_message:
+        return {"skipped": True}
+    user = await session.get(User, req.user_id)
+    if user is None:
+        return {"skipped": True}
+    sent = await notify.to_user(
+        session, get_email_sender(), user, "payout_hedge_info_request",
+        {"mt4_login": req.mt4_login, "payout_id": req.id, "message": req.info_request_message},
         meta={"payout_id": req.id},
     )
     return {"sent": sent}

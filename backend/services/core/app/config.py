@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     # 펀디드 출금 뉴스 거래 점검 (WAITING 처리 주기, 0=끔) · 거래 수집을 기다리는 최대 시간
     news_check_seconds: float = 60
     news_check_max_wait_seconds: float = 600
+    # 펀디드 출금 양방(헤지) 거래 점검 (2026-12-14, WAITING 처리 주기, 0=끔) · 신청 계좌·다른 펀디드 계좌 거래 수집을 기다리는 최대 시간.
+    # 짝 기준은 챌린지 점검과 같은 hedge_open_window_seconds 등을 쓴다. 비교 상대는 다른 펀디드 계좌만.
+    payout_hedge_check_seconds: float = 60
+    payout_hedge_check_max_wait_seconds: float = 600
     # 긴급 점검 공개 상태(GET /service-status)를 Core 메모리에 담아 두는 시간(초). 회원 수와 상관없이 DB는 이 간격에 한 번만 읽는다.
     # 구매·입금·출금 차단 검사는 이 값과 상관없이 매번 DB를 읽는다 (2026-12-09 사용자 결정).
     service_status_cache_seconds: float = 10

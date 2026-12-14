@@ -184,3 +184,68 @@ class PayoutNewsHit(Base):
     scheduled_at: Mapped[datetime]
     offset_seconds: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PayoutHedgeCheck(Base):
+    """출금 신청 1건의 양방(헤지) 거래 점검 — 다른 펀디드 계좌와 비교 (20261214040000_core_payout_hedge_checks.sql)."""
+
+    __tablename__ = "payout_hedge_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    payout_request_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_requests.id"))
+    account_id: Mapped[uuid.UUID] = mapped_column(_UUID, ForeignKey("core.trading_accounts.id"))
+    period_from: Mapped[datetime]
+    period_to: Mapped[datetime]
+    open_window_seconds: Mapped[Decimal] = mapped_column(Numeric(10, 3))
+    close_window_seconds: Mapped[Decimal] = mapped_column(Numeric(10, 3))
+    pnl_match_ratio: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+    status: Mapped[str] = mapped_column(server_default="WAITING")
+    complete: Mapped[bool | None]
+    incomplete_reasons: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    trades_count: Mapped[int] = mapped_column(server_default="0")
+    pairs_count: Mapped[int] = mapped_column(server_default="0")
+    paired_trades_count: Mapped[int] = mapped_column(server_default="0")
+    counter_accounts_count: Mapped[int] = mapped_column(server_default="0")
+    paired_profit: Mapped[Decimal] = mapped_column(Numeric(20, 2), server_default="0")
+    trades_synced_at: Mapped[datetime | None]
+    is_current: Mapped[bool] = mapped_column(server_default="true")
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(_UUID, ForeignKey("core.users.id"))
+    request_reason: Mapped[str | None]
+    last_error: Mapped[str | None]
+    checked_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PayoutHedgePair(Base):
+    """양방 점검 짝: 신청 계좌 거래 1건 × 다른 펀디드 계좌의 반대 방향 거래 1건."""
+
+    __tablename__ = "payout_hedge_pairs"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    check_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("core.payout_hedge_checks.id"))
+    mt4_order: Mapped[int] = mapped_column(BigInteger)
+    symbol: Mapped[str | None]
+    volume: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    action: Mapped[str]
+    open_time: Mapped[datetime | None]
+    close_time: Mapped[datetime | None]
+    is_open: Mapped[bool] = mapped_column(server_default="false")
+    trade_profit: Mapped[Decimal] = mapped_column(Numeric(20, 2), server_default="0")
+    counter_account_id: Mapped[uuid.UUID] = mapped_column(_UUID, ForeignKey("core.trading_accounts.id"))
+    counter_mt4_login: Mapped[int | None] = mapped_column(BigInteger)
+    counter_account_status: Mapped[str | None]
+    counter_user_id: Mapped[uuid.UUID | None] = mapped_column(_UUID, ForeignKey("core.users.id"))
+    counter_mt4_order: Mapped[int] = mapped_column(BigInteger)
+    counter_action: Mapped[str]
+    counter_open_time: Mapped[datetime | None]
+    counter_close_time: Mapped[datetime | None]
+    counter_profit: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
+    open_diff_seconds: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    close_diff_seconds: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    close_match: Mapped[bool] = mapped_column(server_default="false")
+    pnl_match: Mapped[bool] = mapped_column(server_default="false")
+    same_user: Mapped[bool] = mapped_column(server_default="false")
+    same_ips: Mapped[list[str]] = mapped_column(ARRAY(TEXT), server_default="{}")
+    referral: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

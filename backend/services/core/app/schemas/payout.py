@@ -139,7 +139,7 @@ class PayoutNewsCheckOut(PayoutNewsCheckSummary):
 
 
 class PayoutExcludePreview(BaseModel):
-    """'걸린 거래 수익 빼고 지급' 미리 계산 (걸린 거래 중 이익 난 거래의 순손익 합계를 뺌)."""
+    """'걸린 거래 수익 빼고 지급' 미리 계산 (뉴스·양방 점검에 걸린 거래 중 이익 난 거래의 순손익 합계를 뺌, 같은 거래는 한 번)."""
 
     gross_profit: float
     excluded_profit: float
@@ -160,8 +160,86 @@ class PayoutNewsCheckDetail(BaseModel):
     previous: list[PayoutNewsCheckOut] = Field(default_factory=list)
 
 
+class PayoutHedgeCheckSummary(BaseModel):
+    """양방(헤지) 거래 점검 요약 (WAITING=점검 대기, CLEAN=짝 없음, HITS=다른 펀디드 계좌와 짝 있음)."""
+
+    id: int
+    status: str
+    complete: bool | None = None
+    paired_trades_count: int = Field(default=0, description="짝이 있는 신청 계좌 거래 수 (중복 없이)")
+    pairs_count: int = 0
+    counter_accounts_count: int = 0
+    paired_profit: float = Field(default=0, description="짝이 있는 신청 계좌 거래의 순손익 합계")
+    checked_at: datetime | None = None
+
+
+class PayoutHedgePairOut(BaseModel):
+    mt4_order: int
+    symbol: str | None = None
+    volume: float | None = None
+    action: str
+    open_time: datetime | None = None
+    close_time: datetime | None = None
+    is_open: bool = False
+    trade_profit: float = Field(description="신청 계좌 거래의 순손익 (손익+수수료+스왑)")
+    counter_account_id: uuid.UUID
+    counter_mt4_login: int | None = None
+    counter_account_status: str | None = None
+    counter_user_uid: str | None = None
+    counter_user_email: str | None = None
+    counter_mt4_order: int
+    counter_action: str
+    counter_open_time: datetime | None = None
+    counter_close_time: datetime | None = None
+    counter_profit: float | None = None
+    open_diff_seconds: float | None = None
+    close_diff_seconds: float | None = None
+    close_match: bool = False
+    pnl_match: bool = False
+    same_user: bool = False
+    same_ips: list[str] = Field(default_factory=list)
+    referral: str | None = Field(default=None, description="SPONSOR(상대가 신청 회원의 추천인) | SPONSORED(신청 회원이 상대의 추천인)")
+
+
+class PayoutHedgeCheckOut(PayoutHedgeCheckSummary):
+    payout_request_id: int
+    period_from: datetime
+    period_to: datetime
+    open_window_seconds: float
+    close_window_seconds: float
+    pnl_match_ratio: float
+    incomplete_reasons: list[dict] = Field(default_factory=list)
+    trades_count: int = 0
+    trades_synced_at: datetime | None = None
+    is_current: bool
+    requested_by_email: str | None = None
+    request_reason: str | None = None
+    last_error: str | None = None
+    created_at: datetime
+    pairs: list[PayoutHedgePairOut] = Field(default_factory=list)
+
+
+class PayoutHedgeCheckDetail(BaseModel):
+    exclude_preview: PayoutExcludePreview | None = None
+    payout_mode: str = "FULL"
+    excluded_profit: float = 0
+    approve_note: str | None = None
+    info_requested_at: datetime | None = None
+    info_requested_by_email: str | None = None
+    info_request_message: str | None = None
+    current: PayoutHedgeCheckOut | None = None
+    previous: list[PayoutHedgeCheckOut] = Field(default_factory=list)
+
+
+class PayoutHedgeInfoRequestIn(BaseModel):
+    message: str = Field(max_length=2000, description="회원에게 보낼 소명 요청 내용 (메일 본문에 들어감)")
+
+
 class PayoutApproveIn(BaseModel):
-    mode: str = Field(default="FULL", description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래 수익 빼고 지급")
+    mode: str = Field(
+        default="FULL",
+        description="FULL=승인(전액) | EXCLUDE_NEWS=걸린 거래(뉴스 거래·양방 의심 거래) 수익 빼고 지급",
+    )
     note: str | None = Field(default=None, max_length=500, description="관리자 메모 (상태 이력에 남음)")
 
 
@@ -184,6 +262,9 @@ class AdminPayoutOut(PayoutOut):
     excluded_profit: float = 0
     approve_note: str | None = None
     news_check: PayoutNewsCheckSummary | None = None
+    hedge_check: PayoutHedgeCheckSummary | None = None
+    info_requested_at: datetime | None = None
+    info_request_message: str | None = None
 
 
 class AdminPayoutPage(BaseModel):
