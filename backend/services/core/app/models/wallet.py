@@ -240,11 +240,16 @@ class PayoutRequest(Base):
     wallet_tx_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.wallet_transactions.id"))
     journal_entry_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.journal_entries.id"))
     last_error: Mapped[str | None]
-    # 승인 방식 (20261214030000): FULL | EXCLUDE_NEWS(뉴스 거래 점검에 걸린 거래 이익을 빼고 지급)
+    # 승인 방식 (20261214030000): FULL | EXCLUDE_NEWS(뉴스·양방 점검에 걸린 거래 이익을 빼고 지급, 양방은 20261214040000부터)
     payout_mode: Mapped[str] = mapped_column(server_default="FULL")
     excluded_profit: Mapped[Decimal] = mapped_column(Money, server_default="0")
     news_check_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.payout_news_checks.id"))
     approve_note: Mapped[str | None]
+    # 양방(헤지) 거래 점검 (20261214040000): 승인 때 본 결과, 소명 요청
+    hedge_check_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("core.payout_hedge_checks.id"))
+    info_requested_at: Mapped[datetime | None]
+    info_requested_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
+    info_request_message: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

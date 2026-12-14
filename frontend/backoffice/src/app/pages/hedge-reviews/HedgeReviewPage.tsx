@@ -24,6 +24,8 @@ import {
 import { Toast } from '../../components/shared/Toast';
 import { getMemberDetailRoute } from '../../config/navigation';
 import { useAppShell } from '../../layouts/AppShell';
+import { useCan } from '../../queries/permissions';
+import { FundedPayoutHedgeTab } from './FundedPayoutHedgeTab';
 import {
   useHedgeReviewActionMutation,
   useHedgeReviewQuery,
@@ -124,7 +126,63 @@ type Tokens = {
 
 const mono = "'DM Mono', monospace";
 
+// 탭: 챌린지(대회 종료 판정 때 양방향 검토) / 펀디드 출금(출금 신청 때 양방 점검, 2026-12-14 사용자 요청). ?tab=funded
 export function HedgeReviewPage() {
+  const { dark } = useAppShell();
+  const { can } = useCan();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showFunded = can('payout.view');
+  const tab = showFunded && searchParams.get('tab') === 'funded' ? 'funded' : 'challenge';
+  const t: Tokens = {
+    surface: dark ? '#0F1829' : '#ffffff',
+    surface2: dark ? '#1A2035' : '#F4F5F7',
+    border: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)',
+    text: dark ? '#E8EAF0' : '#1A1A1A',
+    textSec: dark ? '#8B8FA8' : '#4A4A58',
+    textHint: dark ? '#5A6080' : '#A0A0AA',
+    pageBg: dark ? '#0A0F1E' : '#F4F5F7',
+    accent: '#7C6AF7',
+  };
+  const tabs = [
+    { key: 'challenge', label: '챌린지' },
+    ...(showFunded ? [{ key: 'funded', label: '펀디드 출금' }] : []),
+  ];
+
+  return (
+    <div style={{ padding: 32, background: t.pageBg, minHeight: '100vh' }}>
+      <h1 style={{ fontSize: 24, fontWeight: 600, color: t.text, margin: 0, marginBottom: 16 }}>양방향 거래 검토</h1>
+      <div style={{ display: 'flex', gap: 4, borderBottom: `1px solid ${t.border}`, marginBottom: 16 }}>
+        {tabs.map((item) => {
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              // 탭을 바꾸면 검색 조건·페이지·열린 상세는 비운다
+              onClick={() => setSearchParams(item.key === 'funded' ? { tab: 'funded' } : {}, { replace: true })}
+              style={{
+                padding: '10px 16px',
+                marginBottom: -1,
+                background: 'none',
+                border: 'none',
+                borderBottom: `2px solid ${active ? t.accent : 'transparent'}`,
+                color: active ? t.accent : t.textSec,
+                fontSize: 14,
+                fontWeight: active ? 600 : 500,
+                cursor: 'pointer',
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+      {tab === 'funded' ? <FundedPayoutHedgeTab t={t} dark={dark} /> : <ChallengeHedgeReviewTab />}
+    </div>
+  );
+}
+
+function ChallengeHedgeReviewTab() {
   const { dark } = useAppShell();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchTerm = searchParams.get('q') ?? '';
@@ -230,9 +288,8 @@ export function HedgeReviewPage() {
   ];
 
   return (
-    <div style={{ padding: 32, background: t.pageBg, minHeight: '100vh' }}>
+    <>
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, color: t.text, margin: 0, marginBottom: 8 }}>양방향 거래 검토</h1>
         <p style={{ fontSize: 13, color: t.textSec, margin: 0, lineHeight: 1.6 }}>
           대회 종료 판정에서 다른 챌린지 계좌와 반대 방향 짝 거래(같은 심볼·진입 5초 이내·같은 수량)가 나온 합격 예정
           계좌입니다. 합격이 보류되어 있으며, 근거를 확인한 뒤 사유를 적어 혐의 없음(합격 반영) 또는 위반 확정(탈락)으로
@@ -448,7 +505,7 @@ export function HedgeReviewPage() {
         />
       )}
       {toast && <Toast message={toast} dark={dark} onDone={() => setToast(null)} />}
-    </div>
+    </>
   );
 }
 

@@ -42,6 +42,8 @@ export interface WalletTransaction {
   deposit_address_is_current?: boolean | null;
   // 펀디드 수익 출금(PAYOUT_REQ): 뉴스 거래 점검 요약·승인 방식
   news_check?: PayoutNewsCheckSummary | null;
+  // 펀디드 수익 출금(PAYOUT_REQ): 양방(헤지) 거래 점검 요약 (다른 펀디드 계좌와의 짝)
+  hedge_check?: PayoutHedgeCheckSummary | null;
   payout_mode?: PayoutApproveMode | string;
 }
 
@@ -51,6 +53,19 @@ export interface PayoutNewsCheckSummary {
   complete: boolean | null;
   hit_trades_count: number;
   hit_profit: number;
+  checked_at: string | null;
+}
+
+export interface PayoutHedgeCheckSummary {
+  id: number;
+  status: 'WAITING' | 'CLEAN' | 'HITS' | string;
+  complete: boolean | null;
+  /** 짝이 있는 신청 계좌 거래 수 (중복 없이) */
+  paired_trades_count: number;
+  pairs_count: number;
+  counter_accounts_count: number;
+  /** 짝이 있는 신청 계좌 거래의 순손익 합계 */
+  paired_profit: number;
   checked_at: string | null;
 }
 

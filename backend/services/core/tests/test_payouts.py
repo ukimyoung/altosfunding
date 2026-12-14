@@ -427,7 +427,11 @@ def test_payout_approve_and_execute(client, admin_headers, buyer, live_mt4, sent
         "select to_status from core.payout_request_history where payout_request_id = $1 order by id", pid)] == [
         "REQUESTED", "APPROVED", "EXECUTED"
     ]
-    assert [m["purpose"] for m in sent_emails if m.get("payout_id") == pid] == ["payout_approved"]
+    approved = [m for m in sent_emails if m.get("payout_id") == pid]
+    assert [m["purpose"] for m in approved] == ["payout_approved"]
+    # 보상 인증서: PNG 첨부 + 본문 이미지
+    assert approved[0]["attachments"] == "Altos-Funding-Certificate-of-Reward.png,certificate-preview.jpg"
+    assert "cid:payout-certificate" in approved[0]["html"]
     hist = client.get(HISTORY_LIST, headers=admin_headers, params={"display_tx_type": "Payout"}).json()["items"]
     assert [(h["ref_id"], h["display_status"]) for h in hist] == [(pid, "Completed")]
     # 웹: 누적 정산액
@@ -540,7 +544,7 @@ def test_payout_reports_and_history(client, admin_headers, buyer, live_mt4):  # 
     assert client.get("/api/v1/admin/payouts", headers=buyer).status_code == 403
     summary = client.get("/api/v1/admin/payouts/summary", headers=admin_headers).json()
     assert summary == {"total_count": 2, "pending_count": 0, "processing_count": 0, "executed_count": 1,
-                       "executed_amount": 400.0, "company_amount": 100.0, "rejected_count": 1}
+                       "executed_amount": 400.0, "company_amount": 100.0, "rejected_count": 1, "info_requested_count": 0}
     detail = client.get(f"/api/v1/admin/payouts/{pid}", headers=admin_headers).json()
     assert detail["approved_by_email"] == ADMIN_EMAIL and detail["account_status"] == "INACTIVE"
     assert [(h["to_status"], h["actor_email"]) for h in detail["history"]] == [

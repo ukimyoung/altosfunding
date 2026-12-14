@@ -24,10 +24,29 @@ DEFAULT_LOCALE = "en"
 
 
 @dataclass(frozen=True)
+class EmailAttachment:
+    """메일에 붙이는 파일.
+
+    content_id가 있으면 본문 이미지(<img src="cid:...">)로 쓰고 첨부 목록에는 넣지 않는다 (inline).
+    없으면 일반 첨부 파일이다.
+    """
+
+    filename: str
+    content: bytes
+    mime_type: str  # 예: image/png
+    content_id: str | None = None
+
+
+@dataclass(frozen=True)
 class RenderedEmail:
     subject: str
     html: str
     text: str
+    attachments: tuple[EmailAttachment, ...] = ()
+
+
+# 템플릿 본문이 이 값을 쓰지 않았으면(관리자가 {{ 변수 }}를 넣지 않았으면) 본문 끝에 붙인다. 예: 출금 인증서 이미지.
+APPEND_HTML_VAR = "_append_html"
 
 
 def lang(locale: str | None) -> str:
@@ -114,6 +133,9 @@ def html_to_text(html: str) -> str:
 
 def build(subject_src: str, html_src: str, locale: str, variables: dict[str, Any]) -> RenderedEmail:
     content = render_html(html_src, variables)
+    extra = variables.get(APPEND_HTML_VAR)
+    if extra and str(extra) not in content:
+        content += "\n" + str(extra)
     return RenderedEmail(
         subject=render_subject(subject_src, variables),
         html=layout(content, locale),
@@ -507,6 +529,37 @@ DEFAULT_TEMPLATES.update(
                     )
                     + "\n<p>받는 계좌 정보(본인 명의 계좌만 가능)를 확인한 뒤 다시 신청해 주세요. "
                     "궁금한 점은 웹사이트의 <strong>1:1 문의</strong>로 연락해 주세요.</p>",
+                },
+            },
+        },
+    }
+)
+
+# 펀디드 출금 양방 거래 점검 (2026-12-14 사용자 결정): 소명 요청 (답은 1:1 문의). 관리자 판단 사유는 넣지 않는다.
+DEFAULT_TEMPLATES.update(
+    {
+        "payout_hedge_info_request": {
+            "name": "펀디드 출금 양방 거래 소명 요청",
+            "description": "펀디드 수익 출금 신청의 양방 거래 점검에서 관리자가 소명을 요청하면 발송 (답변은 1:1 문의)",
+            "variables": ["user_name", "mt4_login", "payout_id", "message"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Request for clarification on your payout request (MT4 {{ mt4_login }})",
+                    "html": _H2 + "Request for Clarification</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>While reviewing the payout request for the funded account below, we found trades that were opened in the opposite direction at almost the same time as trades in another funded account. "
+                    "The payout request is on hold until the review is complete.</p>\n"
+                    + _rows(("MT4 Login Account", "{{ mt4_login }}"), ("Payout Request No.", "{{ payout_id }}"))
+                    + "\n<p><strong>What we would like you to explain</strong></p>\n" + _BOX + "{{ message|nl2br }}</div>\n"
+                    "<p>Please reply through <strong>1:1 Inquiry</strong> on our website. We will let you know the result after reviewing your reply.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 펀디드 출금 신청 확인을 위한 소명 요청 (MT4 {{ mt4_login }})",
+                    "html": _H2 + "소명 요청 안내</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>아래 펀디드 계좌의 수익 출금 신청을 확인하는 중에, 다른 펀디드 계좌와 거의 같은 시각에 반대 방향으로 진입한 거래가 확인되었습니다. "
+                    "확인이 끝날 때까지 출금 처리가 보류됩니다.</p>\n"
+                    + _rows(("MT4 계좌", "{{ mt4_login }}"), ("출금 신청 번호", "{{ payout_id }}"))
+                    + "\n<p><strong>요청 내용</strong></p>\n" + _BOX + "{{ message|nl2br }}</div>\n"
+                    "<p>웹사이트의 <strong>1:1 문의</strong>로 답변해 주세요. 답변 내용을 확인한 뒤 결과를 안내해 드립니다.</p>",
                 },
             },
         },

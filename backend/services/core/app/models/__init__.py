@@ -15,6 +15,8 @@ from app.models.news import (
     NewsEventType,
     NewsScope,
     NewsScopeSymbol,
+    PayoutHedgeCheck,
+    PayoutHedgePair,
     PayoutNewsCheck,
     PayoutNewsHit,
 )
@@ -136,6 +138,8 @@ __all__ = [
     "NewsEventType",
     "NewsScope",
     "NewsScopeSymbol",
+    "PayoutHedgeCheck",
+    "PayoutHedgePair",
     "PayoutNewsCheck",
     "PayoutNewsHit",
     "ManualEmailJob",

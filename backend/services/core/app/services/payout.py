@@ -5,6 +5,8 @@
   2) 신청 화면 → POST /payouts/calculate: 서버가 MT4 잔고로 수익(잔고 − 자본금)을 계산해 트레이더 몫을 보여 준다.
      웹이 보낸 금액은 쓰지 않는다 (기존 서버는 웹 금액을 그대로 믿었음).
   3) POST /payouts/request: 조건 검사 → 계좌 PENDING_PAYOUT + ReadOnly 작업 → 신청 REQUESTED.
+     같은 트랜잭션에서 뉴스 거래 점검(payout_news_check)·양방 거래 점검(payout_hedge_check) 대기 행을 만든다.
+     두 점검은 Worker가 하고 결과는 기록만 한다 (승인을 막지 않음).
   4) 관리자 승인 → APPROVED + Worker 지급 작업(payout.execute):
      a) MT4 거래 잠금 확인 → 잔고가 신청 때와 같고 열린 포지션이 없으면 수익 전액 차감(티켓 기록 후 커밋)
         - 잔고가 이미 '신청 잔고 − 수익'이면 지난 시도가 응답 없이 차감된 것으로 보고 넘어간다
@@ -46,7 +48,7 @@ from app.models import (
     User,
 )
 from app.services import challenge_order as orders
-from app.services import jobs, mt4, payout_news_check, payout_settings
+from app.services import jobs, mt4, payout_hedge_check, payout_news_check, payout_settings
 
 CENT = Decimal("0.01")
 CURRENCY = "USDT"
@@ -264,8 +266,9 @@ async def request(session: AsyncSession, user: User, account_id: uuid.UUID) -> P
     )
     session.add(req)
     await session.flush()
-    # 뉴스 거래 점검 대기 (Worker가 거래 수집이 신청 시각을 넘긴 뒤 점검, 결과는 기록만)
+    # 뉴스 거래 점검·양방(헤지) 거래 점검 대기 (Worker가 거래 수집이 신청 시각을 넘긴 뒤 점검, 결과는 기록만)
     await payout_news_check.create_waiting(session, req, account)
+    await payout_hedge_check.create_waiting(session, req, account)
     session.add(PayoutRequestHistory(payout_request_id=req.id, from_status=None, to_status="REQUESTED"))
     session.add(
         TradingAccountStatusHistory(
@@ -414,6 +417,7 @@ def _history(session: AsyncSession, req: PayoutRequest, to_status: str, actor: U
     )
 
 
+# EXCLUDE_NEWS = 뉴스 거래 점검·양방 거래 점검에 걸린 거래의 이익을 빼고 지급 (이름은 뉴스 점검 때 정한 값 그대로)
 PAYOUT_MODES = {"FULL": "승인(전액)", "EXCLUDE_NEWS": "걸린 거래 수익 빼고 지급"}
 
 
@@ -422,7 +426,7 @@ async def approve(
 ) -> PayoutRequest:
     """REQUESTED·FAILED → APPROVED, Worker 지급 작업을 넣는다.
 
-    mode FULL = 수익 전액 기준 지급, EXCLUDE_NEWS = 뉴스 거래 점검에 걸린 거래의 이익을 빼고 분배율 적용
+    mode FULL = 수익 전액 기준 지급, EXCLUDE_NEWS = 뉴스·양방 거래 점검에 걸린 거래의 이익을 빼고 분배율 적용
     (MT4에서는 두 경우 모두 수익 전액을 차감한다, 2026-12-14 결정).
     """
     mode = (mode or "FULL").strip().upper()
@@ -441,21 +445,24 @@ async def approve(
             f"계좌가 출금 대기(PENDING_PAYOUT) 상태가 아닙니다 ({account.status if account else '-'}).",
         )
     check = await payout_news_check.current_check(session, req.id)
+    hedge = await payout_hedge_check.current_check(session, req.id)
     excluded = Decimal("0")
     if mode == "EXCLUDE_NEWS":
-        if check is None or check.status != "HITS":
+        if not ((check and check.status == "HITS") or (hedge and hedge.status == "HITS")):
+            waiting = any(c is not None and c.status == "WAITING" for c in (check, hedge))
             raise AppError(
                 409, "news_check_no_hits",
-                "뉴스 거래 점검에 걸린 거래가 없어 '걸린 거래 수익 빼고 지급'을 할 수 없습니다."
-                if check is None or check.status == "CLEAN" else "뉴스 거래 점검이 아직 끝나지 않았습니다.",
+                "점검이 아직 끝나지 않았습니다." if waiting
+                else "뉴스·양방 거래 점검에 걸린 거래가 없어 '걸린 거래 수익 빼고 지급'을 할 수 없습니다.",
             )
-        excluded = await payout_news_check.excluded_profit(session, check.id)
+        excluded = await payout_hedge_check.flagged_profit(session, check, hedge)
     q = payout_news_check.split_amounts(req, excluded)
     if q["amount"] <= 0:
         raise AppError(409, "nothing_to_pay", "걸린 거래 수익을 빼면 지급할 금액이 없습니다. 거절을 검토해 주세요.")
     req.payout_mode, req.excluded_profit = mode, q["excluded_profit"]
     req.trader_share, req.amount = q["trader_share"], q["amount"]
     req.news_check_id = check.id if check else None
+    req.hedge_check_id = hedge.id if hedge else None
     req.approve_note = note or None
     now = _now()
     detail = PAYOUT_MODES[mode]
@@ -676,13 +683,26 @@ async def mark_failed(session: AsyncSession, payout_id: int, error: str) -> None
 # ── 관리자: 펀디드 출금이력 (4단계) ──────────────────────────
 
 ADMIN_STATUSES = ("REQUESTED", "APPROVED", "EXECUTED", "REJECTED", "FAILED")
+# 'PENDING' = 처리 대기 (승인 대기 REQUESTED + 지급 실패 FAILED). 대회 > 양방향 거래 검토 '펀디드 출금' 탭에서 쓴다.
+PENDING_STATUSES = ("REQUESTED", "FAILED")
+HEDGE_FILTERS = ("HITS", "WAITING", "CLEAN")
 
 
-def _admin_conditions(keyword: str | None, start_date: str | None, end_date: str | None) -> list:
+def _admin_conditions(
+    keyword: str | None, start_date: str | None, end_date: str | None, hedge: str | None = None
+) -> list:
     from app.services.wallet import day_range
 
     pr = PayoutRequest
     cond: list = []
+    if hedge and hedge.upper() in HEDGE_FILTERS:
+        # 지금 양방(헤지) 점검 결과 상태로 거른다 (HITS = 다른 펀디드 계좌와 짝 있음)
+        hc = payout_hedge_check.PayoutHedgeCheck
+        cond.append(
+            select(hc.id)
+            .where(hc.payout_request_id == pr.id, hc.is_current.is_(True), hc.status == hedge.upper())
+            .exists()
+        )
     if keyword and keyword.strip():
         kw = f"%{keyword.strip()}%"
         nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
@@ -716,6 +736,8 @@ def admin_payout_out(req: PayoutRequest, user: User | None, product_name: str | 
             "payout_mode": req.payout_mode,
             "excluded_profit": float(req.excluded_profit or 0),
             "approve_note": req.approve_note,
+            "info_requested_at": req.info_requested_at,
+            "info_request_message": req.info_request_message,
         }
     )
     return out
@@ -723,12 +745,14 @@ def admin_payout_out(req: PayoutRequest, user: User | None, product_name: str | 
 
 async def admin_list(
     session: AsyncSession, *, keyword: str | None, status: str | None, start_date: str | None,
-    end_date: str | None, page: int, size: int,
+    end_date: str | None, page: int, size: int, hedge: str | None = None,
 ) -> dict:
     pr = PayoutRequest
-    cond = _admin_conditions(keyword, start_date, end_date)
+    cond = _admin_conditions(keyword, start_date, end_date, hedge)
     if status and status.upper() in ADMIN_STATUSES:
         cond.append(pr.status == status.upper())
+    elif status and status.upper() == "PENDING":
+        cond.append(pr.status.in_(PENDING_STATUSES))
     base = (
         select(pr, User, Product.name)
         .join(User, User.id == pr.user_id)
@@ -743,18 +767,23 @@ async def admin_list(
         await session.execute(base.order_by(pr.created_at.desc(), pr.id.desc()).offset((page - 1) * size).limit(size))
     ).tuples().all()
     news = await payout_news_check.current_summaries(session, [r.id for r, _, _ in rows])
+    hedge = await payout_hedge_check.current_summaries(session, [r.id for r, _, _ in rows])
     return {
-        "items": [{**admin_payout_out(r, u, name), "news_check": news.get(r.id)} for r, u, name in rows],
+        "items": [
+            {**admin_payout_out(r, u, name), "news_check": news.get(r.id), "hedge_check": hedge.get(r.id)}
+            for r, u, name in rows
+        ],
         "total": total, "page": page, "size": size, "pages": math.ceil(total / size) if size else 0,
     }
 
 
 async def admin_summary(
-    session: AsyncSession, *, keyword: str | None, start_date: str | None, end_date: str | None
+    session: AsyncSession, *, keyword: str | None, start_date: str | None, end_date: str | None,
+    hedge: str | None = None,
 ) -> dict:
-    """상단 카드 (검색어·기간만 적용, 상태 필터는 적용하지 않는다)."""
+    """상단 카드 (검색어·기간·양방 점검 결과만 적용, 상태 필터는 적용하지 않는다)."""
     pr = PayoutRequest
-    cond = _admin_conditions(keyword, start_date, end_date)
+    cond = _admin_conditions(keyword, start_date, end_date, hedge)
     executed = pr.status == "EXECUTED"
     row = (
         await session.execute(
@@ -766,6 +795,7 @@ async def admin_summary(
                 func.coalesce(func.sum(pr.amount).filter(executed), 0),
                 func.coalesce(func.sum(pr.gross_profit - pr.trader_share).filter(executed), 0),
                 func.count().filter(pr.status == "REJECTED"),
+                func.count().filter(pr.status.in_(PENDING_STATUSES), pr.info_requested_at.is_not(None)),
             )
             .select_from(pr)
             .join(User, User.id == pr.user_id)
@@ -775,6 +805,7 @@ async def admin_summary(
     return {
         "total_count": row[0], "pending_count": row[1], "processing_count": row[2], "executed_count": row[3],
         "executed_amount": float(row[4]), "company_amount": float(row[5]), "rejected_count": row[6],
+        "info_requested_count": row[7],
     }
 
 
@@ -813,6 +844,7 @@ async def admin_detail(session: AsyncSession, payout_id: int) -> dict:
         {
             "account_status": account.status if account else None,
             "news_check": (await payout_news_check.current_summaries(session, [req.id])).get(req.id),
+            "hedge_check": (await payout_hedge_check.current_summaries(session, [req.id])).get(req.id),
             "approved_by_email": actors.get(req.approved_by),
             "rejected_by_email": actors.get(req.rejected_by),
             "history": [

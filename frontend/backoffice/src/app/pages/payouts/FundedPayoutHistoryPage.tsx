@@ -18,6 +18,7 @@ import {
 } from '../../components/shared/TableFilters';
 import { useAppShell } from '../../layouts/AppShell';
 import { PayoutNewsCheckSection, newsCheckBadge } from '../../components/transactions/PayoutNewsCheckSection';
+import { PayoutHedgeCheckSection, hedgeCheckBadge } from '../../components/transactions/PayoutHedgeCheckSection';
 import { useCan } from '../../queries/permissions';
 import {
   useAdminPayoutQuery,
@@ -47,7 +48,7 @@ const STATUS_BADGE: Record<string, { label: string; bg: string; color: string; b
   REJECTED: { label: '거절', bg: 'rgba(107,114,128,0.12)', color: '#6B7280', border: 'rgba(107,114,128,0.25)' },
 };
 
-const statusBadge = (status: string) =>
+export const statusBadge = (status: string) =>
   STATUS_BADGE[status] ?? { label: status, bg: 'rgba(107,114,128,0.12)', color: '#6B7280', border: 'rgba(107,114,128,0.25)' };
 
 const parsePageParam = (value: string | null) => {
@@ -358,12 +359,11 @@ export function FundedPayoutHistoryPage() {
                 >
                   {badge.label}
                 </span>
-                {(() => {
-                  const news = newsCheckBadge(row.news_check);
-                  return news ? (
-                    <div style={{ marginTop: 4, fontSize: 11, fontWeight: 600, color: news.color, whiteSpace: 'nowrap' }}>{news.label}</div>
-                  ) : null;
-                })()}
+                {[newsCheckBadge(row.news_check), hedgeCheckBadge(row.hedge_check)].map((b) =>
+                  b ? (
+                    <div key={b.label} style={{ marginTop: 4, fontSize: 11, fontWeight: 600, color: b.color, whiteSpace: 'nowrap' }}>{b.label}</div>
+                  ) : null,
+                )}
                 {row.payout_mode === 'EXCLUDE_NEWS' && (
                   <div style={{ marginTop: 2, fontSize: 11, color: t.textSec, whiteSpace: 'nowrap' }}>걸린 거래 수익 뺌</div>
                 )}
@@ -415,7 +415,7 @@ const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   BANNED: '영구정지 (BANNED)',
 };
 
-function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; onClose: () => void; t: Tokens; dark: boolean }) {
+export function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; onClose: () => void; t: Tokens; dark: boolean }) {
   const { data, isLoading, isError } = useAdminPayoutQuery(payoutId);
   const { can } = useCan();
   const mono = "'DM Mono', monospace";
@@ -526,7 +526,7 @@ function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; o
                 <>
                   {field('수익 (분배 전)', formatUsdMoney(data.gross_profit))}
                   {data.payout_mode === 'EXCLUDE_NEWS' &&
-                    field('뺀 수익 (뉴스 거래, 회수)', `−${formatUsdMoney(data.excluded_profit ?? 0)}`, '#DC2626')}
+                    field('뺀 수익 (뉴스·양방 거래, 회수)', `−${formatUsdMoney(data.excluded_profit ?? 0)}`, '#DC2626')}
                   {field(
                     `트레이더 몫 (${data.payout_mode === 'EXCLUDE_NEWS' ? '뺀 뒤 수익 × ' : ''}${data.profit_split_pct}%)`,
                     formatUsdMoney(data.trader_share),
@@ -542,6 +542,12 @@ function PayoutDetailModal({ payoutId, onClose, t, dark }: { payoutId: number; o
                 t={t}
                 dark={dark}
                 canRecheck={can('payout.approve') && ['REQUESTED', 'FAILED'].includes(data.status)}
+              />
+              <PayoutHedgeCheckSection
+                payoutId={payoutId}
+                t={t}
+                dark={dark}
+                canAct={can('payout.approve') && ['REQUESTED', 'FAILED'].includes(data.status)}
               />
 
               {section(

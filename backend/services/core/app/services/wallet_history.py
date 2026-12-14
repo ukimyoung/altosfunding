@@ -387,19 +387,21 @@ async def list_admin_requests(
 
 
 async def _attach_payout_news_checks(session: AsyncSession, items: list[dict]) -> None:
-    """펀디드 수익 출금(Payout)에 뉴스 거래 점검 요약과 승인 방식을 붙인다 (목록 '뉴스 거래 n건' 배지)."""
+    """펀디드 수익 출금(Payout)에 뉴스·양방 거래 점검 요약과 승인 방식을 붙인다 (목록 '뉴스 거래 n건'·'양방 의심 n건' 배지)."""
     ids = [i["id"] for i in items if i["source"] == "PAYOUT_REQ"]
     if not ids:
         return
-    from app.services import payout_news_check
+    from app.services import payout_hedge_check, payout_news_check
 
     news = await payout_news_check.current_summaries(session, ids)
+    hedge = await payout_hedge_check.current_summaries(session, ids)
     modes = dict(
         (await session.execute(select(PayoutRequest.id, PayoutRequest.payout_mode).where(PayoutRequest.id.in_(ids)))).tuples().all()
     )
     for item in items:
         if item["source"] == "PAYOUT_REQ":
             item["news_check"] = news.get(item["id"])
+            item["hedge_check"] = hedge.get(item["id"])
             item["payout_mode"] = modes.get(item["id"], "FULL")
 
 

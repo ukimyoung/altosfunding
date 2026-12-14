@@ -8,6 +8,7 @@ EMAIL_BACKEND
 import asyncio
 import logging
 import uuid
+from email.message import EmailMessage
 from email.utils import formataddr
 from functools import lru_cache
 from typing import Any, Protocol
@@ -36,6 +37,8 @@ class ConsoleEmailSender:
 
     async def send(self, to: str, mail: RenderedEmail, kind: str, meta: dict[str, str] | None = None) -> str | None:
         record = {"email": to, "purpose": kind, "subject": mail.subject, "html": mail.html, **(meta or {})}
+        if mail.attachments:
+            record["attachments"] = ",".join(a.filename for a in mail.attachments)
         self.sent.append(record)
         extra = " ".join(f"{k}={v}" for k, v in (meta or {}).items())
         logger.warning("[console email] %s → %s: %s %s", kind, to, mail.subject, extra)
@@ -46,8 +49,39 @@ class EmailSendError(Exception):
     """메일 서비스가 발송을 거부했거나 연결에 실패했다."""
 
 
+# SES 메일 한 통 최대 크기 (첨부 포함, MIME 인코딩 후). https://docs.aws.amazon.com/ses/latest/dg/quotas.html
+SES_MAX_MESSAGE_BYTES = 10 * 1024 * 1024
+
+
+def build_mime(source: str, to: str, mail: RenderedEmail) -> bytes:
+    """첨부가 있는 메일의 MIME 원문.
+
+    mixed ─ alternative ─ text
+          │             └ related ─ html
+          │                       └ 본문 이미지 (content_id 있는 첨부, inline)
+          └ 첨부 파일 (content_id 없는 첨부)
+    """
+    msg = EmailMessage()
+    msg["Subject"] = mail.subject
+    msg["From"] = source
+    msg["To"] = to
+    msg.set_content(mail.text, charset="utf-8")
+    msg.add_alternative(mail.html, subtype="html", charset="utf-8")
+    inline = [a for a in mail.attachments if a.content_id]
+    if inline:
+        html_part = msg.get_payload()[1]
+        for a in inline:
+            maintype, subtype = a.mime_type.split("/", 1)
+            html_part.add_related(a.content, maintype, subtype, cid=f"<{a.content_id}>", disposition="inline")
+    for a in mail.attachments:
+        if not a.content_id:
+            maintype, subtype = a.mime_type.split("/", 1)
+            msg.add_attachment(a.content, maintype, subtype, filename=a.filename)
+    return msg.as_bytes()
+
+
 class SesEmailSender:
-    """AWS SES(SendEmail API)로 HTML+텍스트 메일을 보낸다."""
+    """AWS SES로 HTML+텍스트 메일을 보낸다. 첨부가 있으면 SendRawEmail(MIME), 없으면 SendEmail."""
 
     def __init__(self, client: Any = None) -> None:
         self._client = client
@@ -72,6 +106,8 @@ class SesEmailSender:
         return formataddr((name, address)) if name else address
 
     async def _send(self, to: str, mail: RenderedEmail, kind: str) -> str | None:
+        if mail.attachments:
+            return await self._send_raw(to, mail, kind)
         params: dict[str, Any] = {
             "Source": self._source(),
             "Destination": {"ToAddresses": [to]},
@@ -93,6 +129,27 @@ class SesEmailSender:
             raise EmailSendError(str(exc)) from exc
         message_id = response.get("MessageId")
         logger.info("SES 메일 발송 (%s → %s, id=%s)", kind, to, message_id)
+        return message_id
+
+    async def _send_raw(self, to: str, mail: RenderedEmail, kind: str) -> str | None:
+        raw = build_mime(self._source(), to, mail)
+        if len(raw) > SES_MAX_MESSAGE_BYTES:
+            raise EmailSendError(f"메일 크기가 SES 한도(10MB)를 넘습니다: {len(raw):,} bytes")
+        params: dict[str, Any] = {
+            "Source": self._source(),
+            "Destinations": [to],
+            "RawMessage": {"Data": raw},
+            "Tags": [{"Name": "kind", "Value": kind}],
+        }
+        if settings.ses_configuration_set:
+            params["ConfigurationSetName"] = settings.ses_configuration_set
+        try:
+            response = await asyncio.to_thread(self._get_client().send_raw_email, **params)
+        except Exception as exc:
+            logger.error("SES 메일 발송 실패 (%s → %s, 첨부 %d개): %s", kind, to, len(mail.attachments), exc)
+            raise EmailSendError(str(exc)) from exc
+        message_id = response.get("MessageId")
+        logger.info("SES 메일 발송 (%s → %s, 첨부 %d개, %s bytes, id=%s)", kind, to, len(mail.attachments), f"{len(raw):,}", message_id)
         return message_id
 
     async def send(self, to: str, mail: RenderedEmail, kind: str, meta: dict[str, str] | None = None) -> str | None:
