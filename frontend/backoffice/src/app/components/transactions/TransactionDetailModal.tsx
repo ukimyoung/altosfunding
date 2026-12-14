@@ -9,8 +9,9 @@ import { KrwDepositSection, type KrwApprovalState } from './KrwDepositSection';
 import { KrwWithdrawalSection } from './KrwWithdrawalSection';
 import { useCan } from '../../queries/permissions';
 import type { PayoutApproveMode } from '../../../api/wallet';
-import { usePayoutNewsCheckQuery } from '../../queries/payout';
+import { usePayoutHedgeCheckQuery, usePayoutNewsCheckQuery } from '../../queries/payout';
 import { PayoutNewsCheckSection } from './PayoutNewsCheckSection';
+import { PayoutHedgeCheckSection } from './PayoutHedgeCheckSection';
 
 const CUSTOM_REASON = '__custom__';
 
@@ -65,7 +66,13 @@ export function TransactionDetailModal({
   const isPayout = transfer.source === 'PAYOUT_REQ';
   const payoutId = isPayout ? Number(transfer.ref_id ?? transfer.id) : null;
   const newsCheck = usePayoutNewsCheckQuery(payoutId);
-  const excludePreview = newsCheck.data?.exclude_preview ?? null;
+  // 양방(헤지) 거래 점검: 다른 펀디드 계좌와의 짝. '빼고 지급' 금액은 뉴스·양방 합산 (두 API 모두 같은 값)
+  const hedgeCheck = usePayoutHedgeCheckQuery(payoutId);
+  const excludePreview = hedgeCheck.data?.exclude_preview ?? newsCheck.data?.exclude_preview ?? null;
+  const newsStatus = newsCheck.data?.current?.status;
+  const hedgeStatus = hedgeCheck.data?.current?.status;
+  // 점검 결과가 나오기 전(대기 중) 승인은 막지 않고 경고만 (2026-12-14 사용자 결정)
+  const checksWaiting = [newsStatus === 'WAITING' && '뉴스 거래 점검', hedgeStatus === 'WAITING' && '양방 거래 점검'].filter(Boolean) as string[];
   const canExclude = Boolean(excludePreview?.available);
   const [payoutMode, setPayoutMode] = useState<PayoutApproveMode>('FULL');
   const [approveNote, setApproveNote] = useState('');
@@ -221,7 +228,7 @@ export function TransactionDetailModal({
           <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.6, marginBottom: isPayout ? 16 : 24 }}>
             {isPayout && payoutMode === 'EXCLUDE_NEWS' && excludePreview ? (
               <>
-                걸린 거래 이익 {formatUsdMoney(excludePreview.excluded_profit)}를 빼고{' '}
+                걸린 거래(뉴스·양방) 이익 {formatUsdMoney(excludePreview.excluded_profit)}를 빼고{' '}
                 <strong style={{ color: '#16A34A' }}>{formatUsdMoney(excludePreview.amount)}</strong>를 지급합니다
                 (전액이면 {formatUsdMoney(excludePreview.full_amount)}). MT4에서는 수익 전액을 차감하고, 뺀 수익은 회수됩니다.
               </>
@@ -230,6 +237,9 @@ export function TransactionDetailModal({
                 수익 전액 기준으로 <strong style={{ color: '#16A34A' }}>{formatUsdMoney(Math.abs(transfer.amount))}</strong>를 지급합니다.
                 {newsCheck.data?.current?.status === 'HITS' && (
                   <span style={{ color: '#DC2626' }}> 뉴스 거래 점검에 걸린 거래가 {newsCheck.data.current.hit_trades_count}건 있습니다.</span>
+                )}
+                {hedgeCheck.data?.current?.status === 'HITS' && (
+                  <span style={{ color: '#DC2626' }}> 양방 의심 거래가 {hedgeCheck.data.current.paired_trades_count}건 있습니다.</span>
                 )}
               </>
             ) : krwEditable && krwApproval?.preview ? (
@@ -252,6 +262,16 @@ export function TransactionDetailModal({
               '해당 입출금 요청을 승인하시겠습니까?'
             )}
           </div>
+          {isPayout && checksWaiting.length > 0 && (
+            <div
+              style={{
+                padding: '10px 12px', borderRadius: 8, marginBottom: 12, fontSize: 12, lineHeight: 1.6,
+                background: dark ? 'rgba(245,158,11,0.12)' : '#FFFBEB', color: dark ? '#FBBF24' : '#B45309',
+              }}
+            >
+              {checksWaiting.join('·')} 결과가 아직 나오지 않았습니다. 지금 승인하면 점검 결과를 보지 않고 처리합니다.
+            </div>
+          )}
           {isPayout && (
             <textarea
               value={approveNote}
@@ -723,7 +743,15 @@ export function TransactionDetailModal({
           </div>
 
           {isPayout && payoutId != null && (
-            <PayoutNewsCheckSection payoutId={payoutId} t={t} dark={dark} canRecheck={can('payout.approve')} />
+            <>
+              <PayoutNewsCheckSection payoutId={payoutId} t={t} dark={dark} canRecheck={can('payout.approve')} />
+              <PayoutHedgeCheckSection
+                payoutId={payoutId}
+                t={t}
+                dark={dark}
+                canAct={can('payout.approve') && mode === 'approval'}
+              />
+            </>
           )}
 
           {/* Reject Section (Approval mode only) */}
@@ -861,7 +889,7 @@ export function TransactionDetailModal({
                 <button
                   onClick={() => handleApproveClick('EXCLUDE_NEWS')}
                   disabled={!canExclude}
-                  title={canExclude ? undefined : '뉴스 거래 점검에 걸린 이익 거래가 없거나 점검이 끝나지 않았습니다'}
+                  title={canExclude ? undefined : '뉴스·양방 거래 점검에 걸린 이익 거래가 없거나 점검이 끝나지 않았습니다'}
                   style={{
                     height: 36,
                     padding: '0 16px',

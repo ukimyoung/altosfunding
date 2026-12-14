@@ -1,5 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getAdminPayout, getAdminPayoutSummary, getPayoutNewsCheck, listAdminPayouts, recheckPayoutNews } from '@/api/payout';
+import {
+  getAdminPayout,
+  getAdminPayoutSummary,
+  getPayoutHedgeCheck,
+  getPayoutNewsCheck,
+  listAdminPayouts,
+  recheckPayoutHedge,
+  recheckPayoutNews,
+  requestPayoutHedgeInfo,
+} from '@/api/payout';
 import type { AdminPayoutSummaryParams, ListAdminPayoutsParams } from '@/api/payout';
 
 export const payoutQueryKeys = {
@@ -8,6 +17,7 @@ export const payoutQueryKeys = {
   summary: (params: AdminPayoutSummaryParams = {}) => [...payoutQueryKeys.all, 'summary', params] as const,
   detail: (payoutId: number) => [...payoutQueryKeys.all, 'detail', payoutId] as const,
   newsCheck: (payoutId: number) => [...payoutQueryKeys.all, 'news-check', payoutId] as const,
+  hedgeCheck: (payoutId: number) => [...payoutQueryKeys.all, 'hedge-check', payoutId] as const,
 };
 
 export function useAdminPayoutsQuery(params: ListAdminPayoutsParams = {}) {
@@ -51,6 +61,40 @@ export function useRecheckPayoutNewsMutation() {
       queryClient.setQueryData(payoutQueryKeys.newsCheck(payoutId), data);
       void queryClient.invalidateQueries({ queryKey: payoutQueryKeys.all });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
+    },
+  });
+}
+
+/** 양방(헤지) 거래 점검 결과. 점검 대기(WAITING) 중이면 15초마다 다시 본다. */
+export function usePayoutHedgeCheckQuery(payoutId: number | null) {
+  return useQuery({
+    queryKey: payoutQueryKeys.hedgeCheck(payoutId ?? 0),
+    queryFn: () => getPayoutHedgeCheck(payoutId as number),
+    enabled: payoutId != null,
+    refetchInterval: (query) => (query.state.data?.current?.status === 'WAITING' ? 15_000 : false),
+  });
+}
+
+export function useRecheckPayoutHedgeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ payoutId, reason }: { payoutId: number; reason?: string | null }) => recheckPayoutHedge(payoutId, reason),
+    onSuccess: (data, { payoutId }) => {
+      queryClient.setQueryData(payoutQueryKeys.hedgeCheck(payoutId), data);
+      // '걸린 거래 수익 빼고 지급' 금액은 뉴스·양방 합산이라 뉴스 점검 쪽 미리 계산도 다시 받는다.
+      void queryClient.invalidateQueries({ queryKey: payoutQueryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
+    },
+  });
+}
+
+export function useRequestPayoutHedgeInfoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ payoutId, message }: { payoutId: number; message: string }) => requestPayoutHedgeInfo(payoutId, message),
+    onSuccess: (data, { payoutId }) => {
+      queryClient.setQueryData(payoutQueryKeys.hedgeCheck(payoutId), data);
+      void queryClient.invalidateQueries({ queryKey: payoutQueryKeys.all });
     },
   });
 }

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import type { WalletTransaction } from '../../../api/wallet';
 import { TransactionDetailModal } from '../../components/transactions/TransactionDetailModal';
 import { newsCheckBadge } from '../../components/transactions/PayoutNewsCheckSection';
+import { hedgeCheckBadge } from '../../components/transactions/PayoutHedgeCheckSection';
 import { apiErrorMessage } from '../../../api/affiliate';
 import { Toast } from '../../components/shared/Toast';
 import { NewItemsBanner, RefreshButton, useNewItemsWatch } from '../../components/shared/RefreshControls';
@@ -421,19 +422,19 @@ export function TransactionApprovalPage() {
                     <span style={{ fontSize: 13, color: isKrw(transfer) ? '#2563EB' : t.textSec }}>
                       {getWalletTypeLabel(transfer)}
                     </span>
-                    {(() => {
-                      const badge = newsCheckBadge(transfer.news_check);
-                      return badge ? (
+                    {[newsCheckBadge(transfer.news_check), hedgeCheckBadge(transfer.hedge_check)].map((badge) =>
+                      badge ? (
                         <div
+                          key={badge.label}
                           style={{
-                            display: 'inline-block', marginTop: 4, padding: '1px 8px', borderRadius: 10,
-                            fontSize: 11, fontWeight: 600, color: badge.color, background: badge.bg,
+                            display: 'block', width: 'fit-content', marginTop: 4, padding: '1px 8px', borderRadius: 10,
+                            fontSize: 11, fontWeight: 600, color: badge.color, background: badge.bg, whiteSpace: 'nowrap',
                           }}
                         >
                           {badge.label}
                         </div>
-                      ) : null;
-                    })()}
+                      ) : null,
+                    )}
                     {isKrwDeposit(transfer) && (
                       <div style={{ marginTop: 2, fontSize: 11, color: t.textHint }}>
                         송금인 {transfer.sender_name || '—'}
