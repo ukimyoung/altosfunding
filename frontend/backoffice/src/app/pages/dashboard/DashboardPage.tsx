@@ -438,10 +438,21 @@ export function DashboardPage() {
           iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("inquiry")} t={t} />
         <ActionCard Icon={BadgeCheck} count={actions?.kyc_pending ?? null} label="KYC 승인 대기"
           iconBg="rgba(37,99,235,0.12)" iconColor="#2563EB" onClick={() => go("member-list")} t={t} />
-        <ActionCard Icon={ShieldAlert} count={actions ? actions.hedge_reviews_open ?? 0 : null} label="양방향 검토 대기"
-          sub={actions && (actions.hedge_reviews_overdue ?? 0) > 0 ? `기한 초과 ${actions.hedge_reviews_overdue}건` : undefined}
+        {/* 양방향 검토 대기 = 챌린지(대회 종료 판정 보류) + 펀디드 출금(출금 신청 양방 의심, 처리 대기) */}
+        <ActionCard Icon={ShieldAlert}
+          count={actions ? (actions.hedge_reviews_open ?? 0) + (actions.payout_hedge_open ?? 0) : null}
+          label="양방향 검토 대기"
+          sub={actions
+            ? `챌린지 ${actions.hedge_reviews_open ?? 0} · 펀디드 ${actions.payout_hedge_open ?? 0}`
+              + ((actions.hedge_reviews_overdue ?? 0) > 0 ? ` · 기한 초과 ${actions.hedge_reviews_overdue}건` : "")
+            : undefined}
           warn={(actions?.hedge_reviews_overdue ?? 0) > 0}
-          iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626" onClick={() => go("hedge-review")} t={t} />
+          iconBg="rgba(220,38,38,0.12)" iconColor="#DC2626"
+          onClick={() => navigate(
+            ROUTE_BY_PAGE_ID["hedge-review"]
+              + ((actions?.hedge_reviews_open ?? 0) === 0 && (actions?.payout_hedge_open ?? 0) > 0 ? "?tab=funded" : ""),
+          )}
+          t={t} />
         <ActionCard Icon={Gift} count={actions?.rewards_pending_count ?? null} label="리워드 승인 대기"
           iconBg="rgba(124,106,247,0.14)" iconColor="#7C6AF7" onClick={() => go("reward-referral")} t={t} />
         <ActionCard Icon={OctagonAlert} count={actions ? actions.close_failed_accounts ?? 0 : null} label="청산 실패 계좌"

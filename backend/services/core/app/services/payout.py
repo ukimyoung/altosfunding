@@ -683,13 +683,26 @@ async def mark_failed(session: AsyncSession, payout_id: int, error: str) -> None
 # ── 관리자: 펀디드 출금이력 (4단계) ──────────────────────────
 
 ADMIN_STATUSES = ("REQUESTED", "APPROVED", "EXECUTED", "REJECTED", "FAILED")
+# 'PENDING' = 처리 대기 (승인 대기 REQUESTED + 지급 실패 FAILED). 대회 > 양방향 거래 검토 '펀디드 출금' 탭에서 쓴다.
+PENDING_STATUSES = ("REQUESTED", "FAILED")
+HEDGE_FILTERS = ("HITS", "WAITING", "CLEAN")
 
 
-def _admin_conditions(keyword: str | None, start_date: str | None, end_date: str | None) -> list:
+def _admin_conditions(
+    keyword: str | None, start_date: str | None, end_date: str | None, hedge: str | None = None
+) -> list:
     from app.services.wallet import day_range
 
     pr = PayoutRequest
     cond: list = []
+    if hedge and hedge.upper() in HEDGE_FILTERS:
+        # 지금 양방(헤지) 점검 결과 상태로 거른다 (HITS = 다른 펀디드 계좌와 짝 있음)
+        hc = payout_hedge_check.PayoutHedgeCheck
+        cond.append(
+            select(hc.id)
+            .where(hc.payout_request_id == pr.id, hc.is_current.is_(True), hc.status == hedge.upper())
+            .exists()
+        )
     if keyword and keyword.strip():
         kw = f"%{keyword.strip()}%"
         nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
@@ -732,12 +745,14 @@ def admin_payout_out(req: PayoutRequest, user: User | None, product_name: str | 
 
 async def admin_list(
     session: AsyncSession, *, keyword: str | None, status: str | None, start_date: str | None,
-    end_date: str | None, page: int, size: int,
+    end_date: str | None, page: int, size: int, hedge: str | None = None,
 ) -> dict:
     pr = PayoutRequest
-    cond = _admin_conditions(keyword, start_date, end_date)
+    cond = _admin_conditions(keyword, start_date, end_date, hedge)
     if status and status.upper() in ADMIN_STATUSES:
         cond.append(pr.status == status.upper())
+    elif status and status.upper() == "PENDING":
+        cond.append(pr.status.in_(PENDING_STATUSES))
     base = (
         select(pr, User, Product.name)
         .join(User, User.id == pr.user_id)
@@ -763,11 +778,12 @@ async def admin_list(
 
 
 async def admin_summary(
-    session: AsyncSession, *, keyword: str | None, start_date: str | None, end_date: str | None
+    session: AsyncSession, *, keyword: str | None, start_date: str | None, end_date: str | None,
+    hedge: str | None = None,
 ) -> dict:
-    """상단 카드 (검색어·기간만 적용, 상태 필터는 적용하지 않는다)."""
+    """상단 카드 (검색어·기간·양방 점검 결과만 적용, 상태 필터는 적용하지 않는다)."""
     pr = PayoutRequest
-    cond = _admin_conditions(keyword, start_date, end_date)
+    cond = _admin_conditions(keyword, start_date, end_date, hedge)
     executed = pr.status == "EXECUTED"
     row = (
         await session.execute(
@@ -779,6 +795,7 @@ async def admin_summary(
                 func.coalesce(func.sum(pr.amount).filter(executed), 0),
                 func.coalesce(func.sum(pr.gross_profit - pr.trader_share).filter(executed), 0),
                 func.count().filter(pr.status == "REJECTED"),
+                func.count().filter(pr.status.in_(PENDING_STATUSES), pr.info_requested_at.is_not(None)),
             )
             .select_from(pr)
             .join(User, User.id == pr.user_id)
@@ -788,6 +805,7 @@ async def admin_summary(
     return {
         "total_count": row[0], "pending_count": row[1], "processing_count": row[2], "executed_count": row[3],
         "executed_amount": float(row[4]), "company_amount": float(row[5]), "rejected_count": row[6],
+        "info_requested_count": row[7],
     }
 
 

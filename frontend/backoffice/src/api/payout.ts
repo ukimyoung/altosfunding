@@ -64,6 +64,8 @@ export interface ListAdminPayoutsParams {
   status?: string;
   start_date?: string;
   end_date?: string;
+  /** 지금 양방(헤지) 점검 결과로 거르기: HITS(짝 있음) | WAITING | CLEAN */
+  hedge?: 'HITS' | 'WAITING' | 'CLEAN';
   page?: number;
   size?: number;
 }
@@ -76,7 +78,7 @@ export interface ListAdminPayoutsResponse {
   pages: number;
 }
 
-export type AdminPayoutSummaryParams = Pick<ListAdminPayoutsParams, 'keyword' | 'start_date' | 'end_date'>;
+export type AdminPayoutSummaryParams = Pick<ListAdminPayoutsParams, 'keyword' | 'start_date' | 'end_date' | 'hedge'>;
 
 export interface AdminPayoutSummary {
   total_count: number;
@@ -86,6 +88,8 @@ export interface AdminPayoutSummary {
   executed_amount: number;
   company_amount: number;
   rejected_count: number;
+  /** 처리 대기 중 소명 요청을 보낸 건 */
+  info_requested_count?: number;
 }
 
 export const listAdminPayouts = async (params: ListAdminPayoutsParams = {}) => {

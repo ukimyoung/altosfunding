@@ -172,6 +172,23 @@ async def _actions(session: AsyncSession) -> dict:
             ).where(HedgeReview.status.in_(("OPEN", "INFO_REQUESTED")))
         )
     ).one()
+    # 펀디드 출금 양방(헤지) 의심: 처리 대기(승인 대기·지급 실패) 출금 신청 중 지금 점검 결과가 HITS인 건
+    from app.models import PayoutHedgeCheck
+
+    payout_hedge_open = await session.scalar(
+        select(func.count())
+        .select_from(PayoutRequest)
+        .where(
+            PayoutRequest.status.in_(("REQUESTED", "FAILED")),
+            select(PayoutHedgeCheck.id)
+            .where(
+                PayoutHedgeCheck.payout_request_id == PayoutRequest.id,
+                PayoutHedgeCheck.is_current.is_(True),
+                PayoutHedgeCheck.status == "HITS",
+            )
+            .exists(),
+        )
+    )
     close_failed = await close_failed_accounts(session)
     return {
         "withdraw_pending_count": withdraw_count or 0,
@@ -182,6 +199,7 @@ async def _actions(session: AsyncSession) -> dict:
         "kyc_pending": kyc or 0,
         "hedge_reviews_open": hedge_open or 0,
         "hedge_reviews_overdue": hedge_overdue or 0,
+        "payout_hedge_open": payout_hedge_open or 0,
         "close_failed_accounts": close_failed,
     }
 

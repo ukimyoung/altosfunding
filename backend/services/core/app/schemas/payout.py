@@ -283,6 +283,7 @@ class AdminPayoutSummary(BaseModel):
     executed_amount: float = 0
     company_amount: float = 0
     rejected_count: int = 0
+    info_requested_count: int = Field(default=0, description="처리 대기 중 소명 요청을 보낸 건")
 
 
 class PayoutHistoryOut(BaseModel):
