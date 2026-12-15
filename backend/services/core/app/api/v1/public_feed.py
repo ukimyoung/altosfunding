@@ -1,7 +1,8 @@
 """로그인 없이 보는 공개 API.
 
 - GET /public/challenge-passes: 홈 'Passed Challenge' 스크롤 띠.
-  지금은 임시 테이블 core.challenge_pass_feed를 읽는다. 이름은 서버에서 가려서 보낸다.
+  core.challenge_pass_feed를 읽는다. 챌린지 계좌가 PASSED가 되면 자동으로 들어가고(app.services.pass_feed),
+  관리자가 직접 넣은 임시 데이터도 함께 보인다. 이름은 서버에서 가려서 보낸다.
 """
 
 from datetime import datetime
@@ -24,8 +25,13 @@ class ChallengePassOut(BaseModel):
 
 
 def mask_name(name: str) -> str:
-    """앞 3글자만 보이고 나머지는 ***로 (Daiv → Dai***, Lee → Lee***)."""
-    return name.strip()[:MASK_VISIBLE] + "***"
+    """영문은 앞 3글자 + *** (Daiv Kim → Dai***, Lee → Lee***).
+    한글 등은 첫 글자·끝 글자만 (홍길동 → 홍*동, 남궁민수 → 남**수, 이순 → 이*) — 2026-12-15 사용자 결정."""
+    name = name.strip()
+    if name.isascii():
+        return name[:MASK_VISIBLE] + "***"
+    full = "".join(name.split())
+    return full[0] + "*" if len(full) <= 2 else full[0] + "*" * (len(full) - 2) + full[-1]
 
 
 @router.get("/challenge-passes", response_model=list[ChallengePassOut], summary="챌린지 통과 띠 (최근 순)")

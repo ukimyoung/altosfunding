@@ -285,7 +285,11 @@ async def change_status(
     session: AsyncSession, account: TradingAccount, to_status: str, action: str, reason: str,
     changed_by: uuid.UUID | None = None,
 ) -> None:
-    """계좌 상태를 바꾸고 이력(core.trading_account_status_history)을 남긴다. 시스템 조치는 changed_by = null."""
+    """계좌 상태를 바꾸고 이력(core.trading_account_status_history)을 남긴다. 시스템 조치는 changed_by = null.
+    챌린지 계좌가 PASSED로 바뀌거나 PASSED에서 빠지면 홈 통과자 띠(core.challenge_pass_feed)도 맞춘다."""
+    from app.services import pass_feed
+
+    await pass_feed.on_status_change(session, account, account.status, to_status)
     session.add(
         TradingAccountStatusHistory(
             account_id=account.id, action=action, from_status=account.status, to_status=to_status,
