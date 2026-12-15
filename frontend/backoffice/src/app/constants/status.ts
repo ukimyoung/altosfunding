@@ -145,12 +145,22 @@ export const PAYMENT_STATUS_FILTER = [
   { value: '결제실패', label: '결제실패' },
 ] as const;
 
+// 입출금 내역 '입출금' 필터. 값은 Core direction(IN=입금, OUT=출금, 펀디드 수익 출금 포함)
+export const TRANSFER_DIRECTION_FILTER = [
+  { value: 'All', label: '입출금: All' },
+  { value: 'IN', label: '입금' },
+  { value: 'OUT', label: '출금' },
+] as const;
+
+// 거래 유형: External Wallet=USDT 입출금만, Bank(화면 '계좌')=원화(KRW) 계좌 입금·출금만
 export const TRANSFER_TYPE_FILTER = [
   { value: 'All', label: '거래 유형: All' },
   { value: 'External Wallet', label: 'External Wallet' },
+  { value: 'Bank', label: '계좌' },
   { value: 'Payout', label: 'Payout' },
-  { value: 'Live Trading Account', label: 'Live Trading Account' },
-  { value: 'Reward', label: 'Reward' },
+  // 2026-12-15 사용자 요청으로 숨김 (Core에 해당 유형 없음)
+  // { value: 'Live Trading Account', label: 'Live Trading Account' },
+  // { value: 'Reward', label: 'Reward' },
 ] as const;
 
 export const TRANSFER_STATUS_FILTER = [
