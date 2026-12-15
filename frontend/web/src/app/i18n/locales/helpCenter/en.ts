@@ -452,7 +452,7 @@ export const helpCenterEn: HelpCenterTranslations = {
               type: 'table',
               columns: ['Related Instruments', 'Releases'],
               rows: [
-                ['USD: currency pairs with the US dollar, Gold (XAUUSD), US stock indices, US Dollar Index', 'Fed interest rate decision and statement, FOMC minutes, Non-Farm Payrolls, unemployment rate and wages, Advance GDP (q/q), CPI (y/y)'],
+                ['USD: currency pairs with the US dollar, Gold (XAUUSD), US stock indices, US Dollar Index, cryptocurrencies (BTCUSD, ETHUSD)', 'Fed interest rate decision and statement, FOMC minutes, Non-Farm Payrolls, unemployment rate and wages, Advance GDP (q/q), CPI (y/y)'],
                 ['EUR: currency pairs with the euro', 'ECB main refinancing rate decision'],
                 ['GBP: currency pairs with the British pound', 'Bank of England rate and MPC vote, CPI (y/y)'],
                 ['CAD: currency pairs with the Canadian dollar', 'Bank of Canada rate and statement, CPI (m/m), employment change and unemployment rate'],
