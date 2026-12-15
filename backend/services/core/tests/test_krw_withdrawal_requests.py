@@ -243,3 +243,38 @@ def test_email_code_required(client, krw_on, funded, sent_emails):
     assert _request(client, funded, account_number="1", verification_code=code).json()["error_code"] == "invalid_account_number"
     assert _request(client, funded, verification_code=code).status_code == 200
     assert _balance(client, funded) == 200
+
+
+def test_admin_history_type_and_direction_filters(client, krw_on, funded, admin_headers):  # noqa: F811
+    """입출금 내역 필터: Bank=원화 입출금만, External Wallet=USDT 입출금만, direction IN/OUT. 합계 카드도 같은 조건."""
+    from tests.test_wallets import _withdraw
+
+    krw = _request(client, funded).json()
+    assert client.post(f"{ADMIN_W}/{krw['request_id']}/approve", headers=admin_headers, json={}).status_code == 200
+    usdt = _withdraw(client, funded, amount=20).json()
+    res = client.post(f"{ADMIN_W}/{usdt['request_id']}/approve", headers=admin_headers, json={"tx_hash": "0x" + "a" * 64})
+    assert res.status_code == 200, res.text
+
+    hist_url = "/api/v1/admin/wallets/requests/history"
+    totals_url = hist_url + "/totals"
+
+    def items(**params):
+        rows = client.get(hist_url, headers=admin_headers, params=params).json()["items"]
+        return sorted((r["tx_type"], r["method"]) for r in rows)
+
+    assert items() == [("DEPOSIT", "USDT"), ("WITHDRAW", "KRW"), ("WITHDRAW", "USDT")]
+    assert items(display_tx_type="Bank") == [("WITHDRAW", "KRW")]
+    assert items(display_tx_type="External Wallet") == [("DEPOSIT", "USDT"), ("WITHDRAW", "USDT")]
+    assert items(direction="IN") == [("DEPOSIT", "USDT")]
+    assert items(direction="OUT", display_tx_type="External Wallet") == [("WITHDRAW", "USDT")]
+
+    def totals(**params):
+        t = client.get(totals_url, headers=admin_headers, params=params).json()
+        return t["total_deposit_amount"], t["total_withdraw_amount"]
+
+    assert totals() == (300.0, 120.0)
+    assert totals(display_tx_type="Bank") == (0.0, 100.0)
+    assert totals(display_tx_type="External Wallet") == (300.0, 20.0)
+    assert totals(direction="IN") == (300.0, 0.0)
+    assert totals(direction="OUT") == (0.0, 120.0)
+    assert totals(display_tx_type="Payout") == (0.0, 0.0)

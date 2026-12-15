@@ -22,3 +22,12 @@ def test_challenge_passes_masked_recent_first(client):
 def test_challenge_passes_empty(client):
     res = client.get(URL)
     assert res.status_code == 200 and res.json() == []
+
+
+def test_challenge_passes_mask_korean_names(client):
+    run_sql(
+        "insert into core.challenge_pass_feed (name, passed_at) values"
+        " ('홍길동', now() - interval '1 minute'), ('남궁 민수', now() - interval '2 minutes'),"
+        " ('이순', now() - interval '3 minutes'), ('Daiv Kim', now() - interval '4 minutes')"
+    )
+    assert [r["name"] for r in client.get(URL).json()] == ["홍*동", "남**수", "이*", "Dai***"]
