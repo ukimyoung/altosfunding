@@ -11,7 +11,12 @@ from app.config import settings
 from app.services import hedge_check
 from tests.conftest import run_sql
 from tests.test_admin_users import _create, admin_headers  # noqa: F401
-from tests.test_challenge_orders import POOL_START, buyer, fake_mt4, round_  # noqa: F401
+from tests.test_challenge_orders import (  # noqa: F401
+    POOL_START,
+    buyer,
+    fake_mt4,
+    round_,
+)
 from tests.test_login import member  # noqa: F401
 from tests.test_mt4_ingest import _order, active, broker  # noqa: F401
 
@@ -326,7 +331,7 @@ def test_deadline_skips_weekend():
     # 2026-12-04(금) 10:00 KST → 3영업일 뒤 = 12-09(수) 10:00 KST
     fri = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
     assert hedge_check.deadline(fri) == datetime(2026, 12, 9, 1, 0, tzinfo=UTC)
-    assert json  # noqa: B018
+    assert json
 
 
 # ── 4단계: 회원 화면 '결과 확인 중' · 소명 요청·위반 확정 메일 ─────────────
@@ -365,3 +370,63 @@ def test_member_sees_result_pending_and_gets_mails(client, admin_headers, buyer,
     sent_emails.clear()
     _work()
     assert not [m for m in sent_emails if m["purpose"] == "hedge_violation_confirmed"]
+
+
+# ── 홈 통과자 띠 (core.challenge_pass_feed) 자동 등록 ─────────────────
+
+
+def _feed(account_id):
+    return run_sql("select name, mt4_login, passed_at from core.challenge_pass_feed where account_id = $1",
+                   uuid.UUID(account_id))
+
+
+def test_pass_feed_added_on_passed_and_removed_when_cancelled(client, admin_headers, round_, active, broker):  # noqa: F811
+    acc, ended = _held(round_, active)
+    _run(ended + timedelta(minutes=12))
+    assert not _feed(acc)  # 보류 중에는 넣지 않는다
+    base = "/api/v1/admin/hedge-reviews"
+    rid = client.get(base, headers=admin_headers).json()["items"][0]["id"]
+
+    # 혐의 없음 → PASSED → 한 줄 (이름 원래대로, 계좌 번호)
+    assert client.post(f"{base}/{rid}/clear", headers=admin_headers, json={"reason": "정상"}).status_code == 200
+    rows = _feed(acc)
+    assert len(rows) == 1 and rows[0]["name"] == "김철수" and rows[0]["mt4_login"] == A
+    assert client.get("/api/v1/public/challenge-passes").json()[0]["name"] == "김*수"
+
+    # 결정 되돌림 → CLOSED → 삭제, 다시 혐의 없음 → 다시 한 줄
+    assert client.post(f"{base}/{rid}/reopen", headers=admin_headers, json={"reason": "재검토"}).status_code == 200
+    assert _status(acc) == "CLOSED" and not _feed(acc)
+    assert client.post(f"{base}/{rid}/clear", headers=admin_headers, json={"reason": "정상"}).status_code == 200
+    assert len(_feed(acc)) == 1
+
+    # 재판정 등으로 PASSED → FAILED 이면 삭제
+    from app import db
+    from app.models import TradingAccount
+    from app.services import trading_rules
+
+    async def fail():
+        async with db._sessionmaker() as session:
+            account = await session.get(TradingAccount, uuid.UUID(acc))
+            await trading_rules.change_status(session, account, "FAILED", "EVALUATION", "재판정")
+            await session.commit()
+
+    asyncio.run(fail())
+    assert not _feed(acc)
+
+
+def test_pass_feed_one_row_per_account_and_skips_nameless(round_, active, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "hedge_check_seconds", 0)
+    ended = datetime.now(UTC).replace(microsecond=0)
+    start = _close_round(round_, ended)
+    a, b = active[A], active[B]
+    _passed(a, round_["challenge_id"], start, ended, status="CLOSED")
+    _passed(b, round_["challenge_id"], start, ended, status="CLOSED")
+    assert _apply_passed(a) is True and _apply_passed(a) is False  # 이미 PASSED면 다시 넣지 않는다
+    assert len(_feed(a)) == 1
+    # 이름 없는 회원은 넣지 않는다
+    run_sql("update core.users set first_name = null, last_name = ' ' where id = "
+            "(select user_id from core.trading_accounts where id = $1)", uuid.UUID(b))
+    assert _apply_passed(b) is True and not _feed(b)
+    # 관리자가 직접 넣은 임시 데이터는 그대로
+    run_sql("insert into core.challenge_pass_feed (name, passed_at) values ('Manual', now())")
+    assert run_sql("select count(*) as n from core.challenge_pass_feed")[0]["n"] == 2
