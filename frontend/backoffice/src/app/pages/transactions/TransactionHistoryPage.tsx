@@ -17,7 +17,11 @@ import {
   TableFilterBar,
 } from '../../components/shared/TableFilters';
 import { useAppShell } from '../../layouts/AppShell';
-import { TRANSFER_STATUS_FILTER, TRANSFER_TYPE_FILTER } from '../../constants/status';
+import {
+  TRANSFER_DIRECTION_FILTER,
+  TRANSFER_STATUS_FILTER,
+  TRANSFER_TYPE_FILTER,
+} from '../../constants/status';
 import {
   useListWalletRequestHistoryQuery,
   useWalletRequestHistoryTotalsQuery,
@@ -53,9 +57,11 @@ const getValidFilterValue = (
 export function TransactionHistoryPage() {
   const { dark } = useAppShell();
   const [searchParams, setSearchParams] = useSearchParams();
+  const directionParam = searchParams.get('direction');
   const typeParam = searchParams.get('display_tx_type');
   const statusParam = searchParams.get('display_status');
   const searchTerm = searchParams.get('keyword') ?? '';
+  const directionFilter = getValidFilterValue(directionParam, TRANSFER_DIRECTION_FILTER);
   const typeFilter = getValidFilterValue(typeParam, TRANSFER_TYPE_FILTER);
   const statusFilter = getValidFilterValue(
     statusParam,
@@ -70,6 +76,7 @@ export function TransactionHistoryPage() {
   const requestParams = useMemo(
     () => ({
       keyword: searchTerm || undefined,
+      direction: directionFilter === 'All' ? undefined : directionFilter,
       display_tx_type: typeFilter === 'All' ? undefined : typeFilter,
       display_status: statusFilter === 'All' ? undefined : statusFilter,
       start_date: toDateParam(startDate),
@@ -77,12 +84,13 @@ export function TransactionHistoryPage() {
       page: currentPage,
       size: PAGE_SIZE,
     }),
-    [currentPage, endDate, searchTerm, startDate, statusFilter, typeFilter],
+    [currentPage, directionFilter, endDate, searchTerm, startDate, statusFilter, typeFilter],
   );
   const requestsQuery = useListWalletRequestHistoryQuery(requestParams);
-  // 상단 카드: 목록과 같은 검색 조건(검색어·유형·기간)의 승인 완료 금액 합계. 상태 필터는 적용하지 않는다.
+  // 상단 카드: 목록과 같은 검색 조건(검색어·입출금·유형·기간)의 승인 완료 금액 합계. 상태 필터는 적용하지 않는다.
   const totalsQuery = useWalletRequestHistoryTotalsQuery({
     keyword: requestParams.keyword,
+    direction: requestParams.direction,
     display_tx_type: requestParams.display_tx_type,
     start_date: requestParams.start_date,
     end_date: requestParams.end_date,
@@ -120,6 +128,12 @@ export function TransactionHistoryPage() {
   useEffect(() => {
     const updates: Record<string, null> = {};
 
+    if (
+      directionParam &&
+      !TRANSFER_DIRECTION_FILTER.some((option) => option.value === directionParam)
+    ) {
+      updates.direction = null;
+    }
     if (typeParam && !TRANSFER_TYPE_FILTER.some((option) => option.value === typeParam)) {
       updates.display_tx_type = null;
     }
@@ -133,7 +147,11 @@ export function TransactionHistoryPage() {
     if (Object.keys(updates).length > 0) {
       updateParams(updates);
     }
-  }, [statusParam, typeParam]);
+  }, [directionParam, statusParam, typeParam]);
+
+  const handleDirectionFilterChange = (value: string) => {
+    updateParams({ direction: value, page: 1 });
+  };
 
   const handleTypeFilterChange = (value: string) => {
     updateParams({ display_tx_type: value, page: 1 });
@@ -231,7 +249,7 @@ export function TransactionHistoryPage() {
             value={searchQuery}
             onChange={setSearchQuery}
             placeholder="유저 이름 / UID / 이메일 / TXID 검색"
-            minWidth={320}
+            minWidth={260}
             height={36}
             fontSize={13}
             iconLeft={12}
@@ -244,9 +262,23 @@ export function TransactionHistoryPage() {
           />
 
           <SelectFilter
+            value={directionFilter}
+            onChange={handleDirectionFilterChange}
+            width={140}
+            height={36}
+            fontSize={13}
+            paddingLeft={12}
+            background={t.surface2}
+            borderColor={t.border}
+            textColor={t.text}
+            iconColor={t.text}
+            options={TRANSFER_DIRECTION_FILTER}
+          />
+
+          <SelectFilter
             value={typeFilter}
             onChange={handleTypeFilterChange}
-            width={180}
+            width={160}
             height={36}
             fontSize={13}
             paddingLeft={12}

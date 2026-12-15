@@ -24,6 +24,9 @@ from app.services.wallet import as_float, day_range
 
 EXTERNAL_WALLET = "External Wallet"
 PAYOUT = "Payout"
+# 백오피스 '거래 유형' 필터 값. 원화(KRW) 입출금은 저장된 유형이 External Wallet이라 method로 나눈다.
+#   "Bank" (화면 '계좌') = 원화 입금·출금만, "External Wallet" = USDT 입금·출금만
+BANK = "Bank"
 KRW_EXPIRED_PENDING_HOURS = 72
 REFERENCE_TYPES = {"DEPOSIT_REQ": "deposit_request", "WITHDRAW_REQ": "withdrawal_request", "PAYOUT_REQ": "payout_request"}
 
@@ -294,10 +297,20 @@ def _admin_query(keyword: str | None, display_tx_type: str | None, start_date: s
                 r.c.account_holder.ilike(kw), r.c.account_number.ilike(kw), r.c.deposit_address.ilike(kw),
             )
         )
-    if display_tx_type and display_tx_type.lower() != "all":
-        stmt = stmt.where(r.c.display_tx_type == display_tx_type)
+    stmt = _apply_type_filter(stmt, r, display_tx_type)
     stmt = _apply_dates(stmt, r.c.created_at, start_date, end_date)
     return stmt, r
+
+
+def _apply_type_filter(stmt, r, display_tx_type: str | None):
+    """거래 유형 필터: Bank=원화(KRW) 입출금, External Wallet=USDT 입출금, 그 밖에는 유형 그대로 (Payout)."""
+    if not display_tx_type or display_tx_type.lower() == "all":
+        return stmt
+    if display_tx_type == BANK:
+        return stmt.where(r.c.display_tx_type == EXTERNAL_WALLET, r.c.method == "KRW")
+    if display_tx_type == EXTERNAL_WALLET:
+        return stmt.where(r.c.display_tx_type == EXTERNAL_WALLET, r.c.method != "KRW")
+    return stmt.where(r.c.display_tx_type == display_tx_type)
 
 
 def _admin_item(row) -> dict:
@@ -495,6 +508,7 @@ async def admin_totals(
     display_tx_type: str | None,
     start_date: str | None,
     end_date: str | None,
+    direction: str | None = None,
 ) -> dict:
     """'입출금 내역' 상단 카드: 승인(APPROVED)된 입금·출금 금액 합계.
 
@@ -504,8 +518,11 @@ async def admin_totals(
     """
     zero = {"total_deposit_amount": 0.0, "total_withdraw_amount": 0.0}
     # 카드는 외부 지갑 입금·출금 금액만 (펀디드 수익 출금은 '펀디드 출금이력'에서 본다)
-    if display_tx_type and display_tx_type.lower() != "all" and display_tx_type != EXTERNAL_WALLET:
+    tx_type = display_tx_type if display_tx_type and display_tx_type.lower() != "all" else None
+    if tx_type and tx_type not in (EXTERNAL_WALLET, BANK):
         return zero
+    # 입출금 필터: IN이면 출금 카드, OUT이면 입금 카드는 0
+    side = direction.upper() if direction and direction.upper() in ("IN", "OUT") else None
 
     kw = f"%{keyword.strip()}%" if keyword and keyword.strip() else None
     nickname = func.trim(func.concat(func.coalesce(User.first_name, ""), " ", func.coalesce(User.last_name, "")))
@@ -519,10 +536,14 @@ async def admin_totals(
             if address_col is not None:
                 conds.append(address_col.ilike(kw))
             stmt = stmt.join(User, User.id == model.user_id).where(or_(*conds))
+        if tx_type == BANK:
+            stmt = stmt.where(model.method == "KRW")
+        elif tx_type == EXTERNAL_WALLET:
+            stmt = stmt.where(model.method != "KRW")
         stmt = _apply_dates(stmt, model.created_at, start_date, end_date)
         return as_float(await session.scalar(stmt))
 
     return {
-        "total_deposit_amount": await _sum(DepositRequest, None),
-        "total_withdraw_amount": await _sum(WithdrawalRequest, WithdrawalRequest.wallet_address),
+        "total_deposit_amount": 0.0 if side == "OUT" else await _sum(DepositRequest, None),
+        "total_withdraw_amount": 0.0 if side == "IN" else await _sum(WithdrawalRequest, WithdrawalRequest.wallet_address),
     }

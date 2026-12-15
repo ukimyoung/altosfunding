@@ -125,7 +125,7 @@ export interface WalletRequestHistoryTotals {
 
 export type WalletRequestHistoryTotalsParams = Pick<
   ListWalletRequestHistoryParams,
-  'keyword' | 'display_tx_type' | 'start_date' | 'end_date'
+  'keyword' | 'display_tx_type' | 'direction' | 'start_date' | 'end_date'
 >;
 
 export interface WalletRequestsSummaryParams {

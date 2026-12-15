@@ -166,7 +166,7 @@ async def admin_pending(
     admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
-    display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
+    display_tx_type: Annotated[str | None, Query(description="External Wallet(USDT) | Bank(원화 KRW) | Payout")] = None,
     start_date: Annotated[str | None, Query(description="YYYY-MM-DD (KST)")] = None,
     end_date: Annotated[str | None, Query(description="YYYY-MM-DD (KST)")] = None,
     page: Page = 1,
@@ -183,7 +183,7 @@ async def admin_history(
     admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
-    display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
+    display_tx_type: Annotated[str | None, Query(description="External Wallet(USDT) | Bank(원화 KRW) | Payout")] = None,
     display_status: Annotated[str | None, Query(description="Completed | Failed")] = None,
     direction: Annotated[str | None, Query(description="IN | OUT")] = None,
     start_date: Annotated[str | None, Query(description="YYYY-MM-DD (KST)")] = None,
@@ -202,13 +202,15 @@ async def admin_history_totals(
     admin: Annotated[User, RequirePerm(P.WALLET_TX_VIEW)],
     session: Session,
     keyword: Annotated[str | None, Query(description="이름 / 이메일 / UID / TX hash / 지갑 주소")] = None,
-    display_tx_type: Annotated[str | None, Query(description="External Wallet | Payout")] = None,
+    display_tx_type: Annotated[str | None, Query(description="External Wallet(USDT) | Bank(원화 KRW) | Payout")] = None,
     start_date: Annotated[str | None, Query(description="YYYY-MM-DD (KST, 요청일 기준)")] = None,
     end_date: Annotated[str | None, Query(description="YYYY-MM-DD (KST, 요청일 기준)")] = None,
+    direction: Annotated[str | None, Query(description="IN(입금만) | OUT(출금만)")] = None,
 ) -> dict:
     """목록과 같은 검색 조건(상태 필터 제외)으로 승인된 입금·출금 금액을 더한다. 출금은 수수료 포함 신청 금액."""
     return await wallet_history.admin_totals(
-        session, keyword=keyword, display_tx_type=display_tx_type, start_date=start_date, end_date=end_date
+        session, keyword=keyword, display_tx_type=display_tx_type, start_date=start_date, end_date=end_date,
+        direction=direction,
     )
 
 
