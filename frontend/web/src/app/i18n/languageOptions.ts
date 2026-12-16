@@ -1,4 +1,3 @@
-import type { ContentLanguage } from '@/api/support';
 import type { Locale } from './translations';
 
 export type DisplayLanguageOption = {
@@ -34,30 +33,12 @@ export const DEFAULT_LANGUAGE_OPTIONS: DisplayLanguageOption[] = APP_SUPPORTED_L
 export const isSupportedLocale = (code: string): code is Locale =>
   APP_SUPPORTED_LOCALES.includes(code as Locale);
 
-const isActiveSupportedContentLanguage = (
-  language: ContentLanguage,
-): language is ContentLanguage & { code: Locale } =>
-  language.is_active && isSupportedLocale(language.code);
+// 언어 목록은 서버에서 받지 않고 위 APP_SUPPORTED_LOCALES 순서를 그대로 쓴다.
+// (기존 서버의 /support/content-languages는 Core에 없어 404만 남기므로 호출을 뺐다.)
+export const getDisplayLanguageOptions = (): DisplayLanguageOption[] => DEFAULT_LANGUAGE_OPTIONS;
 
-export const getDisplayLanguageOptions = (
-  contentLanguages?: ContentLanguage[],
-): DisplayLanguageOption[] => {
-  if (!contentLanguages?.length) {
-    return DEFAULT_LANGUAGE_OPTIONS;
-  }
-
-  const displayLanguages = contentLanguages
-    .filter(isActiveSupportedContentLanguage)
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((language) => LANGUAGE_DISPLAY_BY_CODE[language.code]);
-
-  return displayLanguages.length > 0 ? displayLanguages : DEFAULT_LANGUAGE_OPTIONS;
-};
-
-export const getLanguageSelectorOptions = (
-  contentLanguages?: ContentLanguage[],
-): DisplayLanguageOption[] =>
-  getDisplayLanguageOptions(contentLanguages).map((language) => ({
+export const getLanguageSelectorOptions = (): DisplayLanguageOption[] =>
+  getDisplayLanguageOptions().map((language) => ({
     ...language,
     name: LANGUAGE_SELECTOR_NAME_BY_CODE[language.code] ?? language.name,
   }));

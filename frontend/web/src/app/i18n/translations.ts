@@ -143,6 +143,16 @@ export interface NotFoundTranslations {
   description: string;
 }
 
+export interface IdleLogoutTranslations {
+  warningTitle: string;
+  /** {seconds}를 남은 초로 바꾼다 */
+  warningMessage: string;
+  stay: string;
+  logout: string;
+  loggedOutTitle: string;
+  loggedOutMessage: string;
+}
+
 export interface MarketingPopupTranslations {
   viewDetails: string;
   doNotShowAgainToday: string;
@@ -156,6 +166,7 @@ export interface MarketingPopupTranslations {
 
 export interface Translations extends LandingTranslations {
   marketingPopup: MarketingPopupTranslations;
+  idleLogout: IdleLogoutTranslations;
   startNewChallenge: import('./locales/mypage/startNewChallenge/index').StartNewChallengeTranslations;
   challenge: import('./locales/mypage/challenge/index').ChallengeTranslations;
   funded: import('./locales/mypage/funded/index').FundedTranslations;
@@ -190,6 +201,14 @@ export const translations: Record<Locale, Translations> = {
       viewDetails: 'View Details',
       doNotShowAgainToday: 'Do not show again today',
       close: 'Close',
+    },
+    idleLogout: {
+      warningTitle: 'Are you still there?',
+      warningMessage: 'You have been inactive for a while. You will be signed out automatically in {seconds} seconds.',
+      stay: 'Stay signed in',
+      logout: 'Sign out',
+      loggedOutTitle: 'Signed out',
+      loggedOutMessage: 'You were signed out after a period of inactivity. Please sign in again.',
     },
 
     // My Page sub-menu locales
@@ -299,6 +318,14 @@ export const translations: Record<Locale, Translations> = {
       viewDetails: '자세히 보기',
       doNotShowAgainToday: '오늘 하루 보지 않기',
       close: '닫기',
+    },
+    idleLogout: {
+      warningTitle: '자동 로그아웃 안내',
+      warningMessage: '장시간 사용하지 않아 {seconds}초 후 자동으로 로그아웃됩니다.',
+      stay: '계속 사용',
+      logout: '로그아웃',
+      loggedOutTitle: '자동 로그아웃',
+      loggedOutMessage: '장시간 사용하지 않아 로그아웃되었습니다. 다시 로그인해 주세요.',
     },
 
     // My Page sub-menu locales

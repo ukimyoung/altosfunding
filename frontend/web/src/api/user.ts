@@ -138,8 +138,47 @@ export const updateLocale = async (locale: 'en' | 'ko') => {
   await api.put('/v1/auth/account/locale', { locale }, { skipAuthRedirect: true } as AuthRequestConfig);
 };
 
-export const withdrawAccount = async () => {
-  const response = await api.post<WithdrawAccountResponse>('/v1/auth/account/withdraw');
+// 회원 탈퇴 조건 확인 결과. blockers가 하나라도 있으면 탈퇴 불가, warnings는 안내만.
+export type WithdrawCheckItem = {
+  code: string;
+  count: number;
+  amount?: number | null;
+  limit?: number | null;
+};
+
+export type WithdrawVerifyMethod = '2FA' | 'PASSWORD' | 'EMAIL_CODE';
+
+export type WithdrawCheckResponse = {
+  can_withdraw: boolean;
+  blockers: WithdrawCheckItem[];
+  warnings: WithdrawCheckItem[];
+  balance: number;
+  forfeit_limit: number;
+  // 잔액이 0보다 크고 forfeit_limit 이하 → '잔액 포기 동의'가 있어야 탈퇴된다.
+  forfeit_required: boolean;
+  verify_method: WithdrawVerifyMethod;
+};
+
+export type WithdrawAccountRequest = {
+  password?: string;
+  // 2FA 코드(또는 백업 코드) 또는 이메일 인증코드
+  code?: string;
+  forfeit_balance?: boolean;
+};
+
+export const getWithdrawCheck = async () => {
+  const response = await api.get<WithdrawCheckResponse>('/v1/auth/account/withdraw/check');
+  return response.data;
+};
+
+// 비밀번호가 없는 계정(Google 가입·2FA 꺼짐)의 탈퇴 인증코드를 본인 이메일로 보낸다.
+export const sendWithdrawCode = async () => {
+  const response = await api.post<{ ok: boolean; expiry_minutes: number }>('/v1/auth/account/withdraw/send-code');
+  return response.data;
+};
+
+export const withdrawAccount = async (payload: WithdrawAccountRequest) => {
+  const response = await api.post<WithdrawAccountResponse>('/v1/auth/account/withdraw', payload);
 
   return response.data;
 };

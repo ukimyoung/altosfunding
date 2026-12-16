@@ -211,7 +211,7 @@ def test_admin_withdraw_user(client, admin_headers):
 def test_self_withdraw(client, member, sent_emails):  # noqa: F811
     res = _login(client)
     headers = {"Authorization": f"Bearer {res.json()['access_token']}"}
-    res = client.post("/api/v1/auth/account/withdraw", headers=headers)
+    res = client.post("/api/v1/auth/account/withdraw", headers=headers, json={"password": PASSWORD})
     assert res.status_code == 200, res.text
     assert res.json()["message_key"] == "auth.account_withdrawn"
 

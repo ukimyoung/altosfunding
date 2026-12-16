@@ -18,6 +18,7 @@ from app.deps import CurrentUser
 from app.errors import AppError
 from app.models import LoginHistory, User
 from app.schemas.auth import (
+    AccountWithdrawRequest,
     BackupCodesResponse,
     EmailChangeRequest,
     EmailChangeSendRequest,
@@ -33,10 +34,12 @@ from app.schemas.auth import (
     TwoFactorCodeRequest,
     TwoFactorSetupResponse,
     UserOut,
+    WithdrawCheckResponse,
     WithdrawEmailRequest,
     WithdrawEmailResponse,
 )
 from app.services import (
+    account_withdrawal,
     member_relations,
     notify,
     partner_account,
@@ -228,6 +231,20 @@ async def regenerate_backup_codes(
 # ── 탈퇴 ────────────────────────────────────────────────────
 
 
+@router.get("/account/withdraw/check", response_model=WithdrawCheckResponse, summary="회원 탈퇴 조건 확인 (본인)")
+async def withdraw_check(user: CurrentUser, session: Session) -> WithdrawCheckResponse:
+    """탈퇴를 막는 사유(blockers)·안내(warnings)·잔액 포기 필요 여부·본인 확인 방법."""
+    return WithdrawCheckResponse(**await account_withdrawal.check(session, user))
+
+
+@router.post("/account/withdraw/send-code", summary="회원 탈퇴 이메일 인증코드 발송 (비밀번호 없는 계정)")
+async def withdraw_send_code(
+    user: CurrentUser, session: Session, sender: Annotated[EmailSender, Depends(get_email_sender)]
+) -> dict:
+    minutes = await account_withdrawal.send_code(session, sender, user, user.locale or "en")
+    return {"ok": True, "expiry_minutes": minutes}
+
+
 @router.post("/account/withdraw", response_model=OkResponse, summary="회원 탈퇴 (본인)")
 async def withdraw_account(
     user: CurrentUser,
@@ -235,10 +252,21 @@ async def withdraw_account(
     response: Response,
     request: Request,
     sender: Annotated[EmailSender, Depends(get_email_sender)],
+    body: AccountWithdrawRequest | None = None,
 ) -> OkResponse:
-    """개인정보를 지우고 모든 기기의 로그인을 끊는다. 관리자 계정은 직접 탈퇴할 수 없다."""
+    """본인 확인(2FA·비밀번호·이메일 코드) → 탈퇴 조건 확인 → ($50 이하 잔액 포기) → 개인정보를 지우고 모든 기기 로그아웃.
+
+    관리자 계정은 직접 탈퇴할 수 없다.
+    """
     if user.role == "ADMIN":
         raise AppError(400, "admin_self_withdraw_forbidden", "Admin accounts cannot be withdrawn via this endpoint")
+    body = body or AccountWithdrawRequest()
+    await account_withdrawal.verify_identity(session, user, password=body.password, code=body.code)
+    await session.refresh(user, with_for_update=True)
+    result = await account_withdrawal.check(session, user)
+    account_withdrawal.ensure_allowed(result, forfeit_balance=body.forfeit_balance)
+    if result["forfeit_required"]:
+        await account_withdrawal.forfeit_balance(session, user, user.id)
     name, locale = notify.user_name(user), user.locale or "en"  # 회원 메일 언어
     email = await user_admin.withdraw(session, user, "회원 본인 탈퇴", user.id)
     await session.commit()

@@ -5,7 +5,6 @@ import { Link, useLocation } from 'react-router';
 import { useLocale } from '../../i18n/LocaleContext';
 import { AppBrand } from '../shared/AppBrand';
 import { useOptionalMeQuery } from '@/app/queries/profile';
-import { useContentLanguagesQuery } from '@/app/queries/support';
 import {
   DEFAULT_LANGUAGE_OPTIONS,
   getDisplayLanguageOptions,
@@ -21,11 +20,7 @@ export function AlphaNavigation() {
   const location = useLocation();
   const { locale, setLocale, T } = useLocale();
   const { data: me } = useOptionalMeQuery();
-  const { data: contentLanguages } = useContentLanguagesQuery();
-  const displayLanguages = useMemo(
-    () => getDisplayLanguageOptions(contentLanguages),
-    [contentLanguages],
-  );
+  const displayLanguages = useMemo(() => getDisplayLanguageOptions(), []);
   const userDisplayName = me ? getUserDisplayName(me) : '';
   const currentDisplay =
     displayLanguages.find((language) => language.code === locale) ?? DEFAULT_LANGUAGE_OPTIONS[0];

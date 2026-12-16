@@ -105,6 +105,8 @@ class RefreshToken(Base):
     )
     token_hash: Mapped[str] = mapped_column(String, unique=True)
     expires_at: Mapped[datetime]
+    # 처음 로그인한 시각. 갱신해서 새 토큰을 만들어도 이어서 저장한다.
+    session_started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     revoked_at: Mapped[datetime | None]
     ip_address: Mapped[str | None]
     user_agent: Mapped[str | None]
