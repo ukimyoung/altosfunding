@@ -14,19 +14,29 @@ from app.models import User
 from app.models.rbac import AdminUserRole
 from app.permissions import P
 from app.schemas.auth import (
-    AdminSecurityUpdateRequest,
-    SecurityHistoryPage,
     AdminPasswordResetRequest,
     AdminProfileUpdateRequest,
+    AdminSecurityUpdateRequest,
     AdminUserCreateRequest,
+    AdminWithdrawRequest,
     BanRequest,
+    SecurityHistoryPage,
     StatusHistoryOut,
     StatusHistoryPage,
     SuspendRequest,
     UserOut,
     UserPage,
+    WithdrawCheckResponse,
 )
-from app.services import admin_access, notify, pii, rbac, user_admin, user_security
+from app.services import (
+    account_withdrawal,
+    admin_access,
+    notify,
+    pii,
+    rbac,
+    user_admin,
+    user_security,
+)
 
 router = APIRouter(prefix="/admin/users", tags=["admin-users"])
 
@@ -191,13 +201,50 @@ async def activate_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P
     return await _change(session, sender, user_id, "ACTIVE", "관리자 활성화", admin)
 
 
+@router.get("/{user_id}/withdraw-check", response_model=WithdrawCheckResponse, summary="회원 탈퇴 조건 확인")
+async def withdraw_check(
+    user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_VIEW)], session: Session
+) -> WithdrawCheckResponse:
+    user = await _get_user(session, user_id)
+    if user.status == "WITHDRAWN":
+        raise AppError(409, "account_already_withdrawn", "Account is already withdrawn")
+    return WithdrawCheckResponse(**await account_withdrawal.check(session, user))
+
+
 @router.post("/{user_id}/withdraw", summary="회원 탈퇴 처리 (개인정보 익명화)")
-async def withdraw_user(user_id: uuid.UUID, admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)], session: Session, sender: Sender) -> dict:
+async def withdraw_user(
+    user_id: uuid.UUID,
+    admin: Annotated[User, RequirePerm(P.MEMBER_EXECUTE)],
+    session: Session,
+    sender: Sender,
+    body: AdminWithdrawRequest | None = None,
+) -> dict:
+    """회원 본인 탈퇴와 같은 조건을 확인한다 ($50 이하 잔액은 forfeit_balance=true로 포기 처리).
+
+    force=true(강제 탈퇴)는 슈퍼관리자만, 사유 필수. 막는 조건을 무시하고 잔액은 그대로 둔다.
+    """
+    body = body or AdminWithdrawRequest()
     user = await _get_user(session, user_id, lock=True)
     if user.role == "ADMIN":
         raise AppError(400, "cannot_block_admin", "관리자 계정은 탈퇴 처리할 수 없습니다.")
+    if user.status == "WITHDRAWN":
+        raise AppError(409, "account_already_withdrawn", "Account is already withdrawn")
+    reason = "관리자 탈퇴 처리"
+    if body.force:
+        force_reason = (body.reason or "").strip()
+        if not force_reason:
+            raise AppError(400, "reason_required", "강제 탈퇴 사유를 입력해 주세요.")
+        grant = await rbac.load_grant(session, admin.id)
+        if not grant.is_super:
+            raise AppError(403, "super_admin_required", "강제 탈퇴는 슈퍼관리자만 할 수 있습니다.")
+        reason = f"관리자 강제 탈퇴: {force_reason}"
+    else:
+        result = await account_withdrawal.check(session, user)
+        account_withdrawal.ensure_allowed(result, forfeit_balance=body.forfeit_balance)
+        if result["forfeit_required"]:
+            await account_withdrawal.forfeit_balance(session, user, admin.id)
     name, locale = notify.user_name(user), user.locale
-    email = await user_admin.withdraw(session, user, "관리자 탈퇴 처리", admin.id)
+    email = await user_admin.withdraw(session, user, reason, admin.id)
     await session.commit()
     await notify.send(session, sender, email, "user_withdrawn", {"user_name": name}, locale=locale)
     return {"ok": True, "user_id": str(user.id), "status": user.status}

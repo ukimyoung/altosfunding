@@ -15,6 +15,7 @@ class VerificationPurpose(str, Enum):
     PASSWORD_RESET = "PASSWORD_RESET"
     PARTNER_ACTIVATION = "PARTNER_ACTIVATION"
     EMAIL_CHANGE = "EMAIL_CHANGE"
+    ACCOUNT_WITHDRAW = "ACCOUNT_WITHDRAW"  # 회원 탈퇴 본인 확인 (비밀번호 없는 계정)
 
 
 class EmailVerificationSendRequest(BaseModel):
@@ -40,6 +41,41 @@ class EmailVerifyRequest(BaseModel):
 class OkResponse(BaseModel):
     ok: bool = True
     message_key: str
+
+
+class WithdrawCheckItem(BaseModel):
+    code: str
+    count: int = 1
+    amount: float | None = None
+    limit: float | None = None
+
+
+class WithdrawCheckResponse(BaseModel):
+    """회원 탈퇴 조건 확인 결과. blockers가 있으면 탈퇴 불가, warnings는 안내만."""
+
+    can_withdraw: bool
+    blockers: list[WithdrawCheckItem]
+    warnings: list[WithdrawCheckItem]
+    balance: float
+    forfeit_limit: float
+    # 잔액이 0보다 크고 forfeit_limit 이하면 '잔액 포기 동의'(forfeit_balance=true)가 있어야 탈퇴된다.
+    forfeit_required: bool
+    # 본인 확인 방법: 2FA(OTP·백업 코드) | PASSWORD | EMAIL_CODE(비밀번호 없는 계정, send-code로 받음)
+    verify_method: str
+
+
+class AccountWithdrawRequest(BaseModel):
+    password: str | None = None
+    # 2FA 코드(또는 백업 코드) 또는 이메일 인증코드 (verify_method에 따라)
+    code: str | None = None
+    forfeit_balance: bool = False
+
+
+class AdminWithdrawRequest(BaseModel):
+    forfeit_balance: bool = False
+    # 강제 탈퇴: 슈퍼관리자만, 사유 필수. 막는 조건을 무시하고 잔액은 그대로 둔다.
+    force: bool = False
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class RegisterRequest(BaseModel):

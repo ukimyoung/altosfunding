@@ -213,6 +213,21 @@ DEFAULT_TEMPLATES: dict[str, dict[str, Any]] = {
             },
         },
     },
+    "account_withdraw_code": {
+        "name": "회원 탈퇴 인증코드",
+        "description": "비밀번호가 없는 계정(Google 가입)이 회원 탈퇴를 진행할 때 본인 이메일로 즉시 발송",
+        "variables": ["verification_code", "expiry_minutes"],
+        "locales": {
+            "en": {
+                "subject": "[Altos Funding] Account closure verification code",
+                "html": f"{_H2}Account Closure</h2>\n<p>Enter the code below to confirm closing your Altos Funding account. Once closed, the account cannot be restored.</p>\n{_CODE}\n<p>The verification code will expire after {{{{ expiry_minutes }}}} minutes. Do not share your code with anyone.</p>\n<p>If you did not request this, please change your password or contact support.</p>",
+            },
+            "ko": {
+                "subject": "[Altos Funding] 회원 탈퇴 인증코드",
+                "html": f"{_H2}회원 탈퇴 확인</h2>\n<p>Altos Funding 회원 탈퇴를 진행하려면 아래 인증코드를 입력해 주세요. 탈퇴한 계정은 되돌릴 수 없습니다.</p>\n{_CODE}\n<p>인증코드는 {{{{ expiry_minutes }}}}분 동안 유효합니다. 다른 사람에게 코드를 알려 주지 마세요.</p>\n<p>직접 요청하지 않으셨다면 고객센터로 문의해 주세요.</p>",
+            },
+        },
+    },
     "password_reset": {
         "name": "비밀번호 재설정",
         "description": "비밀번호 찾기에서 재설정 링크 요청 시 즉시 발송",
@@ -575,6 +590,7 @@ VERIFICATION_TEMPLATE_IDS = {
     "WITHDRAW_REQUEST": "withdraw_verification_code",
     "PARTNER_ACTIVATION": "partner_activation_code",
     "EMAIL_CHANGE": "email_change_code",
+    "ACCOUNT_WITHDRAW": "account_withdraw_code",
 }
 
 # 코드가 꼭 보내야 하는 메일(인증·보안). 템플릿을 꺼 두어도 기본값으로 보낸다.
@@ -585,6 +601,7 @@ REQUIRED_TEMPLATE_IDS = frozenset(
         "password_reset",
         "partner_activation_code",
         "email_change_code",
+        "account_withdraw_code",
     }
 )
 

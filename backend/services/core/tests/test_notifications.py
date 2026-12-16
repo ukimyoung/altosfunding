@@ -3,7 +3,7 @@
 from tests.conftest import run_sql
 from tests.test_admin_users import _create, admin_headers  # noqa: F401
 from tests.test_kyc import _user_id, _webhook, auth, sumsub  # noqa: F401
-from tests.test_login import _login, member  # noqa: F401
+from tests.test_login import PASSWORD, _login, member  # noqa: F401
 from tests.test_signup import EMAIL
 from tests.test_wallets import TRADER, _deposit, _withdraw, trader  # noqa: F401
 
@@ -123,6 +123,7 @@ def test_self_withdraw_mail_goes_to_original_email(client, member, sent_emails):
     client.post(
         "/api/v1/auth/account/withdraw",
         headers=headers,
+        json={"password": PASSWORD},
     )
     assert (
         _purposes(sent_emails) == ["user_withdrawn"]
