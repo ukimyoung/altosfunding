@@ -57,7 +57,6 @@ import { useMemo, useState, useEffect } from 'react';
 import axios from 'axios';
 import { clearGoogleAuthInProgress } from '@/app/utils/auth/googleAuth';
 import { useLocale } from '@/app/i18n/LocaleContext';
-import { useContentLanguagesQuery } from '@/app/queries/support';
 import { DEFAULT_LANGUAGE_OPTIONS, getDisplayLanguageOptions } from '@/app/i18n/languageOptions';
 
 type SubMenuItem = {
@@ -103,7 +102,6 @@ export function MyPage() {
   // Affiliate Program 메뉴는 IB 파트너에게만 보인다.
   const { data: affiliateMe } = useAffiliateMeQuery(Boolean(me));
   const isIbPartner = affiliateMe?.is_ib === true;
-  const { data: contentLanguages } = useContentLanguagesQuery();
   // 새 공지가 등록 후 48시간 안이고 아직 공지사항을 열어 보지 않았으면 메뉴에 New 배지.
   const { hasUnseenNew: hasNewAnnouncement } = useAnnouncementNewBadge();
   // 자산/이체/라이브 계좌 금액은 MyAssetPage에서 사용한다.
@@ -116,10 +114,7 @@ export function MyPage() {
   //   ? 'Loading...'
   //   : formatUsd(assetSummary?.total_balance ?? 0);
   const isMobile = useMediaQuery('(max-width: 1023px)');
-  const myPageLanguages = useMemo(
-    () => getDisplayLanguageOptions(contentLanguages),
-    [contentLanguages],
-  );
+  const myPageLanguages = useMemo(() => getDisplayLanguageOptions(), []);
   const currentLanguage =
     myPageLanguages.find((language) => language.code === locale) ?? DEFAULT_LANGUAGE_OPTIONS[0];
 

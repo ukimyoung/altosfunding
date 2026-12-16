@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLocale } from '../../i18n/LocaleContext';
-import { useContentLanguagesQuery } from '@/app/queries/support';
 import {
   DEFAULT_LANGUAGE_OPTIONS,
   getLanguageSelectorOptions,
@@ -12,11 +11,7 @@ import {
 export function LanguageSelector() {
   const { locale, setLocale } = useLocale();
   const [open, setOpen] = useState(false);
-  const { data: contentLanguages } = useContentLanguagesQuery();
-  const displayLanguages = useMemo(
-    () => getLanguageSelectorOptions(contentLanguages),
-    [contentLanguages],
-  );
+  const displayLanguages = useMemo(() => getLanguageSelectorOptions(), []);
 
   const current = displayLanguages.find((l) => l.code === locale) ?? DEFAULT_LANGUAGE_OPTIONS[0];
 

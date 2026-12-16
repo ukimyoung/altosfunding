@@ -36,17 +36,6 @@ export interface GetFAQParams {
   q?: string | null;
 }
 
-export interface ContentLanguage {
-  code: string;
-  name_en: string;
-  name_native: string;
-  is_default: boolean;
-  is_active: boolean;
-  sort_order: number;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface ContactCategoryOption {
   code: string;
   name: string;
@@ -67,12 +56,6 @@ export const submitContact = async (payload: ContactRequest) => {
 
 export const getFAQCategories = async () => {
   const response = await api.get<FAQCategory[]>('/v1/support/faq/categories');
-
-  return response.data;
-};
-
-export const getContentLanguages = async () => {
-  const response = await api.get<ContentLanguage[]>('/v1/support/content-languages');
 
   return response.data;
 };

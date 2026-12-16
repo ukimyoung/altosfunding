@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   getChallengePasses,
   getContactCategories,
-  getContentLanguages,
   getFAQCategories,
   getFAQs,
   submitContact,
@@ -15,7 +14,6 @@ export const supportQueryKeys = {
   all: ['support'] as const,
   contactCategories: (locale?: Locale) => [...supportQueryKeys.all, 'contact-categories', locale] as const,
   challengePasses: () => [...supportQueryKeys.all, 'challenge-passes'] as const,
-  contentLanguages: () => [...supportQueryKeys.all, 'content-languages'] as const,
   faqCategories: (locale?: Locale) => [...supportQueryKeys.all, 'faq-categories', locale] as const,
   faqs: (params?: GetFAQParams, locale?: Locale) =>
     [...supportQueryKeys.all, 'faqs', params, locale] as const,
@@ -33,14 +31,6 @@ export function useContactCategoriesQuery(locale?: Locale) {
     queryFn: getContactCategories,
     retry: false,
     staleTime: 5 * 60 * 1000,
-  });
-}
-
-export function useContentLanguagesQuery() {
-  return useQuery({
-    queryKey: supportQueryKeys.contentLanguages(),
-    queryFn: getContentLanguages,
-    retry: false,
   });
 }
 
