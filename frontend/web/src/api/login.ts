@@ -1,5 +1,6 @@
 import api from './axios';
 import { clearAccessToken, setAccessToken } from '@altosfunding/shared/auth/tokenStore';
+import { markSessionEnded, markSessionStart } from '@/app/utils/auth/idleSession';
 
 export interface LoginRequest {
   email: string;
@@ -22,6 +23,7 @@ export const login = async (payload: LoginRequest) => {
   const { access_token } = response.data;
 
   if (access_token) {
+    markSessionStart();
     setAccessToken(access_token);
   }
 
@@ -37,6 +39,7 @@ export const loginTwoFactor = async (payload: TwoFactorLoginRequest) => {
   const { access_token } = response.data;
 
   if (access_token) {
+    markSessionStart();
     setAccessToken(access_token);
   }
 
@@ -48,6 +51,7 @@ export const logout = async () => {
     const response = await api.post('/v1/auth/logout');
     return response.data;
   } finally {
+    markSessionEnded();
     clearAccessToken();
   }
 };

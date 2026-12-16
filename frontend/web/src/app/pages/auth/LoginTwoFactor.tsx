@@ -11,6 +11,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from '../../components/ui/input
 import { getMe } from '@/api/user';
 import { profileQueryKey } from '@/app/queries/profile';
 import { consumeGoogleAuthInProgress } from '@/app/utils/auth/googleAuth';
+import { consumeIdleReturnTo } from '@/app/utils/auth/idleSession';
 import { useLocale } from '@/app/i18n/LocaleContext';
 
 export function LoginTwoFactor() {
@@ -74,7 +75,7 @@ export function LoginTwoFactor() {
         queryKey: profileQueryKey,
         queryFn: getMe,
       });
-      navigate('/my-page', { replace: true });
+      navigate(consumeIdleReturnTo() ?? '/my-page', { replace: true });
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, text.twoFactorVerifyFailed));
     }

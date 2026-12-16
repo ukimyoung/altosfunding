@@ -9,6 +9,7 @@ import {
   type SumsubAccessTokenResponse,
 } from '@/api/kyc';
 import { useLocale } from '@/app/i18n/LocaleContext';
+import { pauseIdleLogout } from '@/app/utils/auth/idleSession';
 import type { KycTranslations } from '@/app/i18n/translations';
 
 const getKycStatusLabel = (status: KycStatus | null, translations: KycTranslations) => {
@@ -92,6 +93,14 @@ export function KycVerificationSection({ animationDelay = 0 }: KycVerificationSe
   const [statusErrorMessage, setStatusErrorMessage] = useState('');
   const [verificationErrorMessage, setVerificationErrorMessage] = useState('');
   const [submissionMessage, setSubmissionMessage] = useState('');
+
+  // Sumsub 창 안의 입력은 우리 화면에 전달되지 않으므로, 창이 열려 있는 동안 자동 로그아웃을 멈춘다.
+  useEffect(() => {
+    if (!accessToken) {
+      return undefined;
+    }
+    return pauseIdleLogout();
+  }, [accessToken]);
 
   const requestAccessToken = useCallback(async () => {
     const response = await getSumsubAccessToken();
