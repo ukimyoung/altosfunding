@@ -23,7 +23,11 @@ class Settings(BaseSettings):
 
     # 로그인 토큰. access token은 짧게 두고, 만료되면 프론트가 refresh 쿠키로 다시 받는다.
     jwt_access_expire_minutes: int = 30
-    jwt_refresh_expire_days: int = 7
+    # 회원 로그인 유지(refresh token). 마지막 갱신 후 이 분 동안 갱신이 없으면 끝난다(유휴 만료).
+    # 웹 화면 유휴 시간(60분) + access token 수명(30분). 2026-12-16 사용자 결정.
+    member_refresh_idle_minutes: int = 90
+    # 회원은 계속 사용 중이어도 처음 로그인 후 이 시간이 지나면 다시 로그인한다(최대 유지).
+    member_session_max_hours: int = 24
     jwt_2fa_temp_expire_minutes: int = 10
     # refresh 쿠키. Render rewrite 덕분에 프론트와 API가 같은 도메인이라 lax로 충분하다.
     cookie_secure: bool = True

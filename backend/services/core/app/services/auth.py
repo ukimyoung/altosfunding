@@ -121,8 +121,11 @@ async def complete_login(
             user_agent=user_agent[:500] if user_agent else None,
         )
     )
-    expires_at = tokens.refresh_expires_at(user)
-    refresh_token = tokens.issue_refresh_token(session, user, ip_address, user_agent, expires_at)
+    started_at = _now()
+    expires_at = tokens.refresh_expires_at(user, started_at)
+    refresh_token = tokens.issue_refresh_token(
+        session, user, ip_address, user_agent, expires_at, session_started_at=started_at
+    )
     await session.commit()
     return LoginResult(
         user=user,
@@ -163,8 +166,14 @@ async def refresh(
 
     stored.revoked_at = _now()
     # 관리자는 처음 로그인한 때부터 12시간이 지나면 다시 로그인해야 한다 (갱신해도 만료가 늘지 않음).
-    expires_at = stored.expires_at if user.role == "ADMIN" else tokens.refresh_expires_at(user)
-    new_refresh = tokens.issue_refresh_token(session, user, ip_address, user_agent, expires_at)
+    # 회원은 갱신할 때마다 유휴 만료(90분)가 다시 시작되지만, 처음 로그인 후 24시간을 넘지 않는다.
+    if user.role == "ADMIN":
+        expires_at = stored.expires_at
+    else:
+        expires_at = tokens.refresh_expires_at(user, stored.session_started_at)
+    new_refresh = tokens.issue_refresh_token(
+        session, user, ip_address, user_agent, expires_at, session_started_at=stored.session_started_at
+    )
     await session.commit()
     return LoginResult(
         user=user, access_token=tokens.create_access_token(user), refresh_token=new_refresh,
