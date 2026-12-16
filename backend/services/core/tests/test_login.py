@@ -138,3 +138,51 @@ def test_two_factor_user_gets_temp_token_only(client, member):
     assert "access_token" not in body
     assert client.cookies.get("2fa_temp_token")
     assert client.cookies.get("refreshToken") is None
+
+
+def _latest_refresh_row():
+    return run_sql(
+        "select expires_at, session_started_at, created_at from core.refresh_tokens "
+        "where revoked_at is null order by created_at desc limit 1"
+    )[0]
+
+
+def test_member_refresh_idle_expiry_is_90_minutes(client, member):
+    """회원 로그인 유지는 마지막 갱신 후 90분 (2026-12-16 사용자 결정)."""
+    res = _login(client)
+    row = _latest_refresh_row()
+    idle = (row["expires_at"] - row["created_at"]).total_seconds()
+    assert 89 * 60 <= idle <= 91 * 60
+    cookie = res.headers["set-cookie"]
+    assert "Max-Age=53" in cookie or "Max-Age=54" in cookie  # 약 5400초
+
+
+def test_member_refresh_rejected_after_idle(client, member):
+    _login(client)
+    # 마지막 갱신 후 90분이 지난 것으로 만든다.
+    run_sql("update core.refresh_tokens set expires_at = now() - interval '1 second'")
+    res = client.post("/api/v1/auth/refresh")
+    assert res.status_code == 401
+    assert res.json()["error_code"] == "invalid_refresh_token"
+
+
+def test_member_refresh_keeps_session_start_and_caps_at_24_hours(client, member):
+    _login(client)
+    # 23시간 30분 전에 처음 로그인한 세션으로 만든다.
+    run_sql("update core.refresh_tokens set session_started_at = now() - interval '23 hours 30 minutes'")
+    res = client.post("/api/v1/auth/refresh")
+    assert res.status_code == 200, res.text
+    row = _latest_refresh_row()
+    # 갱신해도 처음 로그인 시각은 그대로이고, 만료는 90분 뒤가 아니라 24시간 시점(30분 뒤)이다.
+    remaining = (row["expires_at"] - row["created_at"]).total_seconds()
+    assert 29 * 60 <= remaining <= 31 * 60
+    assert (row["created_at"] - row["session_started_at"]).total_seconds() >= 23 * 3600
+
+
+def test_member_refresh_rejected_after_24_hours(client, member):
+    _login(client)
+    run_sql(
+        "update core.refresh_tokens set session_started_at = now() - interval '24 hours', "
+        "expires_at = now() - interval '1 second'"
+    )
+    assert client.post("/api/v1/auth/refresh").status_code == 401

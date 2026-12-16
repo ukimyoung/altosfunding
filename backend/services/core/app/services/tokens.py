@@ -72,27 +72,38 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def refresh_expires_at(user: User) -> datetime:
-    """새 로그인의 refresh token 만료 시각. 관리자는 12시간(설정), 회원은 7일."""
+def refresh_expires_at(user: User, session_started_at: datetime | None = None) -> datetime:
+    """refresh token 만료 시각.
+
+    관리자: 처음 로그인 시각부터 12시간(설정, 갱신해도 늘지 않음).
+    회원: 지금부터 유휴 만료(90분)와 처음 로그인 시각부터 최대 유지(24시간) 중 이른 쪽.
+    """
+    now = _now()
+    started = session_started_at or now
     if user.role == "ADMIN":
-        return _now() + timedelta(hours=settings.admin_refresh_expire_hours)
-    return _now() + timedelta(days=settings.jwt_refresh_expire_days)
+        return started + timedelta(hours=settings.admin_refresh_expire_hours)
+    idle_end = now + timedelta(minutes=settings.member_refresh_idle_minutes)
+    max_end = started + timedelta(hours=settings.member_session_max_hours)
+    return min(idle_end, max_end)
 
 
 def issue_refresh_token(
     session: AsyncSession, user: User, ip_address: str | None, user_agent: str | None,
-    expires_at: datetime | None = None,
+    expires_at: datetime | None = None, session_started_at: datetime | None = None,
 ) -> str:
     """새 refresh token을 만들어 세션에 추가한다. 커밋은 호출한 쪽에서 한다.
 
-    expires_at을 주면 그 시각에 끝난다 (관리자 토큰 갱신 때 처음 로그인 시각 기준 만료를 이어 간다).
+    expires_at을 주면 그 시각에 끝난다. session_started_at은 처음 로그인 시각으로,
+    토큰을 갱신할 때 이전 토큰의 값을 이어 준다 (비우면 지금 = 새 로그인).
     """
     token = secrets.token_urlsafe(48)
+    started = session_started_at or _now()
     session.add(
         RefreshToken(
             user_id=user.id,
             token_hash=_hash(token),
-            expires_at=expires_at or refresh_expires_at(user),
+            expires_at=expires_at or refresh_expires_at(user, started),
+            session_started_at=started,
             ip_address=ip_address,
             user_agent=user_agent[:500] if user_agent else None,
         )
@@ -123,4 +134,4 @@ async def revoke_all_for_user(
 def refresh_cookie_max_age(expires_at: datetime | None = None) -> int:
     if expires_at is not None:
         return max(int((expires_at - _now()).total_seconds()), 0)
-    return settings.jwt_refresh_expire_days * 24 * 60 * 60
+    return settings.member_refresh_idle_minutes * 60
