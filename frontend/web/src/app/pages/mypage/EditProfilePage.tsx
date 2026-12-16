@@ -6,11 +6,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   useMeQuery,
   useUpdateProfileMutation,
-  useWithdrawAccountMutation,
 } from '@/app/queries/profile';
 import { getApiErrorCode, getApiErrorMessage } from '@altosfunding/shared/api/errors';
 import { Edit, User, Mail, Phone, MapPin, X, AlertCircle, CheckCircle } from 'lucide-react';
 import { Toast } from '../../components/shared/Toast';
+import { WithdrawAccountModal } from '../../components/mypage/WithdrawAccountModal';
 import {
   changeEmail,
   sendEmailChangeCode,
@@ -357,8 +357,6 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
   const text = T.myAccount;
   const { data: me, error: meError, isLoading: isLoadingProfile } = useMeQuery();
   const { mutateAsync: saveProfile, isPending: isSavingProfile } = useUpdateProfileMutation();
-  const { mutateAsync: withdrawAccount, isPending: isWithdrawingAccount } =
-    useWithdrawAccountMutation();
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
@@ -366,7 +364,6 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
   // Deactivation modal states
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [deactivateButtonEnabled, setDeactivateButtonEnabled] = useState(false);
 
   // Profile form state
   const [formData, setFormData] = useState<ProfileFormData>({
@@ -486,37 +483,17 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
     navigate('/login', { replace: true });
   };
 
-  const handleDeactivate = async () => {
-    if (!deactivateButtonEnabled || isWithdrawingAccount) {
-      return;
-    }
+  const handleWithdrawn = () => {
+    setShowDeactivateModal(false);
+    setShowSuccessModal(true);
 
-    try {
-      await withdrawAccount();
-
-      setDeactivateButtonEnabled(false);
-      setShowDeactivateModal(false);
-      setShowSuccessModal(true);
-
-      setTimeout(() => {
-        moveToLoginAfterWithdrawal();
-      }, 2000);
-    } catch (error) {
-      const message = getApiErrorMessage(error, text.requestFailed);
-
-      setToastType('error');
-      setToastMessage(message);
-      setShowToast(true);
-    }
+    setTimeout(() => {
+      moveToLoginAfterWithdrawal();
+    }, 2000);
   };
 
   const handleOpenDeactivateModal = () => {
     setShowDeactivateModal(true);
-    setDeactivateButtonEnabled(false);
-
-    setTimeout(() => {
-      setDeactivateButtonEnabled(true);
-    }, 1000);
   };
 
   return (
@@ -911,79 +888,12 @@ export function EditProfileModal({ isOpen, onClose }: EditProfileModalProps) {
         )}
       </AnimatePresence>
 
-      {/* Deactivate Account Confirmation Modal */}
-      <AnimatePresence>
-        {showDeactivateModal && (
-          <>
-            {/* Deactivate Confirmation Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60]"
-              onClick={() => setShowDeactivateModal(false)}
-            />
-
-            {/* Deactivate Confirmation Modal */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              transition={{ duration: 0.3, type: 'spring', damping: 25, stiffness: 300 }}
-              className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bg-[#0f0f17] border border-red-500/30 rounded-2xl shadow-2xl shadow-red-500/20 max-w-md w-full">
-                {/* Confirmation Header */}
-                <div className="px-8 py-6 border-b border-red-500/20 bg-gradient-to-r from-red-500/10 to-red-600/10">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-lg bg-red-500/20 border border-red-500/30 flex items-center justify-center">
-                      <AlertCircle size={24} className="text-red-400" />
-                    </div>
-                    <div>
-                      <h2 className="text-xl text-white font-medium">{text.areYouSure}</h2>
-                      <p className="text-gray-400 text-sm mt-0.5">
-                        {text.actionCannotBeUndone}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Confirmation Body */}
-                <div className="p-8">
-                  <p className="text-gray-300 text-sm leading-relaxed mb-4">
-                    {text.deactivateConfirmQuestion}
-                  </p>
-                  <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg">
-                    <p className="text-red-300 text-sm leading-relaxed">
-                      {text.deactivateDataWarning}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Confirmation Footer */}
-                <div className="px-8 py-6 border-t border-red-500/20 bg-gradient-to-r from-[#0f0f17] to-[#12121a] flex justify-end gap-3">
-                  <button
-                    onClick={() => setShowDeactivateModal(false)}
-                    className="px-6 py-2.5 bg-[#1a1a24] text-gray-300 rounded-lg hover:bg-[#2a2a3a] hover:text-white transition-colors font-medium"
-                  >
-                    {text.keepMyAccount}
-                  </button>
-                  <button
-                    onClick={handleDeactivate}
-                    disabled={!deactivateButtonEnabled || isWithdrawingAccount}
-                    className="px-6 py-2.5 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors font-medium flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <AlertCircle size={18} />
-                    <span>{text.yesDeactivate}</span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {/* 회원 탈퇴 확인 창: 탈퇴 조건 확인·본인 확인·잔액 포기 동의 */}
+      <WithdrawAccountModal
+        open={showDeactivateModal}
+        onClose={() => setShowDeactivateModal(false)}
+        onWithdrawn={handleWithdrawn}
+      />
 
       <AnimatePresence>
         {showSuccessModal && (

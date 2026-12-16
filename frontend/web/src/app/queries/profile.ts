@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getMe, updateProfile, withdrawAccount, type UpdateProfileRequest } from '@/api/user';
+import {
+  getMe,
+  updateProfile,
+  withdrawAccount,
+  type UpdateProfileRequest,
+  type WithdrawAccountRequest,
+} from '@/api/user';
 
 export const profileQueryKey = ['auth', 'me'] as const;
 
@@ -32,6 +38,6 @@ export function useUpdateProfileMutation() {
 
 export function useWithdrawAccountMutation() {
   return useMutation({
-    mutationFn: withdrawAccount,
+    mutationFn: (payload: WithdrawAccountRequest) => withdrawAccount(payload),
   });
 }

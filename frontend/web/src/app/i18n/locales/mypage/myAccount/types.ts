@@ -148,6 +148,34 @@ export interface MyAccountTranslations {
   redirectingToLogin: string;
   goToLogin: string;
 
+  // 회원 탈퇴 조건·본인 확인 (자리표시자 {count} {amount} {limit})
+  wdChecking: string;
+  wdCheckFailed: string;
+  wdRetry: string;
+  wdClose: string;
+  wdBlockedTitle: string;
+  wdBlockedDesc: string;
+  wdBlockers: Record<string, string>;
+  wdBlockerUnknown: string;
+  wdWarningsTitle: string;
+  wdWarnings: Record<string, string>;
+  wdForfeitDesc: string;
+  wdForfeitAgree: string;
+  wdVerifyTitle: string;
+  wdPasswordLabel: string;
+  wdPasswordPlaceholder: string;
+  wdOtpLabel: string;
+  wdOtpPlaceholder: string;
+  wdEmailCodeLabel: string;
+  wdEmailCodeDesc: string;
+  wdEmailCodePlaceholder: string;
+  wdSendCode: string;
+  wdResendCode: string;
+  wdSending: string;
+  wdCodeSent: string;
+  wdWithdrawing: string;
+  wdErrors: Record<string, string>;
+
   // Toast messages
   successTitle: string;
   errorTitle: string;
