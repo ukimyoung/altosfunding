@@ -1,3 +1,5 @@
+import { markSessionStart } from './idleSession';
+
 const GOOGLE_LOGIN_PATH = '/api/v1/auth/google/login';
 const GOOGLE_AUTH_IN_PROGRESS_KEY = 'googleAuthInProgress';
 
@@ -20,6 +22,8 @@ export function navigateToGoogleAuth(referralCode?: string) {
   }
 
   sessionStorage.setItem(GOOGLE_AUTH_IN_PROGRESS_KEY, 'true');
+  // Google에서 돌아왔을 때 이전 세션의 기록(로그아웃·오래된 활동 시각) 때문에 바로 로그아웃되지 않게 한다.
+  markSessionStart();
   window.location.assign(authUrl.toString());
 }
 

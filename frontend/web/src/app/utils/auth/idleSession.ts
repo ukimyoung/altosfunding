@@ -69,6 +69,16 @@ export function consumeIdleReturnTo(): string | null {
   }
 }
 
+// Google 로그인은 /my-page?login_success=true로 돌아온다. 화면이 이 값을 주소에서 지우기 전에
+// (모듈을 처음 불러올 때) 새 로그인으로 기록한다.
+try {
+  if (new URLSearchParams(window.location.search).get('login_success') === 'true') {
+    markSessionStart();
+  }
+} catch {
+  // 무시
+}
+
 let pauseCount = 0;
 
 /** KYC 창처럼 우리 화면이 입력을 볼 수 없는 동안 자동 로그아웃을 멈춘다. 돌려준 함수로 해제한다. */
