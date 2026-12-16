@@ -4,6 +4,7 @@ import { GoogleReCaptchaProvider } from 'react-google-recaptcha-v3';
 import { router } from './routes';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { queryClient } from './query/queryClient';
+import { IdleLogoutManager } from './components/shared/IdleLogoutManager';
 
 function AppRoutes() {
   const { locale } = useLocale();
@@ -12,6 +13,7 @@ function AppRoutes() {
   return (
     <GoogleReCaptchaProvider reCaptchaKey={recaptchaKey} language={locale}>
       <RouterProvider router={router} />
+      <IdleLogoutManager />
     </GoogleReCaptchaProvider>
   );
 }

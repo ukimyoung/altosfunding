@@ -13,6 +13,7 @@ import {
   clearGoogleAuthInProgress,
   navigateToGoogleAuth,
 } from '../../utils/auth/googleAuth';
+import { consumeIdleReturnTo } from '../../utils/auth/idleSession';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import {
   getApiErrorCode,
@@ -97,7 +98,8 @@ export function Login() {
         return;
       }
 
-      navigate('/my-page', { replace: true });
+      // 자동 로그아웃으로 왔으면 보던 화면으로 돌아간다.
+      navigate(consumeIdleReturnTo() ?? '/my-page', { replace: true });
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const errorCode = getApiErrorCode(error);
@@ -194,6 +196,24 @@ export function Login() {
         rememberMe: true,
       }));
     }
+  }, []);
+
+  // 미사용 자동 로그아웃으로 왔으면(?reason=idle) 안내하고 주소에서 지운다.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('reason') !== 'idle') {
+      return;
+    }
+    setLoginToast({
+      type: 'info',
+      title: T.idleLogout.loggedOutTitle,
+      message: T.idleLogout.loggedOutMessage,
+    });
+    setShowLoginToast(true);
+    params.delete('reason');
+    const search = params.toString();
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
