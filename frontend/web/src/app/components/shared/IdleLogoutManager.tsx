@@ -55,23 +55,21 @@ export function IdleLogoutManager() {
   const refreshingRef = useRef(false);
   const loggingOutRef = useRef(false);
 
-  // Google 로그인은 /my-page?login_success=true로 돌아온다. 새 로그인으로 기록한다.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('login_success') === 'true') {
-      markSessionStart();
-    }
-  }, []);
+  const hadTokenRef = useRef(Boolean(getAccessToken()));
 
   useEffect(
     () =>
       subscribeAccessToken((token) => {
         if (token) {
           tokenIssuedAtRef.current = Date.now();
-          // 이 기능 배포 전부터 로그인해 있던 회원은 기록이 없다. 지금부터 센다.
-          if (readLastActivity() === null) {
-            writeLastActivity();
+          const last = readLastActivity();
+          // 기록이 없으면(이 기능 배포 전부터 로그인) 지금부터 센다.
+          // 이 탭에서 처음 받은 토큰인데 '로그아웃됨' 기록이 남아 있으면, 서버 세션이 살아 있으므로
+          // 그 뒤에 새로 로그인한 것이다. 이전 기록 때문에 바로 로그아웃하지 않고 새 세션으로 센다.
+          if (last === null || (last === 'ended' && !hadTokenRef.current)) {
+            markSessionStart();
           }
+          hadTokenRef.current = true;
         }
         setIsLoggedIn(Boolean(token));
       }),
