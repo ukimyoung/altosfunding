@@ -33,7 +33,6 @@ import {
   useSuspendUserMutation,
   useUpdateUserMutation,
   useUpdateUserSecurityMutation,
-  useWithdrawUserMutation,
 } from '../../queries/users';
 import { accountsQueryKeys, useListUserAccountsQuery } from '../../queries/accounts';
 import { useListWalletRequestHistoryQuery } from '../../queries/wallet';
@@ -290,7 +289,6 @@ export function MemberDetailPage() {
   const { data: user, refetch: refetchUserDetail } = useGetUserDetailQuery(memberId);
   const suspendUserMutation = useSuspendUserMutation();
   const banUserMutation = useBanUserMutation();
-  const withdrawUserMutation = useWithdrawUserMutation();
   const activateUserMutation = useActivateUserMutation();
   const updateUserMutation = useUpdateUserMutation();
   const updateSecurityMutation = useUpdateUserSecurityMutation();
@@ -483,11 +481,10 @@ export function MemberDetailPage() {
     showToast('회원이 영구정지 처리되었습니다');
   };
 
-  const handleWithdrawUser = async () => {
-    await withdrawUserMutation.mutateAsync(memberId);
+  const handleWithdrawn = async (forced: boolean) => {
     await refetchUserDetail();
     setConfirmModal(null);
-    showToast('회원탈퇴 처리가 완료되었습니다');
+    showToast(forced ? '회원 강제 탈퇴 처리가 완료되었습니다' : '회원탈퇴 처리가 완료되었습니다');
   };
 
   const handleActivateUser = async () => {
@@ -1065,8 +1062,9 @@ export function MemberDetailPage() {
       {confirmModal === 'withdraw' && (
         <MemberWithdrawModal
           dark={dark}
+          userId={memberId}
           onCancel={() => setConfirmModal(null)}
-          onConfirm={handleWithdrawUser}
+          onWithdrawn={handleWithdrawn}
         />
       )}
 

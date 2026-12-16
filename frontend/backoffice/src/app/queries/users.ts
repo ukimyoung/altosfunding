@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { activateUser, banUser, createUser, getUserDetail, getUserPartnerStats, getUserSecurityHistory, getUserSummary, listUsers, suspendUser, updateUser, updateUserSecurity, withdrawUser } from '@/api/user';
+import { activateUser, banUser, createUser, getUserDetail, getUserWithdrawCheck, getUserPartnerStats, getUserSecurityHistory, getUserSummary, listUsers, suspendUser, updateUser, updateUserSecurity, withdrawUser, type WithdrawUserRequest } from '@/api/user';
 import type { BanUserRequest, CreateUserRequest, ListUsersParams, PartnerStatsParams, SuspendUserRequest, UpdateUserRequest, UpdateUserSecurityRequest } from '@/api/user';
 
 export const usersQueryKeys = {
@@ -120,10 +120,22 @@ export function useWithdrawUserMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (userId: string) => withdrawUser(userId),
+    mutationFn: ({ userId, payload }: { userId: string; payload?: WithdrawUserRequest }) =>
+      withdrawUser(userId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: usersQueryKeys.all });
     },
+  });
+}
+
+export function useUserWithdrawCheckQuery(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...usersQueryKeys.all, 'withdraw-check', userId],
+    queryFn: () => getUserWithdrawCheck(userId),
+    enabled: enabled && Boolean(userId),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 }
 

@@ -330,8 +330,40 @@ export const banUser = async (userId: string, payload: BanUserRequest): Promise<
   await api.post(`/v1/admin/users/${userId}/ban`, payload);
 };
 
-export const withdrawUser = async (userId: string): Promise<void> => {
-  await api.post(`/v1/admin/users/${userId}/withdraw`);
+// 회원 탈퇴 조건 확인 (Core account_withdrawal.check와 같은 조건). blockers가 있으면 탈퇴 불가.
+export interface WithdrawCheckItem {
+  code: string;
+  count: number;
+  amount?: number | null;
+  limit?: number | null;
+}
+
+export interface WithdrawCheckResponse {
+  can_withdraw: boolean;
+  blockers: WithdrawCheckItem[];
+  warnings: WithdrawCheckItem[];
+  balance: number;
+  forfeit_limit: number;
+  /** 잔액이 0보다 크고 forfeit_limit 이하 → forfeit_balance=true여야 탈퇴된다 */
+  forfeit_required: boolean;
+  verify_method: string;
+}
+
+export interface WithdrawUserRequest {
+  /** $50 이하 잔액 포기 (회사 수익으로) */
+  forfeit_balance?: boolean;
+  /** 강제 탈퇴: 슈퍼관리자만, 사유 필수. 조건을 건너뛰고 잔액은 그대로 둔다 */
+  force?: boolean;
+  reason?: string;
+}
+
+export const getUserWithdrawCheck = async (userId: string): Promise<WithdrawCheckResponse> => {
+  const response = await api.get<WithdrawCheckResponse>(`/v1/admin/users/${userId}/withdraw-check`);
+  return response.data;
+};
+
+export const withdrawUser = async (userId: string, payload: WithdrawUserRequest = {}): Promise<void> => {
+  await api.post(`/v1/admin/users/${userId}/withdraw`, payload);
 };
 
 export const activateUser = async (userId: string): Promise<void> => {
