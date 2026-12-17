@@ -669,6 +669,107 @@ def needs_check(t: Target, state: AccountRiskState, equity: Decimal, now: dateti
     return False
 
 
+# live(펀디드) 일괄 조회 연속 실패 수·경고 메일 상태 (Worker 프로세스 안)
+_live_watch = {"failures": 0, "alerted": False, "since": None}
+
+
+def risk_room(t: Target, state: AccountRiskState | None, now: datetime) -> Decimal | None:
+    """마지막으로 아는 평가금액이 Max Drawdown 기준선·Daily Loss 한도까지 남은 여유 (초기 자본 대비 비율).
+    작을수록 위험하다. 평가금액을 모르면 None (가장 먼저 봐야 할 계좌), 볼 한도가 없으면 매우 큰 값."""
+    if state is None or t.account.equity is None:
+        return None
+    equity = Decimal(t.account.equity)
+    rooms: list[Decimal] = []
+    if state.dd_floor is not None:
+        rooms.append(equity - Decimal(state.dd_floor))
+    start_balance = _day_start_balance(state, trading_date(now))
+    limit = daily_loss_amount(t.ruleset, t.capital) if t.account.tier == FUNDED else None
+    if start_balance is not None and limit is not None:
+        rooms.append(limit - (start_balance - equity))
+    if not rooms:
+        return Decimal("1e9")
+    room = min(rooms)
+    return room / t.capital if t.capital > 0 else room
+
+
+def by_risk(targets: list[Target], states: dict, now: datetime) -> list[Target]:
+    """한도에 가까운(위험한) 계좌부터. 평가금액을 모르는 계좌가 맨 앞."""
+    def key(t: Target):
+        room = risk_room(t, states.get(t.account.id), now)
+        return (room is not None, room if room is not None else Decimal(0), int(t.account.mt4_login))
+    return sorted(targets, key=key)
+
+
+async def _live_watch_fallback(
+    sessionmaker: async_sessionmaker[AsyncSession], client, logins: list[int], balances: dict[int, dict],
+    errors: list, now: datetime,
+) -> dict[int, dict]:
+    """live(펀디드) 일괄 조회가 연속 RISK_LIVE_WATCH_FALLBACK_AFTER(기본 3)번 실패하면 펀디드 Max Drawdown·Daily Loss 감시가
+    비지 않도록 계좌별 조회(GET …/{login}/balance)로 받고, 처음 한 번 관리자에게 경고 메일을 보낸다 (2026-12-17 사용자 결정).
+    펀디드 계좌가 계속 늘어나므로 계좌별 조회는 5초마다 RISK_LIVE_WATCH_FALLBACK_MAX(기본 20)개까지만 한다.
+    logins는 위험한 순(by_risk)으로 넘겨야 한도에 가까운 계좌부터 본다.
+    demo(챌린지)는 장중 판정이 없어 보완하지 않는다."""
+    from app.services import mt4, ops_alert
+
+    limit = settings.risk_live_watch_fallback_after
+    if not errors:
+        if _live_watch["alerted"]:
+            logger.warning("펀디드 평가금액 일괄 조회 복구 (연속 실패 %s번 뒤)", _live_watch["failures"])
+            since = _live_watch["since"]
+            await ops_alert.send(
+                sessionmaker,
+                title="펀디드 평가금액 일괄 조회 복구",
+                detail=(
+                    f"MT4 live 서버의 잔고 일괄 조회가 다시 성공했습니다. 연속 실패 {_live_watch['failures']}번"
+                    + (f", {ops_alert.kst_text(since)}부터" if since else "")
+                    + ". 계좌별 보완 조회를 멈추고 평소처럼 5초마다 일괄 조회합니다."
+                ),
+                now=now,
+            )
+        _live_watch.update(failures=0, alerted=False, since=None)
+        return balances
+    _live_watch["failures"] += 1
+    if _live_watch["since"] is None:
+        _live_watch["since"] = now
+    if limit <= 0 or _live_watch["failures"] < limit:
+        return balances
+    missing = [x for x in logins if x not in balances]
+    cap = settings.risk_live_watch_fallback_max
+    picked = missing[:cap] if cap > 0 else missing
+    skipped = len(missing) - len(picked)
+    fetched = dict(balances)
+    failed: list[str] = []
+    for login in picked:
+        try:
+            data = await client.balance(login)
+        except mt4.Mt4Error as exc:
+            failed.append(f"{login}: {exc}")
+            continue
+        if data:
+            fetched[login] = data
+    logger.warning(
+        "펀디드 평가금액 일괄 조회 연속 %s번 실패 → 한도에 가까운 계좌부터 계좌별로 다시 조회 (%s/%s개 받음, %s개 이번엔 못 봄): %s",
+        _live_watch["failures"], len(fetched) - len(balances), len(picked), skipped, errors[-1],
+    )
+    if not _live_watch["alerted"]:
+        _live_watch["alerted"] = True
+        await ops_alert.send(
+            sessionmaker,
+            title="펀디드 평가금액 일괄 조회 연속 실패",
+            detail=(
+                f"5초 평가금액 감시의 MT4 live 잔고 일괄 조회가 연속 {_live_watch['failures']}번 실패했습니다. "
+                f"펀디드 Max Drawdown·Daily Loss 감시가 비지 않도록 한도에 가까운 계좌부터 5초마다 최대 {len(picked)}개씩 "
+                f"계좌별로 다시 조회하고 있습니다 ({len(fetched) - len(balances)}/{len(picked)}개 받음"
+                + (f", 나머지 {skipped}개는 일괄 조회가 복구될 때까지 감시가 비므로 확인이 필요합니다" if skipped else "")
+                + ").\n"
+                f"마지막 오류: {errors[-1]}"
+                + (f"\n계좌별 조회도 실패: {'; '.join(failed[:5])}" if failed else "")
+            ),
+            now=now,
+        )
+    return fetched
+
+
 async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: datetime | None = None) -> dict[str, int]:
     """Worker 5초 주기: 평가금액만 일괄 조회해 기준선을 넘은 계좌를 바로 판정한다."""
     from app.services import mt4, mt4_ingest
@@ -698,8 +799,14 @@ async def watch_equity(sessionmaker: async_sessionmaker[AsyncSession], now: date
         client = mt4.client_for(server)
         if not client.base_url or not client.api_key:
             continue
+        if server == mt4.LIVE:
+            group = by_risk(group, states, now)
+        logins = [int(t.account.mt4_login) for t in group]
+        errors: list[mt4.Mt4Error] = []
         async with client:
-            balances = await mt4_ingest._balances(client, [int(t.account.mt4_login) for t in group])
+            balances = await mt4_ingest._balances(client, logins, errors=errors, on_fail="이번 5초 조회 건너뜀")
+            if server == mt4.LIVE:
+                balances = await _live_watch_fallback(sessionmaker, client, logins, balances, errors, now)
         for t in group:
             data = balances.get(int(t.account.mt4_login))
             equity = mt4_ingest._dec(data.get("equity")) if data else None

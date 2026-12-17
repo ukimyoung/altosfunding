@@ -344,6 +344,26 @@ DEFAULT_TEMPLATES.update(
                 },
             },
         },
+        # Worker 운영 경고 (2026-12-17 사용자 결정): 펀디드 평가금액 감시 공백·챌린지 거래 수집 지연 등
+        "worker_ops_alert": {
+            "name": "Worker 운영 경고 (관리자 알림)",
+            "description": "Worker가 감시·수집 문제를 발견하면 발송 (펀디드 평가금액 일괄 조회 연속 실패, 챌린지 거래 수집 지연 등, MT4_ALERT_EMAILS)",
+            "variables": ["title", "detail", "environment", "occurred_at"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding][Alert] {{ title }}",
+                    "html": _ALERT_H2 + "{{ title }}</h2>\n"
+                    + _rows(("Environment", "{{ environment }}"), ("Time", "{{ occurred_at }}"))
+                    + '\n<p style="white-space:pre-line;">{{ detail }}</p>',
+                },
+                "ko": {
+                    "subject": "[Altos Funding][경고] {{ title }}",
+                    "html": _ALERT_H2 + "{{ title }}</h2>\n"
+                    + _rows(("환경", "{{ environment }}"), ("발생 시각", "{{ occurred_at }}"))
+                    + '\n<p style="white-space:pre-line;">{{ detail }}</p>',
+                },
+            },
+        },
     }
 )
 
