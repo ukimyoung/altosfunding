@@ -10,7 +10,7 @@
 import asyncio
 import time
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -211,6 +211,43 @@ def test_live_watch_falls_back_per_account_after_three_failures(alerts):
     assert trading_rules._live_watch["failures"] == 0
     run([], ok)
     assert len(alerts) == 2
+
+
+def test_live_watch_fallback_is_capped_to_riskiest_accounts(alerts, monkeypatch):
+    """펀디드 계좌가 늘어도 계좌별 보완 조회는 5초당 RISK_LIVE_WATCH_FALLBACK_MAX개까지, 넘겨받은 순서(위험한 순)대로."""
+    monkeypatch.setattr(settings, "risk_live_watch_fallback_after", 1)
+    monkeypatch.setattr(settings, "risk_live_watch_fallback_max", 2)
+    trading_rules._live_watch.update(failures=0, alerted=False, since=None)
+    client = _LiveClient()
+    err = mt4.Mt4Error("get_balances", "Too Many Requests", 429)
+    got = asyncio.run(
+        trading_rules._live_watch_fallback(None, client, [30, 10, 20, 40], {}, [err], datetime.now(UTC))
+    )
+    assert client.single == [30, 10] and set(got) == {30, 10}
+    assert len(alerts) == 1 and "나머지 2개" in alerts[0]["detail"]
+    trading_rules._live_watch.update(failures=0, alerted=False, since=None)
+
+
+def test_by_risk_orders_closest_to_limit_first():
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    now = datetime.now(UTC)
+
+    def target(login, equity, floor, tier=trading_rules.FUNDED):
+        acc = SimpleNamespace(id=login, mt4_login=str(login), equity=equity, capital=Decimal(10000), tier=tier)
+        state = SimpleNamespace(dd_floor=floor, current_trading_date=date.min, close_checked_date=None, close_balance=None)
+        return trading_rules.Target(acc, None, None, None, None), state
+
+    rows = [
+        target(1, Decimal(9800), Decimal(9000)),   # 여유 800
+        target(2, Decimal(9100), Decimal(9000)),   # 여유 100 (가장 위험)
+        target(3, None, Decimal(9000)),            # 평가금액 모름 → 맨 앞
+        target(4, Decimal(9500), None),            # 볼 한도 없음 → 맨 뒤
+    ]
+    states = {t.account.id: st for t, st in rows}
+    ordered = trading_rules.by_risk([t for t, _ in rows], states, now)
+    assert [t.account.id for t in ordered] == [3, 2, 1, 4]
 
 
 # ── 잠금 짧은 재시도 ─────────────────────────────────────────────────

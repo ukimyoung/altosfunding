@@ -155,6 +155,8 @@ class Settings(BaseSettings):
     risk_equity_watch_seconds: float = 5
     # 5초 감시: live(펀디드) 일괄 조회가 연속 이 횟수만큼 실패하면 계좌별로 다시 받고 관리자에게 메일 (0이면 끔)
     risk_live_watch_fallback_after: int = 3
+    # 계좌별 보완 조회는 5초마다 Max Drawdown·Daily Loss 한도에 가까운 순으로 이 개수까지만 (펀디드 계좌가 계속 늘어도 호출 수 고정)
+    risk_live_watch_fallback_max: int = 20
     risk_trading_timezone: str = "Europe/Athens"
     # 마감 후 이만큼 기다렸다가 결산한다 (마감 직전 청산 내역이 수집될 시간)
     risk_close_grace_seconds: int = 300
