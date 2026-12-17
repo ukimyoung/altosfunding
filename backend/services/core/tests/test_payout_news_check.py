@@ -7,6 +7,8 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.config import settings
 from app.services import payout_news_check
 from app.services.news_calendar import week_start_of
@@ -61,7 +63,18 @@ def _fill_weeks(start, end):
         week += timedelta(days=7)
 
 
-def test_news_check_on_payout_request(client, admin_headers, buyer, live_mt4):  # noqa: F811
+@pytest.fixture
+def no_refresh(monkeypatch):
+    """신청 때 그 계좌 바로 받기(2026-12-17)가 MT4 오류로 안 된 경우: 점검이 1분 수집을 기다린다."""
+    from app.services import mt4_ingest
+
+    async def fake(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(mt4_ingest, "refresh_account", fake)
+
+
+def test_news_check_on_payout_request(client, admin_headers, buyer, live_mt4, no_refresh):  # noqa: F811
     _, account_id, _ = _funded_account(client, admin_headers, payout_period_days=0)
     now = datetime.now(UTC).replace(microsecond=0)
     issued = now - timedelta(days=3)
@@ -132,7 +145,7 @@ def test_news_check_on_payout_request(client, admin_headers, buyer, live_mt4):  
     assert run_sql("select status from core.payout_requests where id = $1", pid)[0]["status"] == "REQUESTED"
 
 
-def test_news_check_clean_and_period_after_last_payout(client, admin_headers, buyer, live_mt4, monkeypatch):  # noqa: F811
+def test_news_check_clean_and_period_after_last_payout(client, admin_headers, buyer, live_mt4, monkeypatch, no_refresh):  # noqa: F811
     _, account_id, user_id = _funded_account(client, admin_headers, payout_period_days=0)
     now = datetime.now(UTC).replace(microsecond=0)
     paid = now - timedelta(days=1)
@@ -160,6 +173,19 @@ def test_news_check_clean_and_period_after_last_payout(client, admin_headers, bu
     codes = {r["code"] for r in cur["incomplete_reasons"]}
     assert codes == {"TRADES_NOT_SYNCED", "EMPTY_WEEKS"}  # 이번 주 일정도 올리지 않음
     assert cur["empty_weeks"]
+
+
+
+def test_payout_request_refreshes_account_so_check_runs_right_away(client, admin_headers, buyer, live_mt4):  # noqa: F811
+    """1분 수집은 잔고가 바뀐 계좌만 받으므로(2026-12-17) 신청 때 그 계좌의 거래 내역을 바로 받는다 → 점검이 기다리지 않는다."""
+    _, account_id, _ = _funded_account(client, admin_headers, payout_period_days=0)
+    res = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)})
+    assert res.status_code == 200, res.text
+    pid = res.json()["id"]
+    synced = run_sql("select last_synced_at from core.trading_account_sync where account_id = $1", account_id)
+    assert synced and synced[0]["last_synced_at"] is not None
+    assert _run()["checked"] == 1
+    assert client.get(NEWS.format(pid), headers=admin_headers).json()["current"]["status"] != "WAITING"
 
 
 def test_news_check_permissions(client, admin_headers, buyer):  # noqa: F811

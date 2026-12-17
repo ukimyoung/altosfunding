@@ -89,11 +89,18 @@ class Settings(BaseSettings):
     # 거래 내역·잔고 수집 (Worker). 주기마다 거래 가능(ACTIVE) 계좌 전체를 동시에 조회한다.
     mt4_ingest_seconds: float = 60
     mt4_ingest_concurrency: int = 10
+    # 1분 펀디드 수집은 잔고·평가금액·증거금이 지난번 거래 내역을 받은 뒤로 바뀐 계좌만 거래 내역(orders/all)을 받는다
+    # (2026-12-17 사용자 결정). 바뀌지 않은 계좌는 일괄 잔고만 저장. 거래일 마감 뒤 첫 수집은 모든 계좌를 받는다. false면 전부 매분.
+    mt4_ingest_changed_only: bool = True
     # demo 서버 호출 속도 제한 (2026-12-17 사용자 결정, 마감 직후 429 대책). 0이면 끔.
     # 대량 수집(마감 뒤 챌린지 거래 수집)만 이 속도를 지키고, 5초 감시·잠금·청산 같은 명령 호출은 기다리지 않고 먼저 나간다.
     mt4_demo_max_rps: float = 2
     # demo 서버가 429·응답 없음·503을 주면 대량 수집만 이만큼 쉬고, 다시 같은 시간 동안 절반 속도로 받는다 (0이면 쉬지 않음)
     mt4_demo_cooldown_seconds: float = 60
+    # live(펀디드) 서버 대량 수집(1분 펀디드 거래 수집) 속도 제한·쉬기 (2026-12-17 사용자 결정, 펀디드 계좌 누적 대비). 0이면 끔.
+    # demo와 같은 방식: 5초 평가금액 감시·잠금·청산·출금 차감 같은 호출은 절대 기다리지 않는다.
+    mt4_live_max_rps: float = 5
+    mt4_live_cooldown_seconds: float = 30
     # 마감 뒤 챌린지 거래 수집 동시 개수 (1분 펀디드 수집은 mt4_ingest_concurrency)
     mt4_challenge_ingest_concurrency: int = 3
     # 받아야 할 시점(마감·종료·청산 + 대기)에서 이만큼 지나도 못 받은 챌린지 계좌가 있으면 경고 로그·관리자 메일 (0이면 끔)

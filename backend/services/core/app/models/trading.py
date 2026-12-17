@@ -180,6 +180,8 @@ class TradingAccountSync(Base):
     last_snapshot_at: Mapped[datetime | None]
     inactive_since: Mapped[datetime | None]
     final_synced_at: Mapped[datetime | None]
+    # 마지막으로 거래 내역을 받을 때의 잔고 값 (1분 펀디드 수집 변화 감지, 20261217110000)
+    last_balance_key: Mapped[str | None]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

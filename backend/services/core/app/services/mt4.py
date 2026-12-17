@@ -86,20 +86,20 @@ def normalize_base_url(url: str) -> str:
     return url
 
 
-# ── demo 서버 호출 속도 제한 (2026-12-17, 마감 직후 429 대책) ─────────────────
+# ── 서버별 호출 속도 제한 (2026-12-17, 마감 직후 demo 429 대책 + 펀디드 계좌 누적 대비) ─────────────────
 #
-# - 대량 수집(bulk() 안의 호출, 마감 뒤 챌린지 거래 수집)만 MT4_DEMO_MAX_RPS 속도를 지키고,
-#   demo 서버가 429·503·응답 없음을 주면 MT4_DEMO_COOLDOWN_SECONDS 동안 쉬었다가 같은 시간 동안 절반 속도로 받는다.
-# - 그 밖의 호출(5초 평가금액 감시·잠금·청산·발급·연결 확인)은 기다리지 않고 바로 나간다. 대신 나간 만큼
-#   대량 수집의 다음 차례를 뒤로 밀어서 전체 속도에 포함된다 (명령이 먼저).
-# - live(펀디드) 서버에는 걸지 않는다. Worker 프로세스마다 따로 센다.
+# - 대량 수집(bulk() 안의 호출: 마감 뒤 챌린지 거래 수집, 1분 펀디드 거래 수집)만 서버별 속도
+#   (MT4_DEMO_MAX_RPS·MT4_LIVE_MAX_RPS)를 지키고, 서버가 429·503·응답 없음을 주면
+#   MT4_DEMO_COOLDOWN_SECONDS·MT4_LIVE_COOLDOWN_SECONDS 동안 쉬었다가 같은 시간 동안 절반 속도로 받는다.
+# - 그 밖의 호출(5초 평가금액 감시·잠금·청산·발급·출금 차감·연결 확인)은 기다리지 않고 바로 나간다. 대신 나간 만큼
+#   대량 수집의 다음 차례를 뒤로 밀어서 전체 속도에 포함된다 (명령이 먼저). Worker 프로세스마다 따로 센다.
 
 _bulk: contextvars.ContextVar[bool] = contextvars.ContextVar("mt4_bulk", default=False)
 
 
 @contextlib.contextmanager
 def bulk() -> Iterator[None]:
-    """이 안의 demo 호출은 대량 수집으로 보고 속도 제한·쉬기를 따른다."""
+    """이 안의 MT4 호출은 대량 수집으로 보고 서버별 속도 제한·쉬기를 따른다."""
     token = _bulk.set(True)
     try:
         yield
@@ -118,8 +118,15 @@ class _Throttle:
 _throttles: dict[str, _Throttle] = {}
 
 
+def _limits(server: str) -> tuple[float, float]:
+    """(초당 호출 수, 쉬는 초). 초당 호출 수가 0이면 제한 없음."""
+    if server == LIVE:
+        return settings.mt4_live_max_rps, settings.mt4_live_cooldown_seconds
+    return settings.mt4_demo_max_rps, settings.mt4_demo_cooldown_seconds
+
+
 def _throttled(server: str) -> bool:
-    return server == DEMO and settings.mt4_demo_max_rps > 0
+    return _limits(server)[0] > 0
 
 
 def throttle_state(server: str = "demo") -> _Throttle:
@@ -138,7 +145,7 @@ async def _before_call(server: str) -> None:
     if not _throttled(server):
         return
     t = throttle_state(server)
-    interval = 1.0 / settings.mt4_demo_max_rps
+    interval = 1.0 / _limits(server)[0]
     now = time.monotonic()
     if not _bulk.get():
         # 명령·감시 호출: 기다리지 않는다. 대량 수집의 다음 차례만 뒤로 민다.
@@ -157,13 +164,13 @@ async def _before_call(server: str) -> None:
 
 def _after_call(server: str, status: int | None, operation: str) -> None:
     """429·503·응답 없음이면 그 서버의 대량 수집을 쉬게 한다."""
-    if not _throttled(server) or settings.mt4_demo_cooldown_seconds <= 0:
+    if not _throttled(server) or _limits(server)[1] <= 0:
         return
     if status is not None and status not in (429, 503):
         return
     t = throttle_state(server)
     now = time.monotonic()
-    pause = settings.mt4_demo_cooldown_seconds
+    pause = _limits(server)[1]
     if t.cooldown_until <= now:
         logger.warning(
             "MT4 %s %s → %s: 대량 수집을 %s초 쉽니다 (감시·잠금·청산은 계속)",

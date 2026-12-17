@@ -241,7 +241,17 @@ async def calculate(session: AsyncSession, user: User, account_id: uuid.UUID) ->
 
 
 async def request(session: AsyncSession, user: User, account_id: uuid.UUID) -> PayoutRequest:
+    from app.services import mt4_ingest
+
     now = _now()
+    # 1분 수집은 잔고가 바뀐 계좌만 거래 내역을 받으므로(2026-12-17), 거래일 수·뉴스·양방 점검 전에 이 계좌를 바로 받는다.
+    # 실패해도 신청은 계속한다 (점검이 거래 수집을 기다린다). 따로 커밋하므로 별도 세션에서, 잠금보다 먼저 한다.
+    account = await _my_funded_account(session, user, account_id)
+    if account.status in orders.TRADABLE_STATUSES:
+        async with AsyncSession(session.bind, expire_on_commit=False) as fresh:
+            target = await fresh.get(TradingAccount, account.id)
+            if target is not None:
+                await mt4_ingest.refresh_account(fresh, target, now, 0)
     account = await _my_funded_account(session, user, account_id, lock=True)
     await _check_rules(session, account, now)
     await _assert_no_positions(account)

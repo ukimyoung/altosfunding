@@ -36,6 +36,8 @@ os.environ["RBAC_MODE"] = "shadow"
 # demo 호출 속도 제한·쉬기(2026-12-17)는 test_mt4_throttle.py에서 켜고 확인한다. 잠금 재시도 대기도 테스트에서는 0초.
 os.environ["MT4_DEMO_MAX_RPS"] = "0"
 os.environ["MT4_LOCK_RETRY_SECONDS"] = "0"
+os.environ["MT4_LIVE_MAX_RPS"] = "0"
+os.environ["MT4_INGEST_CHANGED_ONLY"] = "false"
 
 
 def _asyncpg_dsn(url: str) -> str:

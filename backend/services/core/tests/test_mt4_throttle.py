@@ -84,7 +84,8 @@ def test_bulk_waits_during_cooldown_but_commands_do_not(throttle):
     assert calls == ["/api/mt4/accounts/balances", "/api/mt4/accounts/1/readonly", "/api/mt4/accounts/balances"]
 
 
-def test_timeout_also_pauses_bulk_and_live_is_never_throttled(throttle):
+def test_timeout_also_pauses_bulk_and_servers_are_separate(throttle):
+    """demo 쉬기는 live에 번지지 않는다 (여기선 MT4_LIVE_MAX_RPS=0: live 제한 끔)."""
     def handler(request):
         raise httpx.ReadTimeout("slow", request=request)
 
@@ -110,6 +111,38 @@ def test_rate_limit_spaces_bulk_calls(monkeypatch):
         with mt4.bulk():
             await asyncio.gather(*(client.open_orders(i) for i in range(6)))
         return time.monotonic() - started
+
+    assert asyncio.run(scenario()) >= 0.2
+    mt4.reset_throttle()
+
+
+def test_live_bulk_is_throttled_but_watch_and_commands_never_wait(monkeypatch):
+    """펀디드 계좌 누적 대비: live 대량 수집(1분 펀디드 수집)도 속도 제한·쉬기, 5초 감시·잠금·청산은 기다리지 않는다."""
+    monkeypatch.setattr(settings, "mt4_live_max_rps", 1000)
+    monkeypatch.setattr(settings, "mt4_live_cooldown_seconds", 0.3)
+    mt4.reset_throttle()
+    calls: list[str] = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(429, json={"Code": "TooManyRequests"})
+        return httpx.Response(200, json={"balances": []} if request.url.path.endswith("/balances") else {})
+
+    live = mt4.Mt4Client(mt4.LIVE, "https://mt4-live.test", "k", httpx.MockTransport(handler))
+
+    async def scenario():
+        with mt4.bulk(), pytest.raises(mt4.Mt4Error):
+            await live.all_orders(1, "a", "b")  # 1분 수집 중 429 → live 대량 수집만 쉼
+        assert mt4.cooling_down(mt4.LIVE) and not mt4.cooling_down(mt4.DEMO)
+        started = time.monotonic()
+        await live.balances([1])  # 5초 감시
+        await live.set_read_only(1, True)  # 잠금
+        assert time.monotonic() - started < 0.2
+        with mt4.bulk():
+            started = time.monotonic()
+            await live.balances([1])
+            return time.monotonic() - started
 
     assert asyncio.run(scenario()) >= 0.2
     mt4.reset_throttle()
