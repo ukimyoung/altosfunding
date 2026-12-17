@@ -30,12 +30,19 @@
 - 대회가 끝나 거래할 수 없게 된 계좌는 종료 후 수집과 청산 뒤 수집을 마치면 final_synced_at을 남기고 멈춘다.
   일일 결산(trading_rules.close_due_days)과 최종 판정(finalize)은 이 수집이 끝난 계좌만 진행한다.
 - 잔고·평가금액은 5초 평가금액 감시가 이미 받는 일괄 조회 값을 1분마다 저장한다(save_equity_batch, 추가 호출 없음).
+- MT4 demo 429 대책 (2026-12-17 사용자 결정): 마감 직후 106계좌를 동시 10개로 한꺼번에 받다가 demo 서버가 느려지고 429가 났다.
+  · 동시 MT4_CHALLENGE_INGEST_CONCURRENCY(기본 3)개, demo 대량 수집 속도 MT4_DEMO_MAX_RPS(기본 초당 2건, mt4.bulk)
+  · 끝난 대회 계좌(최종 판정용)부터 받고, 진행 중 대회 계좌(일일 결산용)는 그 뒤에
+  · 429·503·응답 없음이면 demo 대량 수집만 쉬고(MT4_DEMO_COOLDOWN_SECONDS), 그 계좌는 대기열 맨 뒤로 보내 한 번 더 받는다
+  · 그래도 실패한 계좌는 2·4·6…분 + 계좌마다 0~59초 뒤에 다시 (같은 때 몰리지 않게)
+  · 받아야 할 시점에서 MT4_CHALLENGE_INGEST_WARN_MINUTES(기본 45분)가 지나도 못 받으면 경고 로그·관리자 메일(ops_alert)
 - 웹 Details·백오피스 '새로 받기'는 refresh_account로 그 계좌만 바로 받는다.
 """
 
 import asyncio
 import logging
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -340,14 +347,21 @@ def window(target: Target, now: datetime) -> tuple[str, str]:
     return to_server_time(start), to_server_time(now + timedelta(days=1))
 
 
-async def _balances(client: mt4.Mt4Client, logins: list[int]) -> dict[int, dict]:
+async def _balances(
+    client: mt4.Mt4Client, logins: list[int], *, errors: list[mt4.Mt4Error] | None = None,
+    on_fail: str = "계좌별로 다시 조회",
+) -> dict[int, dict]:
+    """잔고 일괄 조회 (100계좌씩). 실패한 묶음은 빠진다. errors를 주면 실패를 담는다.
+    on_fail: 실패했을 때 부르는 쪽이 하는 일 (로그 문구). 5초 감시는 '이번 조회 건너뜀' 등으로 바꿔 준다."""
     found: dict[int, dict] = {}
     for start in range(0, len(logins), BALANCES_CHUNK):
         chunk = logins[start : start + BALANCES_CHUNK]
         try:
             items = await client.balances(chunk)
         except mt4.Mt4Error as exc:
-            logger.warning("MT4 %s 잔고 일괄 조회 실패(계좌별로 다시 조회): %s", client.server, exc)
+            logger.warning("MT4 %s 잔고 일괄 조회 실패(%s): %s", client.server, on_fail, exc)
+            if errors is not None:
+                errors.append(exc)
             continue
         for item in items:
             try:
@@ -407,17 +421,30 @@ async def sync_account(
     return count
 
 
+def _busy(exc: Exception) -> bool:
+    """서버가 바쁘다는 실패 (429·503·응답 없음): 쉬었다가 같은 주기 안에서 한 번 더 받을 만하다."""
+    return isinstance(exc, mt4.Mt4Error) and not isinstance(exc, mt4.Mt4NotConfigured) and (
+        exc.status is None or exc.status in (429, 503)
+    )
+
+
 async def _sync_one(
     sessionmaker: async_sessionmaker[AsyncSession], client: mt4.Mt4Client, target: Target,
     balance: dict | None, now: datetime, counts: Counts, final: datetime | None | str = AFTER_CLOSE,
-) -> None:
+    retry_busy: bool = False,
+) -> bool:
+    """계좌 하나를 받는다. 성공 True. retry_busy면 서버가 바쁜 실패는 기록하지 않고 False를 돌려준다(뒤에서 다시 받음)."""
     try:
         async with sessionmaker() as session:
             count = await sync_account(session, client, target, balance, now, final)
             await session.commit()
         counts.ok += 1
         counts.trades += count
+        return True
     except Exception as exc:  # 계좌 하나의 실패가 다른 계좌 수집을 막지 않는다.
+        if retry_busy and _busy(exc):
+            logger.info("MT4 %s login=%s 서버가 바빠 대기열 뒤로 미룸: %s", target.mt4_server, target.mt4_login, exc)
+            return False
         counts.failed += 1
         message = str(exc) if isinstance(exc, mt4.Mt4Error) else f"{type(exc).__name__}: {exc}"
         logger.warning("MT4 수집 실패 %s login=%s: %s", target.mt4_server, target.mt4_login, message)
@@ -427,6 +454,7 @@ async def _sync_one(
                 await session.commit()
         except Exception:
             logger.exception("MT4 수집 실패 기록 실패 login=%s", target.mt4_login)
+        return True
 
 
 async def run(
@@ -446,28 +474,40 @@ async def run(
 
 async def _collect(
     sessionmaker: async_sessionmaker[AsyncSession], targets: list[Target], now: datetime, counts: Counts,
-    finals: dict[uuid.UUID, Any] | None = None,
+    finals: dict[uuid.UUID, Any] | None = None, concurrency: int | None = None,
 ) -> None:
-    """서버별로 잔고를 일괄 조회하고 계좌마다 거래 내역을 받는다. finals: 계좌별 final_synced_at 값 (없으면 1분 수집 기준)."""
-    semaphore = asyncio.Semaphore(max(1, settings.mt4_ingest_concurrency))
+    """서버별로 잔고를 일괄 조회하고 계좌마다 거래 내역을 받는다. finals: 계좌별 final_synced_at 값 (없으면 1분 수집 기준).
+
+    targets 순서대로 concurrency개씩 받는다. 서버가 바빠(429·503·응답 없음) 실패한 계좌는 대기열 맨 뒤로 보내
+    한 번 더 받고(그 사이 demo는 mt4 속도 제한이 쉬게 한다), 그래도 안 되면 실패로 기록한다.
+    이 안의 demo 호출은 대량 수집으로 속도 제한을 따른다 (mt4.bulk).
+    """
+    workers = max(1, concurrency or settings.mt4_ingest_concurrency)
     by_server: dict[str, list[Target]] = {}
     for t in targets:
         by_server.setdefault(t.mt4_server, []).append(t)
 
-    for server, group in by_server.items():
-        client = mt4.client_for(server)
-        if not client.base_url or not client.api_key:
-            counts.unconfigured += len(group)
-            continue
-        async with client:
-            balances = await _balances(client, [t.mt4_login for t in group])
+    with mt4.bulk():
+        for server, group in by_server.items():
+            client = mt4.client_for(server)
+            if not client.base_url or not client.api_key:
+                counts.unconfigured += len(group)
+                continue
+            async with client:
+                balances = await _balances(client, [t.mt4_login for t in group])
+                queue: deque[tuple[Target, bool]] = deque((t, True) for t in group)
 
-            async def one(t: Target) -> None:
-                final = finals.get(t.account_id, AFTER_CLOSE) if finals is not None else AFTER_CLOSE
-                async with semaphore:
-                    await _sync_one(sessionmaker, client, t, balances.get(t.mt4_login), now, counts, final)
+                async def worker() -> None:
+                    while queue:
+                        t, first = queue.popleft()
+                        final = finals.get(t.account_id, AFTER_CLOSE) if finals is not None else AFTER_CLOSE
+                        done = await _sync_one(
+                            sessionmaker, client, t, balances.get(t.mt4_login), now, counts, final, retry_busy=first
+                        )
+                        if not done:
+                            queue.append((t, False))
 
-            await asyncio.gather(*(one(t) for t in group))
+                await asyncio.gather(*(worker() for _ in range(min(workers, len(group)))))
 
 
 # ── 챌린지 계좌: 마감·종료·청산 뒤에만 수집 ─────────────────────
@@ -529,8 +569,10 @@ def challenge_sync_finished(ct: ChallengeTarget, synced_at: datetime | None, now
 
 
 def _retry_wait(ct: ChallengeTarget) -> timedelta:
-    """연속 실패한 계좌는 2분, 4분 ... 최대 30분 뒤에 다시 받는다 (MT4가 안 될 때 매분 몰리지 않도록)."""
-    return timedelta(minutes=min(2 * ct.consecutive_failures, 30))
+    """연속 실패한 계좌는 2분, 4분 ... 최대 30분 뒤에 다시 받는다 (MT4가 안 될 때 매분 몰리지 않도록).
+    같은 때 실패한 계좌들이 같은 때 다시 몰리지 않게 계좌마다 0~59초를 더한다 (2026-12-17)."""
+    jitter = ct.target.account_id.int % 60
+    return timedelta(minutes=min(2 * ct.consecutive_failures, 30), seconds=jitter)
 
 
 async def _challenge_candidates(session: AsyncSession, now: datetime) -> list[ChallengeTarget]:
@@ -597,10 +639,14 @@ async def run_challenge(sessionmaker: async_sessionmaker[AsyncSession], now: dat
     due: list[Target] = []
     finals: dict[uuid.UUID, Any] = {}
     finished: list[uuid.UUID] = []
+    overdue: list[tuple[ChallengeTarget, datetime]] = []
+    warn_after = timedelta(minutes=settings.mt4_challenge_ingest_warn_minutes)
     async with sessionmaker() as session:
         for ct in await _challenge_candidates(session, now):
             point = challenge_sync_point(now, ct.period_start, ct.period_end, ct.close_done_at)
             if point is not None and (ct.last_synced_at is None or ct.last_synced_at < point):
+                if settings.mt4_challenge_ingest_warn_minutes > 0 and now - point >= warn_after:
+                    overdue.append((ct, point))
                 if ct.consecutive_failures and ct.last_error_at and now < ct.last_error_at + _retry_wait(ct):
                     continue
                 due.append(ct.target)
@@ -616,11 +662,53 @@ async def run_challenge(sessionmaker: async_sessionmaker[AsyncSession], now: dat
             await session.commit()
     counts = Counts(accounts=len(due))
     if due:
-        await _collect(sessionmaker, due, now, counts, finals)
+        # 끝난 대회 계좌(최종 판정·결과 메일에 필요)부터, 그다음 진행 중인 대회 계좌(일일 결산)를 받는다.
+        due.sort(key=lambda t: (t.tradable, t.mt4_login))
+        await _collect(sessionmaker, due, now, counts, finals, concurrency=settings.mt4_challenge_ingest_concurrency)
+    if overdue:
+        await _warn_overdue(sessionmaker, overdue, now)
     out = counts.out()
     if not (settings.risk_enabled and settings.risk_equity_watch_seconds > 0):
         out["saved"] = await save_active_challenge_equity(sessionmaker, now)
     return out
+
+
+# 같은 시점(마감·종료·청산)에 대한 경고는 한 번만 (Worker 프로세스 안에서)
+_warned_points: set[datetime] = set()
+
+
+async def _warn_overdue(
+    sessionmaker: async_sessionmaker[AsyncSession], overdue: list[tuple[ChallengeTarget, datetime]], now: datetime
+) -> None:
+    """받아야 할 시점에서 MT4_CHALLENGE_INGEST_WARN_MINUTES(기본 45분)가 지나도 못 받은 챌린지 계좌 경고.
+    일일 결산·최종 판정이 이 계좌들에서 멈춰 있다는 뜻이라 관리자에게 알린다 (시점마다 한 번)."""
+    from app.services import ops_alert
+
+    points = sorted({p for _, p in overdue if p not in _warned_points})
+    if not points:
+        return
+    _warned_points.update(points)
+    if len(_warned_points) > 500:
+        _warned_points.clear()
+        _warned_points.update(points)
+    logins = sorted(ct.target.mt4_login for ct, p in overdue if p in points)
+    shown = ", ".join(str(x) for x in logins[:30]) + (f" 외 {len(logins) - 30}개" if len(logins) > 30 else "")
+    errors = sorted({(ct.target.mt4_login, ct.consecutive_failures) for ct, p in overdue if p in points and ct.consecutive_failures})
+    logger.warning(
+        "챌린지 거래 수집 지연: %s개 계좌를 받아야 할 시점에서 %s분 넘게 못 받음 (%s). 일일 결산·최종 판정이 이 계좌에서 멈춰 있습니다.",
+        len(logins), settings.mt4_challenge_ingest_warn_minutes, shown,
+    )
+    await ops_alert.send(
+        sessionmaker,
+        title=f"챌린지 거래 수집 지연 ({len(logins)}개 계좌)",
+        detail=(
+            f"받아야 할 시점({', '.join(ops_alert.kst_text(p) for p in points)})에서 "
+            f"{settings.mt4_challenge_ingest_warn_minutes}분이 지나도 MT4 demo 서버에서 거래 내역을 받지 못한 계좌가 있습니다. "
+            f"이 계좌들의 일일 결산·최종 판정이 늦어지고 있습니다. Worker가 계속 다시 시도합니다.\n"
+            f"계좌: {shown}\n연속 실패가 있는 계좌 수: {len(errors)}"
+        ),
+        now=now,
+    )
 
 
 # ── 챌린지 잔고·평가금액 1분 저장 ─────────────────────────────

@@ -25,6 +25,7 @@ notify.funded_account_issued — 펀디드 계좌 발급 메일 (funding_account
 주문이 없으므로 실패하면 환불 없이 발급 실패(FAILED)로만 남는다.
 """
 
+import asyncio
 import logging
 import secrets
 import uuid
@@ -315,9 +316,28 @@ async def set_read_only(session: AsyncSession, job: Job) -> dict | None:
     # 그 사이 계좌 상태가 또 바뀌었으면(예: 시작 직후 취소) 새로 들어온 작업이 맞춘다.
     if read_only != orders.should_be_read_only(account):
         return {"skipped": "stale"}
-    await mt4.client_for(account.mt4_server).set_read_only(account.mt4_login, read_only)
+    await _set_read_only(mt4.client_for(account.mt4_server), account.mt4_login, read_only)
     account.is_read_only = read_only
     return {"mt4_login": account.mt4_login, "read_only": read_only}
+
+
+async def _set_read_only(client: mt4.Mt4Client, login: int, read_only: bool) -> None:
+    """읽기 전용 잠금·해제. 429·503·응답 없음이면 MT4_LOCK_RETRY_SECONDS(5초) 간격으로 몇 번 더 시도한다
+    (잠금은 위반 조치의 핵심이라 작업 큐 재시도 30초를 기다리지 않는다, 2026-12-17 사용자 결정)."""
+    attempts = max(1, settings.mt4_lock_retry_attempts)
+    for attempt in range(1, attempts + 1):
+        try:
+            await client.set_read_only(login, read_only)
+            return
+        except mt4.Mt4Error as exc:
+            busy = exc.status is None or exc.status in (429, 503)
+            if not busy or attempt >= attempts or isinstance(exc, mt4.Mt4NotConfigured):
+                raise
+            logger.warning(
+                "MT4 %s 계좌 %s 읽기 전용 %s 실패(%s) → %s초 뒤 다시 시도 (%s/%s)",
+                client.server, login, "잠금" if read_only else "해제", exc, settings.mt4_lock_retry_seconds, attempt, attempts,
+            )
+            await asyncio.sleep(settings.mt4_lock_retry_seconds)
 
 
 def is_trade_disabled(exc: mt4.Mt4Error) -> bool:
@@ -357,7 +377,7 @@ async def _close_positions(client: mt4.Mt4Client, account: TradingAccount, login
             await client.set_read_only(login, False)
             await client.close_all(login, comment)
         finally:
-            await client.set_read_only(login, True)
+            await _set_read_only(client, login, True)
 
 
 async def _lock_and_retry_later(
@@ -369,7 +389,7 @@ async def _lock_and_retry_later(
     MT4_CLOSE_GIVE_UP_DAYS(기본 5일)를 넘기면 FAILED로 끝낸다 → 대시보드 '청산 실패 계좌'.
     """
     login = account.mt4_login
-    await client.set_read_only(login, True)
+    await _set_read_only(client, login, True)
     account.is_read_only = True
     await session.commit()
     closures = await challenge_svc.active_holidays(session)
@@ -417,7 +437,7 @@ async def close_all_and_lock(session: AsyncSession, job: Job) -> dict | None:
         await _lock_and_retry_later(session, job, account, client, now, exc)
     except Exception as exc:  # 타임아웃·연결 오류 등도 먼저 잠그고 다시 시도한다
         await _lock_and_retry_later(session, job, account, client, now, exc)
-    await client.set_read_only(login, True)
+    await _set_read_only(client, login, True)
     account.is_read_only = True
     await session.commit()
     await session.refresh(account, with_for_update=True)
