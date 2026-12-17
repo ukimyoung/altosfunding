@@ -16,7 +16,7 @@ export const downloadPlatformLinks: DownloadPlatformLink[] = [
     description: 'For Windows 7 or later',
     category: 'desktop',
     actionLabel: 'Download',
-    href: 'https://downloads.altosfunding.com/mt4/mexnlimited4setup.exe',
+    href: '/downloads/mt4/mexnlimited4setup.exe',
   },
   {
     id: 'macos',
