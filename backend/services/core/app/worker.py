@@ -7,10 +7,14 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
 - 예약 수동 메일: 1분마다 예약 시각이 된 발송 작업을 보낸다 (app.services.manual_email.run_due_jobs).
 - 작업 큐(core.jobs): 몇 초마다 실행할 작업을 꺼내 처리한다 (app.services.jobs).
 - 평가금액 감시: 5초마다 ACTIVE 계좌 평가금액을 일괄 조회해 Max Drawdown·Daily Loss를 바로 판정한다
-  (app.services.trading_rules.watch_equity, RISK_EQUITY_WATCH_SECONDS).
-- 펀디드 거래 수집(로그 이름 펀디드거래수집): 1분마다 거래 가능한 펀디드 계좌의 거래 내역·잔고를 브로커 API에서 받아 저장한다 (app.services.mt4_ingest).
+  (app.services.trading_rules.watch_equity, RISK_EQUITY_WATCH_SECONDS). 429가 나도 쉬지 않는다. live(펀디드) 일괄 조회가
+  연속 3번 실패하면 한도에 가까운 계좌부터 5초마다 최대 20개씩 계좌별로 받고 관리자에게 경고 메일을 보낸다 (2026-12-17).
+- 펀디드 거래 수집(로그 이름 펀디드거래수집): 1분마다 거래 가능한 펀디드 계좌의 잔고를 일괄로 받고, 잔고 값이 바뀐 계좌만
+  거래 내역을 받는다 (거래일 마감 뒤 첫 수집은 전체). live 서버에는 속도 제한(MT4_LIVE_MAX_RPS)을 지키며 받고,
+  429가 나면 이 수집만 쉰다 (app.services.mt4_ingest, 2026-12-17).
 - 챌린지 거래 수집: 1분마다 DB만 보고, 거래일 마감·대회 종료·전량 청산이 끝난 뒤 아직 받지 않은 챌린지 계좌만
   브로커 API에서 받는다 (mt4_ingest.run_challenge, MT4_CHALLENGE_INGEST_SECONDS). 잔고는 평가금액 감시가 1분마다 저장한다.
+  demo 서버에는 속도 제한을 지키며 천천히 받고, 429가 나면 이 수집만 쉰다 (app.services.mt4.bulk, 2026-12-17).
 - MT4 연결 확인: 시작할 때와 1분마다(MT4_CHECK_SECONDS) 실제 브로커 API(서버 시각)를 부르고, 실패하면 바로
   MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다

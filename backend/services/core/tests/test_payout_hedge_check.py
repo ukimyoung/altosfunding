@@ -157,6 +157,12 @@ def test_hedge_check_clean_incomplete_after_max_wait(client, admin_headers, buye
     pid_product, account_id, _ = _funded_account(client, admin_headers, payout_period_days=0)
     _create(client, admin_headers, email=OTHER)
     _account(pid_product, OTHER, 21000002)  # 수집이 한 번도 안 된 거래 중 펀디드 계좌
+    from app.services import mt4_ingest
+
+    async def no_refresh(*args, **kwargs):  # 신청 때 바로 받기가 MT4 오류로 실패한 경우
+        return False
+
+    monkeypatch.setattr(mt4_ingest, "refresh_account", no_refresh)
     res = client.post(REQUEST, headers=buyer, json={"account_id": str(account_id)})
     pid = res.json()["id"]
     monkeypatch.setattr(settings, "payout_hedge_check_max_wait_seconds", 0)
