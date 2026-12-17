@@ -177,6 +177,32 @@ export function SignUpStep3() {
   const referralErrorMessage = (code: string) =>
     code === 'referral_code_required' || code === 'invalid_referrer_code' ? text.googleReferralInvalid : '';
 
+  // 인증 코드 발송 실패 이유를 그대로 알려 준다. 예전에는 모두 '발송하지 못했습니다'로 보여
+  // 이미 가입된 이메일(409)도 메일 장애처럼 보였다 (2026-12-17).
+  const sendErrorMessage = (error: unknown) => {
+    const code = getApiErrorCode(error);
+    const referralError = referralErrorMessage(code);
+    if (referralError) return referralError;
+    switch (code) {
+      case 'email_already_exists':
+        return text.errEmailAlreadyExists;
+      case 'rate_limit_exceeded':
+        return text.errSendTooSoon;
+      case 'recaptcha_required':
+      case 'recaptcha_failed':
+      case 'recaptcha_unavailable':
+      case 'recaptcha_not_configured':
+        return text.errRecaptchaFailed;
+      case 'email_send_failed':
+        return text.errEmailSendUnavailable;
+      default:
+        break;
+    }
+    // reCAPTCHA 준비 전 등 화면에서 낸 오류는 그 문구를 보여 준다.
+    if (!code && error instanceof Error && error.message.includes('reCAPTCHA')) return error.message;
+    return text.errSendCodeFailed;
+  };
+
   const handleSendVerificationCode = async () => {
     try {
       setErrorMessage('');
@@ -193,18 +219,7 @@ export function SignUpStep3() {
         referral_code: referralCode.trim(),
       });
     } catch (error) {
-      const referralError = referralErrorMessage(getApiErrorCode(error));
-      if (referralError) {
-        setErrorMessage(referralError);
-      } else if (error instanceof Error) {
-        setErrorMessage(
-          error.message.includes('reCAPTCHA')
-            ? error.message
-            : text.errSendCodeFailed,
-        );
-      } else {
-        setErrorMessage(text.errSendCodeFailed);
-      }
+      setErrorMessage(sendErrorMessage(error));
     }
   };
 
@@ -221,9 +236,16 @@ export function SignUpStep3() {
 
       setIsCodeVerified(true);
       setVerificationMessage(text.codeVerified);
-    } catch {
+    } catch (error) {
       setIsCodeVerified(false);
-      setErrorMessage(text.errInvalidCode);
+      const code = getApiErrorCode(error);
+      setErrorMessage(
+        code === 'verification_code_expired'
+          ? text.errCodeExpired
+          : code === 'verification_too_many_attempts'
+            ? text.errCodeTooManyAttempts
+            : text.errInvalidCode,
+      );
     }
   };
 

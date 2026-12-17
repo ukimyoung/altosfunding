@@ -107,6 +107,11 @@ export interface SignUpTranslations {
   errRecaptchaFailed: string;
   errSendCodeFailed: string;
   errInvalidCode: string;
+  errEmailAlreadyExists: string;
+  errSendTooSoon: string;
+  errEmailSendUnavailable: string;
+  errCodeExpired: string;
+  errCodeTooManyAttempts: string;
   errCompleteVerification: string;
   errSignUpFailed: string;
   signUpCompleteTitle: string;
