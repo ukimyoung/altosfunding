@@ -335,6 +335,33 @@ def test_duplicate_login_rejection_uses_next_number(client, buyer, round_, fake_
     assert rows == {POOL_START: "BLACKLISTED", POOL_START + 1: "IN_USE"}
 
 
+RET_ERROR = (400, {"code": "MtServerError", "message": "Can't create new account (RET_ERROR)"})
+
+
+def test_unknown_rejection_retries_with_next_number(client, buyer, round_, fake_mt4):
+    # MT4가 특정 번호만 이유 없이 거부(RET_ERROR)하고 번호는 MT4에 없음 → 다음 번호로 다시 만든다
+    order = _join(client, buyer, round_["challenge_id"]).json()
+    fake_mt4.create_errors = [RET_ERROR, RET_ERROR]
+    _work()
+    detail = client.get(f"/api/v1/challenges/orders/{order['order_id']}", headers=buyer).json()
+    assert detail["status"] == "COMPLETED" and detail["accounts"][0]["mt4_login"] == POOL_START + 2
+    rows = {r["mt4_login"]: r["status"] for r in run_sql("select mt4_login, status from core.mt4_account_issued_history")}
+    assert rows == {POOL_START: "BLACKLISTED", POOL_START + 1: "BLACKLISTED", POOL_START + 2: "IN_USE"}
+    assert fake_mt4.creates() == 3
+
+
+def test_unknown_rejection_refunds_after_retries(client, buyer, round_, fake_mt4):
+    order = _join(client, buyer, round_["challenge_id"]).json()
+    fake_mt4.create_errors = [RET_ERROR] * 4  # 처음 1번 + 다시 3번 모두 거부
+    _work()
+    detail = client.get(f"/api/v1/challenges/orders/{order['order_id']}", headers=buyer).json()
+    assert detail["status"] == "REFUNDED" and _balance(client, buyer) == 300
+    assert fake_mt4.creates() == 4
+    statuses = [r["status"] for r in run_sql("select status from core.mt4_account_issued_history")]
+    assert statuses == ["BLACKLISTED"] * 4
+    assert "3번" in run_sql("select provision_error e from core.trading_accounts")[0]["e"]
+
+
 def test_pool_exhausted_refunds(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811
     run_sql("update core.products set last_mt4_login = mt4_login_pool_end")
     order = _join(client, buyer, round_["challenge_id"]).json()
