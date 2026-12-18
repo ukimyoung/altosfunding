@@ -27,7 +27,7 @@ from fastapi import APIRouter, Header, Query
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.deps import CurrentUser, RequirePerm, Sender, Session
+from app.deps import CurrentUser, RequirePerm, Session
 from app.permissions import P
 from app.models import User
 from app.models import TradingAccount
@@ -53,7 +53,6 @@ from app.services import (
     challenge_order,
     demo_account,
     mt4_ingest,
-    notify,
 )
 from app.services import trading_query as q
 from app.services.challenge_order import TRADABLE_STATUSES
@@ -77,22 +76,14 @@ TimeZone = Annotated[str | None, Header(alias="X-Timezone")]
     summary="챌린지 티켓 구매 (통합 지갑 결제)",
 )
 async def join_challenge(
-    challenge_id: str, body: JoinChallengeRequest, user: CurrentUser, session: Session, sender: Sender
+    challenge_id: str, body: JoinChallengeRequest, user: CurrentUser, session: Session
 ) -> JoinChallengeResponse:
     """결제가 끝나면 바로 응답한다. 계좌는 '발급 중'(QUEUED)으로 만들어지고 Worker가 MT4 계좌를 발급한다.
     발급 결과는 GET /challenges/orders/{order_id} 로 확인한다. 끝내 발급하지 못한 계좌는 자동 환불된다."""
     order = await challenge_order.purchase(session, user, challenge_id, body.quantity, body.coupon_code)
     out = await q.my_order(session, user, order.id)
     wallet = await get_wallet(session, user.id)
-    await notify.to_user(
-        session, sender, user, "challenge_applied",
-        {
-            "challenge_name": out["challenge_name"] or order.product_name,
-            "quantity": order.quantity,
-            "amount": notify.amount_text(order.total_price),
-        },
-        meta={"order_id": order.id},
-    )
+    # 구매 완료 메일은 결제 순간이 아니라 계좌 발급이 끝난 뒤 Worker가 보낸다 (challenge_order.ORDER_RESULT_MAIL_JOB).
     await session.commit()
     return JoinChallengeResponse(**out, total_asset=as_float(wallet.balance_usdt) or 0.0)
 

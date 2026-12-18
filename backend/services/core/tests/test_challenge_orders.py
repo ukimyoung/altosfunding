@@ -183,7 +183,7 @@ def test_purchase_issue_start_close(client, admin_headers, buyer, round_, fake_m
     assert order["total_asset"] == 140
     assert [a["provision_status"] for a in order["accounts"]] == ["QUEUED", "QUEUED"]
     assert fake_mt4.calls == []  # 결제 요청 안에서는 MT4를 부르지 않는다
-    assert [m["purpose"] for m in sent_emails] == ["challenge_applied"]
+    assert sent_emails == []  # 구매 완료 메일은 결제 때가 아니라 발급이 끝난 뒤 보낸다
     assert _ledger()["LIABILITY:ORDER_PENDING"] == 160
     assert run_sql("select current_participants n from core.challenges")[0]["n"] == 2
 
@@ -207,6 +207,10 @@ def test_purchase_issue_start_close(client, admin_headers, buyer, round_, fake_m
     _work()  # 발급 메일 작업
     issued = [m for m in sent_emails if m["purpose"] == "challenge_account_issued"]
     assert len(issued) == 2 and all(m["email"] == BUYER for m in issued)
+    # 발급이 모두 끝난 뒤 구매 완료 메일 1통 (마지막 계좌의 발급 메일보다 먼저), 환불 안내는 없음
+    purposes = [m["purpose"] for m in sent_emails]
+    assert purposes == ["challenge_account_issued", "challenge_applied", "challenge_account_issued"]
+    assert "160.00 USDT" in sent_emails[1]["html"]
 
     # 대회 시작 전(거래 잠금)에도 발급된 계좌 비밀번호는 본인에게 보인다
     accounts = client.get("/api/v1/accounts", headers=buyer, params={"tier": "CHALLENGE"}).json()
@@ -350,16 +354,36 @@ def test_unknown_rejection_retries_with_next_number(client, buyer, round_, fake_
     assert fake_mt4.creates() == 3
 
 
-def test_unknown_rejection_refunds_after_retries(client, buyer, round_, fake_mt4):
+def test_unknown_rejection_refunds_after_retries(client, buyer, round_, fake_mt4, sent_emails):
     order = _join(client, buyer, round_["challenge_id"]).json()
+    sent_emails.clear()
     fake_mt4.create_errors = [RET_ERROR] * 4  # 처음 1번 + 다시 3번 모두 거부
     _work()
+    _work()  # 메일 작업
+    # 구매 완료 메일은 가지 않고, 발급 실패·환불 안내만 간다
+    assert [m["purpose"] for m in sent_emails] == ["challenge_order_refunded"]
     detail = client.get(f"/api/v1/challenges/orders/{order['order_id']}", headers=buyer).json()
     assert detail["status"] == "REFUNDED" and _balance(client, buyer) == 300
     assert fake_mt4.creates() == 4
     statuses = [r["status"] for r in run_sql("select status from core.mt4_account_issued_history")]
     assert statuses == ["BLACKLISTED"] * 4
     assert "3번" in run_sql("select provision_error e from core.trading_accounts")[0]["e"]
+
+
+def test_partial_refund_sends_both_mails(client, buyer, round_, fake_mt4, sent_emails):
+    # 2개 중 1개는 발급, 1개는 발급 실패·환불 → 구매 완료(발급된 1개 기준)와 환불 안내를 함께 보낸다
+    order = _join(client, buyer, round_["challenge_id"], quantity=2).json()
+    sent_emails.clear()
+    fake_mt4.create_errors = [(400, {"code": "ValidationError", "errors": [{"message": "Invalid name"}]})]
+    _work()
+    _work()
+    detail = client.get(f"/api/v1/challenges/orders/{order['order_id']}", headers=buyer).json()
+    assert detail["status"] == "COMPLETED" and detail["issued_quantity"] == 1 and detail["refunded_quantity"] == 1
+    mails = {m["purpose"]: m for m in sent_emails}
+    assert sorted(m["purpose"] for m in sent_emails) == [
+        "challenge_account_issued", "challenge_applied", "challenge_order_refunded",
+    ]
+    assert "80.00 USDT" in mails["challenge_applied"]["html"] and "80.00 USDT" in mails["challenge_order_refunded"]["html"]
 
 
 def test_pool_exhausted_refunds(client, admin_headers, buyer, round_, fake_mt4):  # noqa: F811

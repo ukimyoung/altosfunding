@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models import (
     Challenge,
+    ChallengeOrder,
     HedgeReview,
     Job,
     Mt4AccountIssuedHistory,
@@ -584,6 +585,42 @@ async def send_account_issued_mail(session: AsyncSession, job: Job) -> dict | No
         meta={"account_id": str(account.id)},
     )
     return {"sent": sent}
+
+
+@jobs.handler(orders.ORDER_RESULT_MAIL_JOB)
+async def send_order_result_mail(session: AsyncSession, job: Job) -> dict | None:
+    """주문의 계좌 발급이 모두 끝난 뒤: 발급된 계좌가 있으면 구매 완료, 환불된 계좌가 있으면 발급 실패·환불 안내."""
+    order = await session.get(ChallengeOrder, str(job.payload.get("order_id") or ""))
+    if order is None or order.status not in (orders.COMPLETED, orders.REFUNDED):
+        return {"skipped": True}
+    user = await session.get(User, order.user_id)
+    if user is None:
+        return {"skipped": True}
+    challenge = await session.get(Challenge, order.challenge_id)
+    name = challenge.name if challenge else order.product_name
+    sender = get_email_sender()
+    result: dict = {}
+    if order.issued_quantity > 0:
+        result["applied"] = await notify.to_user(
+            session, sender, user, "challenge_applied",
+            {
+                "challenge_name": name,
+                "quantity": order.issued_quantity,
+                "amount": notify.amount_text(order.total_price - order.refunded_amount),
+            },
+            meta={"order_id": order.id},
+        )
+    if order.refunded_quantity > 0:
+        result["refunded"] = await notify.to_user(
+            session, sender, user, "challenge_order_refunded",
+            {
+                "challenge_name": name,
+                "quantity": order.refunded_quantity,
+                "amount": notify.amount_text(order.refunded_amount),
+            },
+            meta={"order_id": order.id},
+        )
+    return result
 
 
 @jobs.handler(funded.ISSUED_MAIL_JOB)
