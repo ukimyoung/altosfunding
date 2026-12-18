@@ -601,6 +601,43 @@ DEFAULT_TEMPLATES.update(
     }
 )
 
+DEFAULT_TEMPLATES.update(
+    {
+        "challenge_order_refunded": {
+            "name": "챌린지 계좌 발급 실패·환불 안내",
+            "description": "챌린지 티켓 구매 후 MT4 계좌를 끝내 발급하지 못해 결제 금액을 지갑으로 환불했을 때 (주문의 발급이 모두 끝난 뒤)",
+            "variables": ["user_name", "challenge_name", "quantity", "amount"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Challenge account could not be issued - refunded",
+                    "html": _H2 + "Challenge Account Not Issued</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>We were unable to issue the challenge account you purchased due to a problem while creating it. "
+                    "The payment has been refunded to your wallet.</p>\n"
+                    + _rows(
+                        ("Challenge Type", "{{ challenge_name }}"),
+                        ("Refunded Quantity", "{{ quantity }}"),
+                        ("Refunded Amount", "{{ amount }} USDT"),
+                    )
+                    + "\n<p>We apologize for the inconvenience. You can purchase the challenge again, "
+                    "or contact us through <strong>1:1 Inquiry</strong> on our website if you have any questions.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 챌린지 계좌 발급 실패 및 환불 안내",
+                    "html": _H2 + "챌린지 계좌 발급 실패 안내</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>구매하신 챌린지 계좌를 만드는 중 문제가 생겨 계좌를 발급하지 못했습니다. "
+                    "결제하신 금액은 지갑으로 환불되었습니다.</p>\n"
+                    + _rows(
+                        ("챌린지 유형", "{{ challenge_name }}"),
+                        ("환불 수량", "{{ quantity }}"),
+                        ("환불 금액", "{{ amount }} USDT"),
+                    )
+                    + "\n<p>불편을 드려 죄송합니다. 다시 구매하시거나, 궁금한 점은 웹사이트의 <strong>1:1 문의</strong>로 남겨 주세요.</p>",
+                },
+            },
+        },
+    }
+)
+
 # 기존 서버에서 옮겨 온 템플릿(입출금·챌린지·KYC 등). 각 기능을 Core로 옮길 때 연결한다.
 DEFAULT_TEMPLATES.update(LEGACY_TEMPLATES)
 

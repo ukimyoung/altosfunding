@@ -48,6 +48,9 @@ READ_ONLY_JOB = "mt4.set_read_only"
 CLOSE_ALL_JOB = "mt4.close_all_and_lock"
 CLOSE_ALL_MAX_ATTEMPTS = 1000
 ISSUED_MAIL_JOB = "notify.challenge_account_issued"
+# 주문의 계좌 발급이 모두 끝난 뒤(발급·환불 결과가 정해진 뒤) 보내는 메일: 구매 완료(발급된 계좌가 있을 때),
+# 발급 실패 환불 안내(환불된 계좌가 있을 때). 결제 순간에는 메일을 보내지 않는다 (2026-12-18 사용자 결정).
+ORDER_RESULT_MAIL_JOB = "notify.challenge_order_result"
 # 룰 위반으로 FAILED 처리 안내 (account_violated), 챌린지 최종 결과 안내 (challenge_passed / challenge_failed)
 VIOLATION_MAIL_JOB = "notify.account_violated"
 RESULT_MAIL_JOB = "notify.challenge_result"
@@ -234,11 +237,16 @@ async def purchase(
 # ── 발급 결과 ───────────────────────────────────────────────
 
 
-def _finish_if_done(order: ChallengeOrder, now: datetime) -> None:
+async def _finish_if_done(session: AsyncSession, order: ChallengeOrder, now: datetime) -> None:
     if order.issued_quantity + order.refunded_quantity < order.quantity:
         return
     order.status = COMPLETED if order.issued_quantity > 0 else REFUNDED
     order.completed_at = now
+    # 계좌 발급 메일보다 먼저 나가도록 우선순위를 높인다.
+    await jobs.enqueue(
+        session, ORDER_RESULT_MAIL_JOB, {"order_id": order.id},
+        dedupe_key=f"mail:order_result:{order.id}", ref_type="challenge_order", ref_id=order.id, priority=1,
+    )
 
 
 def should_be_read_only(account: TradingAccount, now: datetime | None = None) -> bool:
@@ -354,7 +362,7 @@ async def mark_issued(session: AsyncSession, account: TradingAccount) -> None:
                 reference_id=order.id,
             )
         order.issued_quantity += 1
-        _finish_if_done(order, now)
+        await _finish_if_done(session, order, now)
         await reward_admin.on_order_completed(session, order)
     await jobs.enqueue(
         session, ISSUED_MAIL_JOB, {"account_id": str(account.id)},
@@ -404,7 +412,7 @@ async def refund_account(session: AsyncSession, account: TradingAccount, reason:
             await ib_commission.refund(session, order, account.unit_price, f"trading_account:{account.id}")
         order.refunded_quantity += 1
         order.refunded_amount += account.unit_price
-        _finish_if_done(order, now)
+        await _finish_if_done(session, order, now)
         await reward_admin.on_order_completed(session, order)
     if account.challenge_id:
         await session.execute(
