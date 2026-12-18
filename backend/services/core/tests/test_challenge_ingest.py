@@ -196,3 +196,85 @@ def test_leaderboard_evaluate_refreshes_first(client, admin_headers, active, bro
     run_sql("update core.trading_account_sync set last_synced_at = now() - interval '1 minute'")
     broker.orders_errors[A] = 500
     assert client.post(url, headers=admin_headers).status_code == 200
+
+
+# ── 장 닫힘 400 (2026-12-18 금요일 장 마감 뒤 'Symbol XAUUSD.ao not found') ──────────────
+
+SYMBOL_NOT_FOUND = {"message": "Symbol XAUUSD.ao not found (RET_ERROR)", "code": "RET_ERROR"}
+
+
+def test_market_closed_400_is_a_failure_not_empty(round_, active, broker):  # noqa: F811
+    """장이 닫혀 심볼을 못 찾는 400은 거래 없음이 아니라 수집 실패: 다시 받고, 받은 뒤에야 거래가 저장된다."""
+    day_end = trading_rules.day_bounds(trading_rules.trading_date(_started_at(round_)))[1]
+    broker.orders[A] = [_order(9101, close="2026-11-19T09:30:00Z")]
+    broker.orders_errors[A] = 400
+    broker.orders_error_bodies[A] = SYMBOL_NOT_FOUND
+    t1 = day_end + timedelta(minutes=1)
+    result = _challenge(t1)
+    assert result["failed"] == 1 and result["ok"] == 1
+    sync = _sync(active[A])
+    assert sync["consecutive_failures"] == 1 and "not found" in sync["last_error"]
+    assert sync["last_synced_at"] is None or sync["last_synced_at"] < t1  # 받은 것으로 치지 않는다
+
+    # 장이 열리면(오류가 사라지면) 다시 받아 거래가 들어온다
+    del broker.orders_errors[A]
+    assert _challenge(t1 + timedelta(minutes=3))["ok"] == 1
+    assert _sync(active[A])["consecutive_failures"] == 0
+    assert run_sql("select count(*) n from core.trading_account_trades where mt4_order = 9101")[0]["n"] == 1
+
+
+def test_other_400_still_means_no_trades(round_, active, broker):  # noqa: F811
+    """그 밖의 400(예: 계좌 없음)은 기존처럼 거래 없음으로 본다."""
+    day_end = trading_rules.day_bounds(trading_rules.trading_date(_started_at(round_)))[1]
+    broker.orders_errors[A] = 400
+    broker.orders_error_bodies[A] = {"message": "Account not found", "code": "RET_ERROR"}
+    result = _challenge(day_end + timedelta(minutes=1))
+    assert result["failed"] == 0
+    assert _sync(active[A])["consecutive_failures"] == 0
+
+
+def test_market_closed_at_contest_end_does_not_finish(client, admin_headers, round_, active, broker):  # noqa: F811
+    """대회 종료 뒤 수집이 장 닫힘으로 실패하면 '최종 수집 완료'를 찍지 않는다 → 자동 최종 판정도 기다린다."""
+    assert client.post(f"/api/v1/admin/challenges/{round_['challenge_id']}/close", headers=admin_headers).status_code == 200
+    _work(rounds=2)
+    closed_at = run_sql("select closed_at from core.challenges where id = $1", round_["challenge_id"])[0]["closed_at"]
+    done = max(r["finished_at"] for r in run_sql("select finished_at from core.jobs where kind = 'mt4.close_all_and_lock'"))
+    t1 = max(closed_at, done) + timedelta(minutes=1)
+    broker.orders[A] = [_order(9102, close="2026-11-19T11:00:00Z")]
+    broker.orders_errors[A] = 400
+    broker.orders_error_bodies[A] = SYMBOL_NOT_FOUND
+    _challenge(t1)
+    assert _sync(active[A])["final_synced_at"] is None
+    assert _sync(active[B])["final_synced_at"] == t1  # 다른 계좌는 그대로 끝난다
+
+    del broker.orders_errors[A]
+    t2 = t1 + timedelta(minutes=5)
+    assert _challenge(t2)["ok"] == 1
+    assert _sync(active[A])["final_synced_at"] == t2
+    assert run_sql("select count(*) n from core.trading_account_trades where mt4_order = 9102")[0]["n"] == 1
+
+
+def test_late_trades_recount_daily_fills(round_, active, broker):  # noqa: F811
+    """거래 내역 없이 결산된 날(체결 0·거래일 아님)은 나중에 거래를 받으면 체결 수·거래일을 다시 센다."""
+    day = trading_rules.trading_date(datetime(2026, 11, 19, 9, 30, tzinfo=UTC))
+    start, end = trading_rules.day_bounds(day)
+    run_sql(
+        """insert into core.account_daily_stats (account_id, trading_date, period_start, period_end, start_balance,
+             start_equity, close_balance, close_equity, day_pnl, fills_count, is_trading_day)
+           values ($1, $2, $3, $4, 100000, 100000, 100120, 100120, 120, 0, false)""",
+        uuid.UUID(active[A]), day, start, end,
+    )
+    # 진입 09:00·청산 09:30 같은 날 → 체결 2건. 잔고 입금(Balance)은 세지 않는다.
+    broker.orders[A] = [
+        _order(9103, close="2026-11-19T09:30:00Z"),
+        _order(9104, "Balance", close="2026-11-19T08:00:00Z", profit=100000, symbol=None, volume=0),
+    ]
+    broker.balances[A] = _bal(A, 100120, 100120)
+    day_end = trading_rules.day_bounds(trading_rules.trading_date(_started_at(round_)))[1]
+    assert _challenge(day_end + timedelta(minutes=1))["ok"] >= 1
+    row = run_sql(
+        "select fills_count, is_trading_day, close_balance from core.account_daily_stats where account_id = $1",
+        uuid.UUID(active[A]),
+    )[0]
+    assert row["fills_count"] == 2 and row["is_trading_day"] is True
+    assert float(row["close_balance"]) == 100120  # 잔고·손익은 그대로

@@ -256,6 +256,15 @@ async def save_orders(session: AsyncSession, target: Target, raw_orders: list[di
     if open_orders:
         gone = gone.where(TradingAccountTrade.mt4_order.not_in(open_orders))
     await session.execute(gone)
+    # 이미 결산한 거래일의 거래가 늦게 들어왔으면(마감 수집 실패 뒤 다시 받음) 그날 체결 수·거래일을 다시 센다.
+    times = [
+        at for v in rows if v["action"] in TRADE_ACTIONS
+        for at in (v["open_time"], None if v["is_open"] else v["close_time"]) if at is not None
+    ]
+    if times:
+        from app.services import trading_rules
+
+        await trading_rules.refresh_daily_fills(session, target.account_id, times)
     closes = [v["close_time"] for v in rows if v["close_time"] is not None]
     return len(rows), max(closes) if closes else None
 
