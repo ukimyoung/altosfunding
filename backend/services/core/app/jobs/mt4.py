@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models import (
     Challenge,
+    ChallengeOrder,
     HedgeReview,
     Job,
     Mt4AccountIssuedHistory,
@@ -56,6 +57,10 @@ logger = logging.getLogger(__name__)
 
 # 한 번의 시도에서 "이미 있는 번호" 거부를 받고 새 번호로 다시 해 보는 횟수 (기존 서버와 같음)
 MAX_CREATE_REJECTS = 5
+# 이유를 알 수 없는 생성 거부(예: "Can't create new account (RET_ERROR)")인데 번호가 MT4에 없을 때,
+# 그 번호를 버리고 다음 번호로 다시 해 보는 횟수. MT4가 특정 번호(예전에 쓰고 지운 번호 등)만
+# 거부하는 경우가 있어서다 (2026-12-18 사용자 결정, 최대 3번). 다 실패하면 지금처럼 환불한다.
+MAX_UNKNOWN_CREATE_RETRIES = 3
 # 번호 하나를 정할 때 건너뛸 수 있는 최대 횟수 (기존 서버와 같음)
 MAX_LOGIN_TRIES = 200
 # 헷갈리기 쉬운 문자(0 O o 1 l L I i)를 뺀 영문 대소문자 + 숫자 (기존 서버와 같음)
@@ -192,6 +197,7 @@ async def _ensure_created(
             await session.commit()
 
     rejects = 0
+    unknown_retries = 0
     while account.mt4_created_at is None:
         if account.mt4_login is None:
             await _reserve_login(session, client, account)
@@ -234,9 +240,19 @@ async def _ensure_created(
                 if rejects >= MAX_CREATE_REJECTS:
                     raise mt4.Mt4Error("create_account", f"이미 있는 번호 거부가 {rejects}번 이어졌습니다.") from exc
                 continue
+            if unknown_retries < MAX_UNKNOWN_CREATE_RETRIES:
+                unknown_retries += 1
+                logger.warning(
+                    "MT4 %s 번호 %s 생성 거부(%s), 다음 번호로 다시 시도 (%s/%s)",
+                    account.mt4_server, login, exc, unknown_retries, MAX_UNKNOWN_CREATE_RETRIES,
+                )
+                await _drop_login(session, account, f"MT4 생성 거부: {str(exc)[:200]}")
+                continue
             account.mt4_create_attempted_at = None
             await session.commit()
-            raise jobs.PermanentJobError(f"MT4 계좌 생성 거부: {exc}") from exc
+            raise jobs.PermanentJobError(
+                f"MT4 계좌 생성 거부 (새 번호로 {unknown_retries}번 다시 시도해도 실패): {exc}"
+            ) from exc
 
         if created.login != login:
             # 요청한 번호와 다른 번호로 만들어졌다. 만들어진 계좌는 정리 대상으로 남기고 실패로 처리한다.
@@ -569,6 +585,42 @@ async def send_account_issued_mail(session: AsyncSession, job: Job) -> dict | No
         meta={"account_id": str(account.id)},
     )
     return {"sent": sent}
+
+
+@jobs.handler(orders.ORDER_RESULT_MAIL_JOB)
+async def send_order_result_mail(session: AsyncSession, job: Job) -> dict | None:
+    """주문의 계좌 발급이 모두 끝난 뒤: 발급된 계좌가 있으면 구매 완료, 환불된 계좌가 있으면 발급 실패·환불 안내."""
+    order = await session.get(ChallengeOrder, str(job.payload.get("order_id") or ""))
+    if order is None or order.status not in (orders.COMPLETED, orders.REFUNDED):
+        return {"skipped": True}
+    user = await session.get(User, order.user_id)
+    if user is None:
+        return {"skipped": True}
+    challenge = await session.get(Challenge, order.challenge_id)
+    name = challenge.name if challenge else order.product_name
+    sender = get_email_sender()
+    result: dict = {}
+    if order.issued_quantity > 0:
+        result["applied"] = await notify.to_user(
+            session, sender, user, "challenge_applied",
+            {
+                "challenge_name": name,
+                "quantity": order.issued_quantity,
+                "amount": notify.amount_text(order.total_price - order.refunded_amount),
+            },
+            meta={"order_id": order.id},
+        )
+    if order.refunded_quantity > 0:
+        result["refunded"] = await notify.to_user(
+            session, sender, user, "challenge_order_refunded",
+            {
+                "challenge_name": name,
+                "quantity": order.refunded_quantity,
+                "amount": notify.amount_text(order.refunded_amount),
+            },
+            meta={"order_id": order.id},
+        )
+    return result
 
 
 @jobs.handler(funded.ISSUED_MAIL_JOB)

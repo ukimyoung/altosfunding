@@ -487,7 +487,7 @@ LEGACY_TEMPLATES: dict[str, dict[str, Any]] = {
     },
     "challenge_applied": {
         "name": "챌린지 구매 완료",
-        "description": "챌린지 티켓 결제 완료 직후",
+        "description": "챌린지 티켓 구매 후 계좌 발급이 모두 끝났을 때 (발급된 계좌가 있으면, 수량·금액은 발급된 계좌 기준)",
         "variables": ["user_name", "challenge_name", "quantity", "amount"],
         "locales": {
             "en": {
@@ -502,7 +502,7 @@ LEGACY_TEMPLATES: dict[str, dict[str, Any]] = {
                     '<tr><td style="background:#f5f4fb;font-weight:600;width:40%;padding:7px 12px;border:1px solid #e8e6f0;"><strong>Quantity:</strong></td><td style="padding:7px 12px;border:1px solid #e8e6f0;">{{ quantity }}</td></tr>\n'
                     '<tr><td style="background:#f5f4fb;font-weight:600;width:40%;padding:7px 12px;border:1px solid #e8e6f0;"><strong>Total Amount:</strong></td><td style="padding:7px 12px;border:1px solid #e8e6f0;">{{ amount }} USDT</td></tr>\n'
                     "</table>\n"
-                    "<p>You will receive a separate email once your challenge account has been created.</p>"
+                    "<p>Your challenge account details (MT4 login and password) are sent in a separate email.</p>"
                 ),
             },
             "ko": {
@@ -517,7 +517,7 @@ LEGACY_TEMPLATES: dict[str, dict[str, Any]] = {
                     '<tr><td style="background:#f5f4fb;font-weight:600;width:40%;padding:7px 12px;border:1px solid #e8e6f0;"><strong>수량:</strong></td><td style="padding:7px 12px;border:1px solid #e8e6f0;">{{ quantity }}</td></tr>\n'
                     '<tr><td style="background:#f5f4fb;font-weight:600;width:40%;padding:7px 12px;border:1px solid #e8e6f0;"><strong>총 금액:</strong></td><td style="padding:7px 12px;border:1px solid #e8e6f0;">{{ amount }} USDT</td></tr>\n'
                     "</table>\n"
-                    "<p>챌린지 계좌가 생성되면 별도 메일로 안내드립니다.</p>"
+                    "<p>챌린지 계좌 정보(MT4 계좌·비밀번호)는 별도 메일로 안내드립니다.</p>"
                 ),
             },
         },
