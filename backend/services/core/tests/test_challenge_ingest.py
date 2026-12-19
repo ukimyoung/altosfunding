@@ -7,7 +7,7 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from app.services import mt4_ingest, trading_rules
+from app.services import market_hours, mt4_ingest, trading_rules
 from tests.conftest import run_sql
 from tests.test_admin_users import admin_headers  # noqa: F401
 from tests.test_challenge_orders import POOL_START, _work, buyer, fake_mt4, round_  # noqa: F401
@@ -216,11 +216,43 @@ def test_market_closed_400_is_a_failure_not_empty(round_, active, broker):  # no
     assert sync["consecutive_failures"] == 1 and "not found" in sync["last_error"]
     assert sync["last_synced_at"] is None or sync["last_synced_at"] < t1  # 받은 것으로 치지 않는다
 
+    # 장이 닫힌 동안(일일 휴식·주말)은 다시 부르지 않고 다음 장 시작(서버 01:05)까지 기다린다
+    assert market_hours.is_closed(t1)  # 서버 00:01
+    opens = market_hours.next_open(t1)
+    calls = len(_orders_calls(broker, A))
+    _challenge(t1 + timedelta(minutes=3))
+    _challenge(opens - timedelta(minutes=1))
+    assert len(_orders_calls(broker, A)) == calls
+
     # 장이 열리면(오류가 사라지면) 다시 받아 거래가 들어온다
     del broker.orders_errors[A]
-    assert _challenge(t1 + timedelta(minutes=3))["ok"] == 1
+    assert _challenge(opens + timedelta(minutes=1))["ok"] == 1
     assert _sync(active[A])["consecutive_failures"] == 0
     assert run_sql("select count(*) n from core.trading_account_trades where mt4_order = 9101")[0]["n"] == 1
+
+
+def test_market_closed_retry_waits_for_monday_open():
+    """금요일 장 마감 뒤(서버 토요일 0시 이후) 장 닫힘 오류 → 월요일 장 시작(서버 01:05)에 다시 받는다.
+    장이 열려 있을 때 난 장 닫힘 오류나 다른 오류는 2분, 4분 ... 간격 그대로."""
+    zone = market_hours.server_zone()
+    failed_at = datetime(2026, 12, 19, 0, 1, tzinfo=zone).astimezone(UTC)  # 서버 토요일 00:01 (= 12/18 22:01 UTC)
+    target = mt4_ingest.Target(uuid.uuid4(), "demo", A, "ACTIVE", failed_at, None, None, None)
+    ct = mt4_ingest.ChallengeTarget(
+        target, None, None, None, consecutive_failures=1, last_error_at=failed_at,
+        last_error="MT4 all_orders 실패 (HTTP 400): Symbol XAUUSD.ao not found (RET_ERROR)",
+    )
+    monday = datetime(2026, 12, 21, 1, 5, tzinfo=zone).astimezone(UTC)
+    assert monday <= mt4_ingest.retry_at(ct) < monday + timedelta(minutes=1)
+    # 등록된 휴장 기간이 월요일 장 시작에 걸리면 그다음 장
+    closures = [(monday - timedelta(hours=1), monday + timedelta(hours=23))]
+    assert mt4_ingest.retry_at(ct, closures) >= monday + timedelta(days=1)
+
+    # 장 중(서버 수요일 10:00)에 난 같은 오류는 짧은 재시도
+    ct.last_error_at = datetime(2026, 12, 16, 10, 0, tzinfo=zone).astimezone(UTC)
+    assert mt4_ingest.retry_at(ct) < ct.last_error_at + timedelta(minutes=3)
+    # 다른 오류도 짧은 재시도
+    ct.last_error_at, ct.last_error = failed_at, "MT4 all_orders 실패 (HTTP 500): MtServerError"
+    assert mt4_ingest.retry_at(ct) < failed_at + timedelta(minutes=3)
 
 
 def test_other_400_still_means_no_trades(round_, active, broker):  # noqa: F811
@@ -248,7 +280,8 @@ def test_market_closed_at_contest_end_does_not_finish(client, admin_headers, rou
     assert _sync(active[B])["final_synced_at"] == t1  # 다른 계좌는 그대로 끝난다
 
     del broker.orders_errors[A]
-    t2 = t1 + timedelta(minutes=5)
+    # 장이 닫힌 때 실패했으면 다음 장 시작 뒤, 열린 때면 짧은 재시도 뒤에 다시 받는다
+    t2 = market_hours.next_open(t1) + timedelta(minutes=2) if market_hours.is_closed(t1) else t1 + timedelta(minutes=5)
     assert _challenge(t2)["ok"] == 1
     assert _sync(active[A])["final_synced_at"] == t2
     assert run_sql("select count(*) n from core.trading_account_trades where mt4_order = 9102")[0]["n"] == 1
