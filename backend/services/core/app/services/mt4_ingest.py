@@ -66,7 +66,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import settings
 from app.models import TradingAccount, TradingAccountEquitySnapshot, TradingAccountSync, TradingAccountTrade
 from app.services import challenge_order as orders
-from app.services import mt4
+from app.services import market_hours, mt4
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +256,15 @@ async def save_orders(session: AsyncSession, target: Target, raw_orders: list[di
     if open_orders:
         gone = gone.where(TradingAccountTrade.mt4_order.not_in(open_orders))
     await session.execute(gone)
+    # 이미 결산한 거래일의 거래가 늦게 들어왔으면(마감 수집 실패 뒤 다시 받음) 그날 체결 수·거래일을 다시 센다.
+    times = [
+        at for v in rows if v["action"] in TRADE_ACTIONS
+        for at in (v["open_time"], None if v["is_open"] else v["close_time"]) if at is not None
+    ]
+    if times:
+        from app.services import trading_rules
+
+        await trading_rules.refresh_daily_fills(session, target.account_id, times)
     closes = [v["close_time"] for v in rows if v["close_time"] is not None]
     return len(rows), max(closes) if closes else None
 
@@ -607,6 +616,7 @@ class ChallengeTarget:
     last_error_at: datetime | None
     close_done_at: datetime | None = None  # 마지막으로 끝난 전량 청산 작업 시각
     close_pending: bool = False  # 아직 끝나지 않은 전량 청산 작업이 있다
+    last_error: str | None = None  # 마지막 수집 실패 문구 (장 닫힘 오류면 다음 장 시작까지 기다린다)
 
 
 # 이 기간 안에 끝난(또는 진행 중인) 대회 계좌만 챌린지 수집 대상 (자동 최종 판정 FINAL_LOOKBACK과 같음)
@@ -659,6 +669,26 @@ def _retry_wait(ct: ChallengeTarget) -> timedelta:
     return timedelta(minutes=min(2 * ct.consecutive_failures, 30), seconds=jitter)
 
 
+def retry_at(ct: ChallengeTarget, closures: market_hours.Closures = ()) -> datetime | None:
+    """실패한 계좌를 다시 받을 시각 (실패가 없으면 None).
+
+    장 닫힘 오류('Symbol ... not found' 등)가 장이 닫힌 동안(일일 휴식·주말·휴장) 났으면 그 사이엔 다시 불러도
+    같은 오류라서 다음 장 시작(MT4_MARKET_OPEN_TIME, 서버 01:05 — 주말이면 월요일)까지 기다린다 (2026-12-19 사용자 결정).
+    그 밖의 실패는 2분, 4분 ... 최대 30분 간격.
+    """
+    if not ct.consecutive_failures or ct.last_error_at is None:
+        return None
+    if mt4.market_closed_error(ct.last_error) and market_hours.is_closed(ct.last_error_at, closures):
+        jitter = timedelta(seconds=ct.target.account_id.int % 60)
+        return market_hours.next_open(ct.last_error_at, closures) + jitter
+    return ct.last_error_at + _retry_wait(ct)
+
+
+def warn_from(point: datetime, closures: market_hours.Closures = ()) -> datetime:
+    """'수집 지연' 경고 시간을 세기 시작하는 시각: 받아야 할 시점에 장이 닫혀 있었으면 다음 장 시작부터."""
+    return market_hours.next_open(point, closures) if market_hours.is_closed(point, closures) else point
+
+
 async def _challenge_candidates(session: AsyncSession, now: datetime) -> list[ChallengeTarget]:
     from app.models import Challenge, Job
     from app.services import jobs
@@ -669,7 +699,7 @@ async def _challenge_candidates(session: AsyncSession, now: datetime) -> list[Ch
             a.id, a.mt4_server, a.mt4_login, a.status, a.mt4_created_at, a.issued_at, a.created_at,
             sync.last_close_time, sync.last_snapshot_at, sync.inactive_since, a.tier,
             sync.last_synced_at, sync.consecutive_failures, sync.last_error_at,
-            c.started_at, c.start_at, c.end_at, c.closed_at, a.start_at,
+            c.started_at, c.start_at, c.end_at, c.closed_at, a.start_at, sync.last_error,
         )
         .outerjoin(sync, sync.account_id == a.id)
         .outerjoin(c, c.challenge_id == a.challenge_id)
@@ -700,7 +730,7 @@ async def _challenge_candidates(session: AsyncSession, now: datetime) -> list[Ch
         )
         out[str(r[0])] = ChallengeTarget(
             target=target, period_start=r[14] or r[15] or r[18], period_end=period_end,
-            last_synced_at=r[11], consecutive_failures=r[12] or 0, last_error_at=r[13],
+            last_synced_at=r[11], consecutive_failures=r[12] or 0, last_error_at=r[13], last_error=r[19],
         )
     if out:
         j = Job
@@ -726,12 +756,25 @@ async def run_challenge(sessionmaker: async_sessionmaker[AsyncSession], now: dat
     overdue: list[tuple[ChallengeTarget, datetime]] = []
     warn_after = timedelta(minutes=settings.mt4_challenge_ingest_warn_minutes)
     async with sessionmaker() as session:
+        from app.services import challenge as challenge_svc
+
+        closures = await challenge_svc.active_holidays(session)
+        market_closed = market_hours.is_closed(now, closures)
         for ct in await _challenge_candidates(session, now):
             point = challenge_sync_point(now, ct.period_start, ct.period_end, ct.close_done_at)
             if point is not None and (ct.last_synced_at is None or ct.last_synced_at < point):
-                if settings.mt4_challenge_ingest_warn_minutes > 0 and now - point >= warn_after:
+                # 장 닫힘 오류로 못 받은 계좌는 장이 닫힌 동안 경고하지 않고, 장이 열린 뒤
+                # MT4_CHALLENGE_INGEST_WARN_MINUTES가 지나도 못 받으면 경고한다. 그 밖의 실패는 받아야 할 시점부터 센다.
+                closed_error = mt4.market_closed_error(ct.last_error)
+                since = warn_from(point, closures) if closed_error else point
+                if (
+                    settings.mt4_challenge_ingest_warn_minutes > 0
+                    and not (closed_error and market_closed)
+                    and now - since >= warn_after
+                ):
                     overdue.append((ct, point))
-                if ct.consecutive_failures and ct.last_error_at and now < ct.last_error_at + _retry_wait(ct):
+                again = retry_at(ct, closures)
+                if again is not None and now < again:
                     continue
                 due.append(ct.target)
                 finals[ct.target.account_id] = now if challenge_sync_finished(ct, now, now) else None

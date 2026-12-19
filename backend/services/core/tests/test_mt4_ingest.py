@@ -40,6 +40,7 @@ class Broker:
         self.bulk_fails = False
         self.bulk_skip: set[int] = set()
         self.orders_errors: dict[int, int] = {}
+        self.orders_error_bodies: dict[int, dict] = {}
         self.queries: list[dict] = []
         self.paths: list[str] = []
 
@@ -59,7 +60,8 @@ class Broker:
             self.paths.append(path)
             self.queries.append({k: v[0] for k, v in parse_qs(request.url.query.decode()).items()})
             if login in self.orders_errors:
-                return httpx.Response(self.orders_errors[login], json={"code": "MtServerError"})
+                body = self.orders_error_bodies.get(login, {"code": "MtServerError"})
+                return httpx.Response(self.orders_errors[login], json=body)
             return httpx.Response(200, json=self.orders.get(login, []))
         if len(parts) == 5 and parts[4] == "balance" and request.method == "GET":
             login = int(parts[3])

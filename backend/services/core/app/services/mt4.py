@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import contextvars
 import logging
+import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -181,6 +182,15 @@ def _after_call(server: str, status: int | None, operation: str) -> None:
     t.last_reason = f"{operation} {status if status is not None else '응답 없음'}"
 
 
+# 장이 닫혀 응답 전체가 실패하는 MT4 오류 문구 (계좌·거래가 없다는 뜻이 아님)
+_MARKET_CLOSED = re.compile(r"symbol\s+\S+\s+not\s+found|trade\s+is\s+disabled|market\s+is\s+closed", re.IGNORECASE)
+
+
+def market_closed_error(text: str | None) -> bool:
+    """'Symbol XAUUSD.ao not found'·'Trade is disabled'·'Market is closed' 같은 장 닫힘 오류인가."""
+    return bool(text and _MARKET_CLOSED.search(text))
+
+
 @dataclass
 class CreatedAccount:
     login: int
@@ -317,12 +327,17 @@ class Mt4Client:
         """청산 시각이 기간 안인 주문 + 지금 열린 포지션 (명세: 기간은 청산 시각에만 적용).
 
         기간은 MT4 서버 시각 문자열(YYYY-MM-DDTHH:MM:SS)로 보낸다. 기존 서버와 같이 400·404는 거래 없음으로 본다.
+        단, 장이 닫혀 심볼을 못 찾는 400('Symbol XAUUSD.ao not found' 등, 2026-12-18 금요일 장 마감 뒤)은 거래가 있어도
+        응답 전체가 실패한 것이라 Mt4Error로 올린다 → 수집 실패로 기록하고 다시 받는다 (빈 거래 내역으로 판정하지 않게).
         """
         resp = await self._request(
             "all_orders", "GET", f"/api/mt4/accounts/{login}/orders/all", params={"dateFrom": date_from, "dateTo": date_to}
         )
         if resp.status_code in (400, 404):
-            text, _ = _error_text(resp)
+            text, body = _error_text(resp)
+            if resp.status_code == 400 and market_closed_error(text):
+                logger.info("MT4 %s all_orders login=%s → 400 %s (장 닫힘: 수집 실패로 보고 다시 받음)", self.server, login, text)
+                raise Mt4Error("all_orders", text, resp.status_code, body)
             logger.info("MT4 %s all_orders login=%s → %s %s (거래 없음으로 처리)", self.server, login, resp.status_code, text)
             return []
         if resp.status_code >= 400:
