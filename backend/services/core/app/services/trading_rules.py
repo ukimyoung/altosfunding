@@ -456,6 +456,38 @@ async def _fills(session: AsyncSession, account_id: uuid.UUID, start: datetime, 
     return int(total or 0)
 
 
+async def refresh_daily_fills(session: AsyncSession, account_id: uuid.UUID, times: list[datetime]) -> int:
+    """이미 결산한 거래일의 체결 수·거래일 여부를 저장된 거래 내역으로 다시 센다. 바꾼 날 수.
+
+    마감 수집이 실패(장 닫힘 등)해 거래 내역 없이 결산된 날을, 나중에 거래 내역을 받았을 때 바로잡는다 (2026-12-18).
+    잔고·평가금액·손익·기준선은 평가금액 기준이라 건드리지 않는다.
+    """
+    days = {trading_date(at) for at in times}
+    if not days:
+        return 0
+    stats = (
+        await session.scalars(
+            select(AccountDailyStat).where(
+                AccountDailyStat.account_id == account_id, AccountDailyStat.trading_date.in_(sorted(days))
+            )
+        )
+    ).all()
+    changed = 0
+    for s in stats:
+        fills = await _fills(session, account_id, s.period_start, s.period_end)
+        if fills != s.fills_count:
+            logger.info(
+                "일일 결산 체결 수 다시 셈: 계좌 %s %s %s → %s", account_id, s.trading_date, s.fills_count, fills
+            )
+            await session.execute(
+                update(AccountDailyStat)
+                .where(AccountDailyStat.account_id == account_id, AccountDailyStat.trading_date == s.trading_date)
+                .values(fills_count=fills, is_trading_day=fills > 0)
+            )
+            changed += 1
+    return changed
+
+
 async def close_day(
     session: AsyncSession, t: Target, state: AccountRiskState, day: date, end_limit: datetime | None, now: datetime
 ) -> AccountDailyStat:

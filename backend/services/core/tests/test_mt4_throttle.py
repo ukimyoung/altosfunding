@@ -17,7 +17,7 @@ import pytest
 
 from app.config import settings
 from app.jobs import mt4 as mt4_jobs
-from app.services import mt4, mt4_ingest, ops_alert, trading_rules
+from app.services import market_hours, mt4, mt4_ingest, ops_alert, trading_rules
 from tests.test_admin_users import admin_headers  # noqa: F401
 from tests.test_challenge_ingest import _challenge, _orders_calls, _started_at
 from tests.test_challenge_orders import POOL_START, buyer, fake_mt4, round_  # noqa: F401
@@ -45,6 +45,7 @@ def alerts(monkeypatch):
         return 1
 
     monkeypatch.setattr(ops_alert, "send", fake_send)
+    mt4_ingest._warned_points.clear()  # 같은 마감 시점 경고는 프로세스에서 한 번만 → 테스트마다 비운다
     return sent
 
 
@@ -198,6 +199,22 @@ def test_overdue_accounts_warn_once(round_, active, broker, alerts):  # noqa: F8
     assert len(alerts) == 1 and "1개 계좌" in alerts[0]["title"] and str(A) in alerts[0]["detail"]
     _challenge(later + timedelta(minutes=5))
     assert len(alerts) == 1  # 같은 마감은 한 번만
+
+
+def test_market_closed_accounts_warn_only_after_open(round_, active, broker, alerts):  # noqa: F811
+    """장 닫힘 오류로 못 받은 계좌는 장이 닫힌 동안 경고하지 않고, 장이 열린 뒤 기한이 지나야 경고한다."""
+    day_end = trading_rules.day_bounds(trading_rules.trading_date(_started_at(round_)))[1]
+    broker.orders_errors[A] = 400
+    broker.orders_error_bodies[A] = {"message": "Symbol XAUUSD.ao not found (RET_ERROR)"}
+    _challenge(day_end + timedelta(minutes=1))
+    assert _sync(active[A])["consecutive_failures"] == 1
+    later = day_end + timedelta(minutes=1 + settings.mt4_challenge_ingest_warn_minutes, seconds=1)
+    assert market_hours.is_closed(later)  # 서버 00:46 — 일일 휴식
+    _challenge(later)
+    assert not alerts
+    opens = market_hours.next_open(day_end)
+    _challenge(opens + timedelta(minutes=settings.mt4_challenge_ingest_warn_minutes, seconds=1))
+    assert len(alerts) == 1 and str(A) in alerts[0]["detail"]
 
 
 def test_ended_contest_accounts_first():
