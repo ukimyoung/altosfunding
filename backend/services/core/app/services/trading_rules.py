@@ -442,10 +442,16 @@ async def _close_values(
 
 
 async def _fills(session: AsyncSession, account_id: uuid.UUID, start: datetime, end: datetime) -> int:
-    """구간 안의 체결 수 = 진입한 매수·매도 + 청산한 매수·매도."""
+    """구간 안의 체결 수 = 진입한 매수·매도 + 청산한 매수·매도.
+    장 마감 전 강제 청산(eod_flatten) 체결은 세지 않는다 (회원이 한 거래가 아님, 2026-12-21 사용자 결정)."""
+    from app.services import eod_flatten
+
     t = TradingAccountTrade
     opened = case((and_(t.open_time >= start, t.open_time < end), 1), else_=0)
-    closed = case((and_(t.is_open.is_(False), t.close_time >= start, t.close_time < end), 1), else_=0)
+    closed = case(
+        (and_(t.is_open.is_(False), t.close_time >= start, t.close_time < end, ~eod_flatten.forced_close_condition(t)), 1),
+        else_=0,
+    )
     total = await session.scalar(
         select(func.coalesce(func.sum(opened + closed), 0)).where(
             t.account_id == account_id,

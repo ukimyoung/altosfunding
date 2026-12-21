@@ -76,6 +76,8 @@ class EvaluationContext:
     violations: list[RuleViolation] = field(default_factory=list)
     # Worker 감시 상태 (기준선). 마지막 날이 결산되기 전 최종 판정에 쓴다.
     risk_state: AccountRiskState | None = None
+    # 장 마감 전 강제 청산 호출 구간 (이 구간의 청산 체결은 거래일로 세지 않는다)
+    forced_close_windows: list = field(default_factory=list)
 
     @property
     def closed_trades(self) -> list[TradingAccountTrade]:
@@ -127,12 +129,15 @@ def check_profit_target(ctx: EvaluationContext) -> RuleResult | None:
 
 
 def trading_days(ctx: EvaluationContext) -> set:
-    """진입 또는 청산 체결이 기간 안에 1건이라도 있는 거래일(MT4 서버 날짜)."""
+    """진입 또는 청산 체결이 기간 안에 1건이라도 있는 거래일(MT4 서버 날짜).
+    장 마감 전 강제 청산(eod_flatten) 체결은 세지 않는다 (회원이 한 거래가 아님, 2026-12-21 사용자 결정)."""
+    from app.services import eod_flatten
     from app.services import trading_rules as tr
 
     days = set()
     for t in ctx.trades:
-        for at in (t.open_time, None if t.is_open else t.close_time):
+        forced = eod_flatten.is_forced_close(t, ctx.forced_close_windows)
+        for at in (t.open_time, None if t.is_open or forced else t.close_time):
             if at is not None and ctx.period_start <= at <= ctx.period_end:
                 days.add(tr.trading_date(at))
     return days
@@ -281,6 +286,8 @@ async def _trades(
 
 
 async def build_context(session: AsyncSession, account_id: uuid.UUID, now: datetime) -> EvaluationContext:
+    from app.services import eod_flatten
+
     account, challenge, product, ruleset, user = await _load(session, account_id)
     start = challenge.started_at or challenge.start_at
     end = min(leaderboard.cutoff(challenge), now)
@@ -310,6 +317,7 @@ async def build_context(session: AsyncSession, account_id: uuid.UUID, now: datet
         profit_rate=rate, trades=await _trades(session, account.id, start, end),
         daily_stats=list(stats), violations=list(violations),
         risk_state=await session.get(AccountRiskState, account.id),
+        forced_close_windows=await eod_flatten.close_windows(session, account.id),
     )
 
 

@@ -19,6 +19,8 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
   MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
   (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
+- 장 마감 전 강제 청산: EOD_FLATTEN_ENABLED면 MT4 서버 23:55:00~23:58:30(겨울 06:55~06:58:30 KST)에 ACTIVE 챌린지 계좌의
+  열린 포지션을 속도 제한을 지키며 닫는다. 잠그지 않고 다시 시도하지 않는다 (app.services.eod_flatten, 2026-12-21).
 - 원화 입출금 기준 환율: 30분마다(FX_RATE_SECONDS, 실패 시 FX_RATE_RETRY_SECONDS 뒤 재시도) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다
   (app.services.krw_deposit.collect). 실패해도 다른 작업에는 영향 없고, 오래된 환율로는 견적을 내지 않는다.
 - 원화 입금 신청 만료: 1분마다 송금 기한(quote_expires_at)이 지난 PENDING 신청을 EXPIRED로 바꾼다 (krw_deposit.expire_due).
@@ -46,7 +48,7 @@ from app import db
 from app.config import settings
 from app.models import Challenge, ChallengeSchedule, Job, WorkerHeartbeat
 from app.services import challenge as challenge_svc
-from app.services import admin_access, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, payout_hedge_check, payout_news_check, trading_rules
+from app.services import admin_access, eod_flatten, hedge_check, jobs, krw_deposit, mt4_ingest, mt4_monitor, partner_sync, payout_hedge_check, payout_news_check, trading_rules
 from app.services import challenge_order
 from app.services import manual_email as manual_email_svc
 from app.services.email import get_email_sender
@@ -287,6 +289,8 @@ class Worker:
                         lambda: payout_hedge_check.run(self.sessionmaker),
                     )
                 )
+            # 장 마감 전 챌린지 포지션 강제 청산 (EOD_FLATTEN_ENABLED일 때만, 마감 전 몇 분만 일한다)
+            loops.append(self._every("eod_flatten", 5, lambda: eod_flatten.run(self.sessionmaker)))
             if settings.risk_equity_watch_seconds > 0:
                 loops.append(
                     self._every(

@@ -134,6 +134,21 @@ class Settings(BaseSettings):
     mt4_close_retry_window_seconds: int = 7200
     # 이 기간 안에 청산하지 못하면 작업을 FAILED로 끝내고 대시보드 '청산 실패 계좌'에 표시한다
     mt4_close_give_up_days: int = 5
+    # 장 마감 전 챌린지 포지션 강제 청산 (Worker eod_flatten, 2026-12-21 사용자 결정). 기본 꺼짐 → Render 환경변수로 켠다.
+    # 거래일 마감(MT4 서버 자정) 전에 ACTIVE 챌린지 계좌의 열린 포지션을 닫는다 (토·일 포함 매일, 잠그지 않음, 재시도 없음).
+    # 시각은 MT4 서버 시각(MT4_SERVER_TIMEZONE). 금·지수가 21:59 UTC에 닫혀 겨울 기준 23:55:00~23:58:30 (06:55:00~06:58:30 KST).
+    # 여름 시간(2027-03-28~) 전에 demo 서버 심볼 세션을 다시 확인한다.
+    eod_flatten_enabled: bool = False
+    eod_flatten_start: str = "23:55:00"
+    eod_flatten_deadline: str = "23:58:30"
+    # 청산 호출 속도 (초당·동시). 5초 감시·대회 종료 청산이 같은 demo 서버를 쓰므로 여유를 둔다.
+    eod_flatten_max_rps: float = 1.5
+    eod_flatten_concurrency: int = 2
+    # 429·503·응답 없음이면 이 작업만 이만큼 쉬고 남은 계좌는 절반 속도로 보낸다 (그 계좌는 한 번 더 시도)
+    eod_flatten_pause_seconds: float = 10
+    # MT4 주문 comment. 이 comment이거나 계좌별 청산 호출 시각 ± EOD_FLATTEN_MATCH_SECONDS 안의 청산 체결은 거래일에서 뺀다.
+    eod_flatten_comment: str = "End of Day Close"
+    eod_flatten_match_seconds: int = 120
     # 놓친 계좌 정리 주기(초, 0이면 끔): FAILED·CLOSED인데 MT4 읽기 전용이 아닌 계좌에 전량 청산·잠금 작업을 다시 넣는다
     mt4_lock_reconcile_seconds: float = 300
     # MT4 연결 확인 (Worker, 2026-12-03 사용자 결정): 이 주기마다 demo·live 서버 시각 API를 한 번씩 부른다.
