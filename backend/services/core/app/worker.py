@@ -18,7 +18,8 @@ Core API와 같은 코드·같은 DB를 쓰고, 사람이 누르지 않아도 �
 - MT4 연결 확인: 시작할 때와 1분마다(MT4_CHECK_SECONDS) 실제 브로커 API(서버 시각)를 부르고, 실패하면 바로
   MT4_ALERT_EMAILS로 장애 메일을, 다시 연결되면 복구 메일을 보낸다 (app.services.mt4_monitor).
 - 제휴사 회원 가져오기: PARTNER_SYNC_INTERVAL_MINUTES(기본 30분)마다 변경분 가져오기 회차를 작업 큐에 넣는다
-  (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만).
+  (app.services.partner_sync, 제휴사 API 주소가 설정됐을 때만). 회차가 성공하고 백오피스 '자동 사전가입' 스위치가
+  켜져 있으면 계정 없는 제휴 회원의 계정을 만드는 작업을 이어 넣는다 (app.services.partner_auto_preregister).
 - 장 마감 전 강제 청산: EOD_FLATTEN_ENABLED면 MT4 서버 23:55:00~23:58:30(겨울 06:55~06:58:30 KST)에 ACTIVE 챌린지 계좌의
   열린 포지션을 속도 제한을 지키며 닫는다. 잠그지 않고 다시 시도하지 않는다 (app.services.eod_flatten, 2026-12-21).
 - 원화 입출금 기준 환율: 30분마다(FX_RATE_SECONDS, 실패 시 FX_RATE_RETRY_SECONDS 뒤 재시도) 업비트 USDT/KRW 현재가를 core.fx_rates에 저장한다

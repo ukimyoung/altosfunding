@@ -8,6 +8,9 @@
 - GET  /admin/partner-members/sync-runs/{id}  회차 상세 (실패 항목 포함)
 - POST /admin/partner-members/pre-register  회원사전가입 (고른 회원의 계정을 활성화 전 상태로 미리 만들고 제휴사 추천인 연결)
 - POST /admin/partner-members/network-resync  추천인 연결 다시 맞추기 (계정이 있는 모든 제휴 회원)
+- GET  /admin/partner-members/auto-preregister          자동 사전가입 스위치·남은 대상 수
+- PUT  /admin/partner-members/auto-preregister          스위치 켜기·끄기 {enabled, reason}
+- GET  /admin/partner-members/auto-preregister/history  스위치 변경 이력
 """
 
 import math
@@ -24,7 +27,7 @@ from app.deps import RequirePerm, Session
 from app.permissions import P
 from app.errors import AppError
 from app.models import MemberRelation, PartnerMember, PartnerMemberSyncRun, User
-from app.services import partner_network, partner_preregister, partner_sync
+from app.services import partner_auto_preregister, partner_network, partner_preregister, partner_sync
 
 router = APIRouter(prefix="/admin/partner-members", tags=["admin-partner-members"])
 
@@ -65,6 +68,8 @@ class PartnerMemberOut(BaseModel):
     # 활성화 시각. 사전 가입만 하고 아직 활성화하지 않았으면 null (pre_registered_at만 있음)
     activated_at: datetime | None = None
     pre_registered_at: datetime | None = None
+    # 자동 사전가입(Worker)으로 만든 계정이면 true, 운영자가 '회원사전가입' 버튼으로 만들었으면 false
+    pre_registered_auto: bool = False
     # Altos 추천인(member_relations.sponsor_id)의 제휴사 Member ID. 추천인이 제휴 회원이 아니면 null
     linked_sponsor_member_id: str | None = None
     linked_sponsor_uid: str | None = None
@@ -100,10 +105,21 @@ class SyncRunOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # 자동 사전가입 결과 (null = 실행 안 함: 스위치 꺼짐·가져오기 실패)
+    preregister_status: str | None = None
+    preregister_created: int = 0
+    preregister_skipped: int = 0
+    preregister_failed: int = 0
+    # 끝났을 때 남은 대상 수 (오류 회원 포함, 다음 회차에 다시 시도)
+    preregister_remaining: int | None = None
+    preregister_started_at: datetime | None = None
+    preregister_finished_at: datetime | None = None
 
 
 class SyncRunDetail(SyncRunOut):
     failures: list[dict]
+    # 자동 사전가입에서 건너뛰거나 오류가 난 회원 [{member_id, reason}]
+    preregister_failures: list[dict] = []
 
 
 class SyncRunPage(BaseModel):
@@ -121,6 +137,8 @@ class SyncStatus(BaseModel):
     running: SyncRunOut | None
     last_succeeded: SyncRunOut | None
     next_auto_at: datetime | None
+    # 자동 사전가입 스위치
+    auto_preregister_enabled: bool = False
 
 
 class PreRegisterRequest(BaseModel):
@@ -182,6 +200,7 @@ def _member_out(p: PartnerMember, user: User | None, sponsor: User | None = None
         user_status=user.status if user else None,
         activated_at=user.activated_at if user else None,
         pre_registered_at=user.pre_registered_at if user else None,
+        pre_registered_auto=partner_auto_preregister.is_auto(user),
         linked_sponsor_member_id=sponsor.partner_member_id if sponsor else None,
         linked_sponsor_uid=sponsor.uid if sponsor else None,
         sponsor_mismatch=_sponsor_mismatch(p, user, sponsor),
@@ -192,7 +211,7 @@ def _run_out(run: PartnerMemberSyncRun, email: str | None = None, *, detail: boo
     data = {c: getattr(run, c) for c in SyncRunOut.model_fields if c != "requested_by_email"}
     data["requested_by_email"] = email
     if detail:
-        return SyncRunDetail(**data, failures=run.failures or [])
+        return SyncRunDetail(**data, failures=run.failures or [], preregister_failures=run.preregister_failures or [])
     return SyncRunOut(**data)
 
 
@@ -336,6 +355,7 @@ async def sync_status(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)]
         running=_run_out(running, emails.get(running.requested_by)) if running else None,
         last_succeeded=_run_out(last, emails.get(last.requested_by)) if last else None,
         next_auto_at=next_auto_at,
+        auto_preregister_enabled=await partner_auto_preregister.is_enabled(session),
     )
 
 
@@ -403,3 +423,65 @@ async def network_resync(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_EXE
     """
     result = await partner_network.resync_all(session, admin.id)
     return NetworkResultOut(**result.as_dict())
+
+
+# ── 자동 사전가입 스위치 ─────────────────────────────────────
+
+
+class AutoPreRegisterOut(BaseModel):
+    enabled: bool
+    # 지금 자동 사전가입 대상인 회원 수 (계정 없음 + 이메일 있음 + 탈퇴 이력 없음 + deleted 아님)
+    pending_count: int
+
+
+class AutoPreRegisterUpdate(BaseModel):
+    enabled: bool
+    reason: str = Field(min_length=1, max_length=partner_auto_preregister.REASON_MAX)
+
+
+class AutoPreRegisterHistoryItem(BaseModel):
+    id: int
+    old_enabled: bool | None
+    new_enabled: bool
+    reason: str | None
+    admin_email: str | None
+    changed_at: datetime
+
+
+class AutoPreRegisterHistoryPage(BaseModel):
+    items: list[AutoPreRegisterHistoryItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+async def _auto_out(session) -> AutoPreRegisterOut:
+    current = await partner_auto_preregister.get_settings(session)
+    return AutoPreRegisterOut(
+        enabled=current["enabled"], pending_count=await partner_auto_preregister.count_candidates(session)
+    )
+
+
+@router.get("/auto-preregister", response_model=AutoPreRegisterOut, summary="자동 사전가입 설정")
+async def get_auto_preregister(admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session) -> AutoPreRegisterOut:
+    return await _auto_out(session)
+
+
+@router.put("/auto-preregister", response_model=AutoPreRegisterOut, summary="자동 사전가입 켜기·끄기")
+async def update_auto_preregister(
+    body: AutoPreRegisterUpdate, admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_CREATE)], session: Session
+) -> AutoPreRegisterOut:
+    """켜면 다음 가져오기 성공 직후(최대 30분 뒤)부터 계정 없는 제휴 회원의 계정을 자동으로 만든다. 사유 필수."""
+    await partner_auto_preregister.update_settings(session, admin, body.enabled, body.reason)
+    return await _auto_out(session)
+
+
+@router.get("/auto-preregister/history", response_model=AutoPreRegisterHistoryPage, summary="자동 사전가입 변경 이력")
+async def auto_preregister_history(
+    admin: Annotated[User, RequirePerm(P.PARTNER_MEMBER_VIEW)], session: Session, page: Page = 1, size: Size = 20
+) -> AutoPreRegisterHistoryPage:
+    items, total = await partner_auto_preregister.settings_history(session, page, size)
+    return AutoPreRegisterHistoryPage(
+        items=[AutoPreRegisterHistoryItem(**i) for i in items], total=total, page=page, size=size, pages=_pages(total, size)
+    )
