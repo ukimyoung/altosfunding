@@ -394,3 +394,36 @@ class HedgeReviewHistory(Base):
     reason: Mapped[str | None]
     admin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class EodFlattenRun(Base):
+    """장 마감 전 챌린지 포지션 강제 청산 실행 기록, 거래일(MT4 서버 날짜)당 1행 (20261221100000)."""
+
+    __tablename__ = "eod_flatten_runs"
+
+    trading_date: Mapped[date] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+    claimed_by: Mapped[str | None]
+    heartbeat_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    targets: Mapped[int] = mapped_column(server_default="0")
+    closed: Mapped[int] = mapped_column(server_default="0")
+    failed: Mapped[int] = mapped_column(server_default="0")
+    skipped: Mapped[int] = mapped_column(server_default="0")
+    result: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+
+
+class EodFlattenAccount(Base):
+    """강제 청산 계좌별 호출 기록. started_at~finished_at 사이 청산 체결은 거래일 계산에서 뺀다 (20261221100000)."""
+
+    __tablename__ = "eod_flatten_accounts"
+
+    trading_date: Mapped[date] = mapped_column(ForeignKey("core.eod_flatten_runs.trading_date"), primary_key=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("core.trading_accounts.id"), primary_key=True
+    )
+    mt4_login: Mapped[int] = mapped_column(BigInteger)
+    started_at: Mapped[datetime]
+    finished_at: Mapped[datetime | None]
+    ok: Mapped[bool | None]
+    error: Mapped[str | None]
