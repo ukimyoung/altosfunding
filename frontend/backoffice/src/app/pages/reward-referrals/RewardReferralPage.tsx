@@ -66,6 +66,7 @@ interface ReferralReward {
   referrer: string;
   referrerEmail: string;
   referralCode: string;
+  refereeId: string;
   referee: string;
   refereeEmail: string;
   payoutDate: string | null;
@@ -157,6 +158,7 @@ const mapReferralReward = (reward: AdminReferralReward): ReferralReward => ({
   referrer: reward.user_name || '',
   referrerEmail: reward.user_email ?? '',
   referralCode: reward.referral_code ?? '',
+  refereeId: reward.source_user_id,
   referee: reward.source_user_name || '',
   refereeEmail: reward.source_user_email ?? '',
   payoutDate: reward.approved_at ? `${formatKstDateTime(reward.approved_at)} (GMT+9)` : null,
@@ -1320,7 +1322,8 @@ export function RewardReferralPage() {
               ]}
               rows={referralRows}
               isLoading={referralsQuery.isLoading}
-              rowKey={(reward) => `${reward.id}-${reward.refereeEmail}`}
+              /* 같은 이메일 회원(탈퇴 후 재가입·제휴 회원)이 둘일 수 있어 이메일 대신 피추천인 회원 ID로 행을 구분한다. */
+              rowKey={(reward) => `${reward.id}-${reward.refereeId}`}
               shellStyle={{
                 background: t.surface,
                 borderRadius: 12,
