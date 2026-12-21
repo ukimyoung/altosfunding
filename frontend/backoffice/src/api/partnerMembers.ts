@@ -29,8 +29,10 @@ export interface PartnerMember {
   user_status: string | null;
   /** 활성화 시각. 사전 가입만 하고 아직 활성화하지 않았으면 null */
   activated_at: string | null;
-  /** 백오피스 '회원사전가입'으로 계정을 만든 시각 */
+  /** 사전 가입으로 계정을 만든 시각 (버튼 또는 자동) */
   pre_registered_at: string | null;
+  /** 자동 사전가입(Worker)으로 만든 계정이면 true, '회원사전가입' 버튼이면 false */
+  pre_registered_auto: boolean;
   /** Altos 추천인(member_relations)의 제휴사 Member ID·UID. 추천인이 없거나 제휴 회원이 아니면 null */
   linked_sponsor_member_id: string | null;
   linked_sponsor_uid: string | null;
@@ -76,10 +78,21 @@ export interface SyncRun {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  /** 자동 사전가입 결과 (null = 실행 안 함: 스위치 꺼짐·가져오기 실패) */
+  preregister_status: SyncStatus | null;
+  preregister_created: number;
+  preregister_skipped: number;
+  preregister_failed: number;
+  /** 끝났을 때 남은 대상 수 (오류 회원 포함, 다음 회차에 다시 시도) */
+  preregister_remaining: number | null;
+  preregister_started_at: string | null;
+  preregister_finished_at: string | null;
 }
 
 export interface SyncRunDetail extends SyncRun {
   failures: { member_id: string; reason: string }[];
+  /** 자동 사전가입에서 건너뛰거나 오류가 난 회원 */
+  preregister_failures: { member_id: string; reason: string }[];
 }
 
 export interface SyncRunPage {
@@ -97,6 +110,8 @@ export interface SyncState {
   running: SyncRun | null;
   last_succeeded: SyncRun | null;
   next_auto_at: string | null;
+  /** 자동 사전가입 스위치 */
+  auto_preregister_enabled: boolean;
 }
 
 export interface PartnerMemberParams {
@@ -153,3 +168,36 @@ export const preRegisterPartnerMembers = async (memberIds: string[]) =>
 
 /** 추천인 연결 다시 맞추기: 계정이 있는 모든 제휴 회원 (이미 추천인이 있으면 그대로, IB 등록 없음) */
 export const resyncPartnerNetwork = async () => (await api.post<NetworkResult>(`${BASE}/network-resync`)).data;
+
+// ── 자동 사전가입 (가져오기 성공 직후 Worker가 계정 없는 제휴 회원의 계정을 만든다) ──
+
+export interface AutoPreRegister {
+  enabled: boolean;
+  /** 지금 자동 사전가입 대상 회원 수 (계정 없음 + 이메일 있음 + 탈퇴 이력 없음 + 제휴사 삭제 아님) */
+  pending_count: number;
+}
+
+export interface AutoPreRegisterHistoryItem {
+  id: number;
+  old_enabled: boolean | null;
+  new_enabled: boolean;
+  reason: string | null;
+  admin_email: string | null;
+  changed_at: string;
+}
+
+export interface AutoPreRegisterHistoryPage {
+  items: AutoPreRegisterHistoryItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export const getAutoPreRegister = async () => (await api.get<AutoPreRegister>(`${BASE}/auto-preregister`)).data;
+
+export const updateAutoPreRegister = async (enabled: boolean, reason: string) =>
+  (await api.put<AutoPreRegister>(`${BASE}/auto-preregister`, { enabled, reason })).data;
+
+export const getAutoPreRegisterHistory = async (page: number, size = 20) =>
+  (await api.get<AutoPreRegisterHistoryPage>(`${BASE}/auto-preregister/history`, { params: { page, size } })).data;
