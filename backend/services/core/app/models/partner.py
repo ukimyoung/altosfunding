@@ -59,3 +59,12 @@ class PartnerMemberSyncRun(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+    # 자동 사전가입 (가져오기 성공 + 스위치 켜짐일 때만, app.services.partner_auto_preregister)
+    preregister_status: Mapped[str | None]
+    preregister_created: Mapped[int] = mapped_column(server_default="0")
+    preregister_skipped: Mapped[int] = mapped_column(server_default="0")
+    preregister_failed: Mapped[int] = mapped_column(server_default="0")
+    preregister_remaining: Mapped[int | None]
+    preregister_failures: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    preregister_started_at: Mapped[datetime | None]
+    preregister_finished_at: Mapped[datetime | None]

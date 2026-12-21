@@ -145,6 +145,8 @@ async def _truncate() -> None:
         await conn.execute(_krw_deposit_config_seed())
         # 긴급 점검 스위치는 기본(행 없음 = 모두 켜짐)으로 되돌린다
         await conn.execute("delete from core.platform_config where scope = 'SERVICE_CONTROL'")
+        # 제휴 회원 자동 사전가입 스위치는 기본(행 없음 = 꺼짐)으로 되돌린다
+        await conn.execute("delete from core.platform_config where scope = 'PARTNER' and key = 'auto_preregister'")
         await conn.execute("truncate core.contact_messages, core.announcements, core.announcement_categories, core.faqs, core.faq_categories, core.email_verifications, core.partner_members, core.partner_member_sync_runs, core.users, core.challenges, core.challenge_schedules, core.holidays, core.products, core.rulesets, core.platform_config_history, core.jobs, core.worker_heartbeats, core.admin_audit_logs, core.admin_audit_logs_archive, core.admin_role_history, core.challenge_pass_feed, core.eod_flatten_runs restart identity cascade")
         await conn.execute("alter sequence core.wallet_request_id_seq restart")
         # 테스트가 만든 역할만 지우고 기본 역할(code 있음)은 남긴다 (admin_user_roles는 users truncate로 비워짐).
