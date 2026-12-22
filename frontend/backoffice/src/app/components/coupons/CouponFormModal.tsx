@@ -209,9 +209,9 @@ export function CouponFormModal({ t, editing, onClose, onSaved }: CouponFormModa
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
             <div>
-              <label htmlFor="coupon-max" style={label}>총 사용 가능 횟수 *</label>
+              <label htmlFor="coupon-max" style={label}>총 사용 가능 횟수 (선착순 인원) *</label>
               <input id="coupon-max" type="number" min="1" step="1" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="예: 100" style={input} />
-              <p style={hint}>결제 완료 시 차감됩니다.</p>
+              <p style={hint}>모든 회원이 합쳐서 사용할 수 있는 횟수입니다. 결제 완료 시 1회 차감됩니다.</p>
             </div>
             <div>
               <label htmlFor="coupon-per-user" style={label}>1인당 사용 제한</label>
