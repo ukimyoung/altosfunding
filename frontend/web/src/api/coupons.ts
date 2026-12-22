@@ -2,21 +2,21 @@ import api from './axios';
 
 export interface ValidateCouponRequest {
   coupon_code: string;
-  product_tier?: string;
-  unit_price: number;
+  /** 지금 신청하는 회차. 상품·가격은 서버가 이 회차로 정한다. */
+  challenge_id: string;
   quantity: number;
 }
 
 export interface ValidateCouponResponse {
   valid: boolean;
   coupon_code: string;
+  /** 0.1 = 10% */
   discount_rate: number;
   unit_price: number;
   quantity: number;
   total_price: number;
   discount_amount: number;
   final_amount: number;
-  message: string;
 }
 
 export const validateCoupon = async (payload: ValidateCouponRequest) => {

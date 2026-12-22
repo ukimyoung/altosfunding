@@ -6,7 +6,10 @@ from pydantic import BaseModel, Field
 
 class JoinChallengeRequest(BaseModel):
     quantity: int = Field(1, ge=1, le=10, description="한 번에 발급할 계좌 수 (1~10)")
-    coupon_code: str | None = Field(None, max_length=30, description="쿠폰 코드 (아직 지원하지 않음)")
+    coupon_code: str | None = Field(None, max_length=30, description="쿠폰 코드 (먼저 POST /coupons/validate로 확인)")
+    expected_total: float | None = Field(
+        None, description="결제 창에 보인 총 결제 금액. 쿠폰을 쓸 때 실제 금액과 다르면 409 coupon_changed"
+    )
     # 기존 웹이 보내던 값. 무시한다 (항상 새 계좌를 발급).
     mt4_login: int | None = None
 
@@ -31,7 +34,9 @@ class OrderOut(BaseModel):
     quantity: int
     unit_price: float
     original_price: float
-    discount_amount: float
+    discount_amount: float  # 상품 자체 할인 (원가 − 할인가)
+    coupon_code: str | None = None
+    coupon_discount_amount: float = 0.0
     total_price: float
     issued_quantity: int
     refunded_quantity: int
@@ -148,6 +153,8 @@ class AdminOrderItem(BaseModel):
     product_name: str
     quantity: int
     unit_price: float
+    coupon_code: str | None = None
+    coupon_discount_amount: float = 0.0
     total_price: float
     issued_quantity: int
     refunded_quantity: int

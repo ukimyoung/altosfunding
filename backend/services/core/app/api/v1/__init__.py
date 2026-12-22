@@ -19,6 +19,8 @@ from app.api.v1.catalog import router as catalog_router
 from app.api.v1.challenges import router as challenges_router
 from app.api.v1.contacts import admin_router as admin_contacts_router
 from app.api.v1.contacts import public_router as support_router
+from app.api.v1.coupons import admin_router as admin_coupons_router
+from app.api.v1.coupons import router as coupons_router
 from app.api.v1.dashboard import router as admin_dashboard_router
 from app.api.v1.email_logs import router as admin_email_logs_router
 from app.api.v1.email_templates import router as admin_email_templates_router
@@ -83,6 +85,8 @@ router.include_router(admin_manual_email_router)
 router.include_router(files_router)
 router.include_router(admin_marketing_popups_router)
 router.include_router(marketing_popups_router)
+router.include_router(admin_coupons_router)
+router.include_router(coupons_router)
 router.include_router(newsletter_router)
 router.include_router(admin_system_router)
 router.include_router(service_control_router)

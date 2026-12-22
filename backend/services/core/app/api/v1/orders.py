@@ -80,7 +80,9 @@ async def join_challenge(
 ) -> JoinChallengeResponse:
     """결제가 끝나면 바로 응답한다. 계좌는 '발급 중'(QUEUED)으로 만들어지고 Worker가 MT4 계좌를 발급한다.
     발급 결과는 GET /challenges/orders/{order_id} 로 확인한다. 끝내 발급하지 못한 계좌는 자동 환불된다."""
-    order = await challenge_order.purchase(session, user, challenge_id, body.quantity, body.coupon_code)
+    order = await challenge_order.purchase(
+        session, user, challenge_id, body.quantity, body.coupon_code, body.expected_total
+    )
     out = await q.my_order(session, user, order.id)
     wallet = await get_wallet(session, user.id)
     # 구매 완료 메일은 결제 순간이 아니라 계좌 발급이 끝난 뒤 Worker가 보낸다 (challenge_order.ORDER_RESULT_MAIL_JOB).

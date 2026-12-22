@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { PartnerCouponStats, PartnerStatsResponse } from '../../../api/user';
 import type { tok } from '../../theme/tokens';
 import { formatKstDateTimeParts } from '../../utils/utils';
-import { UsageDrawer } from '../coupons/CouponManagement';
+import { UsageDrawer } from '../coupons/UsageDrawer';
 
 type Theme = ReturnType<typeof tok>;
 
@@ -34,6 +34,6 @@ export function PartnerPerformanceTab({ data, isLoading, isError, t }: { data?: 
       </tbody>
     </table>
     <div style={{ padding: '10px 16px', borderTop: `1px solid ${t.border}`, display: 'flex', justifyContent: 'flex-end' }}><span style={{ fontSize: 11, color: t.textHint, fontFamily: "'Noto Sans KR',sans-serif" }}>총 {data?.total ?? 0}건</span></div>
-    {selectedPerfRow && <UsageDrawer key={selectedPerfRow.coupon_id} coupon={{ id: String(selectedPerfRow.coupon_id), code: selectedPerfRow.code, name: selectedPerfRow.name, maxUses: selectedPerfRow.max_uses }} t={t} onClose={() => setSelectedPerfRow(null)} headerMode="usage-only" />}
+    {selectedPerfRow && <UsageDrawer key={selectedPerfRow.coupon_id} coupon={{ id: selectedPerfRow.coupon_id, code: selectedPerfRow.code, name: selectedPerfRow.name, maxUses: selectedPerfRow.max_uses }} t={t} onClose={() => setSelectedPerfRow(null)} headerMode="usage-only" />}
   </>;
 }

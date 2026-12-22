@@ -33,6 +33,7 @@ class ChallengeOrder(Base):
     discount_amount: Mapped[Decimal] = mapped_column(Money, server_default="0")
     total_price: Mapped[Decimal] = mapped_column(Money)
     coupon_code: Mapped[str | None]
+    coupon_discount_amount: Mapped[Decimal] = mapped_column(Money, server_default="0")
     payment_method: Mapped[str] = mapped_column(server_default="WALLET")
     issued_quantity: Mapped[int] = mapped_column(server_default="0")
     refunded_quantity: Mapped[int] = mapped_column(server_default="0")

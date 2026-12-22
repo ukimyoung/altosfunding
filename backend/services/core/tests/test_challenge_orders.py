@@ -152,7 +152,7 @@ def _ledger():
 
 def test_purchase_validation(client, buyer, round_, fake_mt4):
     cid = round_["challenge_id"]
-    assert _join(client, buyer, cid, coupon_code="SALE10").json()["error_code"] == "coupon_not_supported"
+    assert _join(client, buyer, cid, coupon_code="SALE10").json()["error_code"] == "coupon_not_found"
     assert _join(client, buyer, cid, quantity=11).status_code == 422
     assert _join(client, buyer, "CHAL_NOPE").status_code == 404
     full = _join(client, buyer, cid, quantity=4)

@@ -187,7 +187,7 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("inquiry", "운영 관리", "문의하기", ("inquiry",)),
     Resource("notice", "운영 관리", "공지사항", ("notice-list",)),
     Resource("popup", "운영 관리", "마케팅 관리 · 마케팅 팝업 관리", ("marketing-popup",)),
-    Resource("coupon", "운영 관리", "마케팅 관리 · 쿠폰 관리", ("coupon-management",)),
+    Resource("coupon", "운영 관리", "마케팅 관리 · 쿠폰 관리", ("coupon-management", "coupon-detail")),
     Resource("faq", "운영 관리", "FAQ", ("faq",)),
     Resource("email", "운영 관리", "이메일/알림 관리", ("email-notification",)),
     Resource("mt4_login", "운영 관리", "계좌 관리(MT4 번호)", ("mt4-login-management",)),
