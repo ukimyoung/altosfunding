@@ -116,7 +116,7 @@ function Settings({ coupon, t }: { coupon: AdminCouponDetail; t: CouponTokens })
     ["할인율", `${formatRate(coupon.discount_rate)} (상품 할인가 기준)`],
     ["적용 대상", coupon.applicable_tiers.length === 0 ? ALL_TIERS_LABEL : tierLabel(coupon.applicable_tiers)],
     ["유효 기간 (한국 시간)", `${coupon.valid_from} 00:00 ~ ${coupon.valid_until} 23:59`],
-    ["최대 사용 횟수", `${coupon.max_uses.toLocaleString()}회`],
+    ["총 발행 수량", `${coupon.max_uses.toLocaleString()}개`],
     ["1인당 사용 제한", `${coupon.per_user_limit}회`],
     ["발행 일시", formatDateTimeKST(coupon.created_at)],
     ["메모", coupon.note ?? "—"],
