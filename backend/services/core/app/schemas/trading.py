@@ -294,6 +294,7 @@ class AdminTrade(BaseModel):
     price: float  # 진입가
     close_price: float | None = None
     open_time: datetime | None = None
+    open_server_time: str | None = None  # 진입 시각 (MT4 서버 시각 YYYY-MM-DD HH:MM:SS)
     trading_date: Date | None = None  # 청산 시각의 거래일 (MT4 서버 날짜, 최소 거래일 판정 기준)
     open_trading_date: Date | None = None  # 진입 시각의 거래일 (MT4 서버 날짜)
     profit: float
