@@ -32,10 +32,11 @@ def two_fa(client, member):  # noqa: F811
     res = client.post("/api/v1/auth/2fa/verify", headers=headers, json={"code": "000000"})
     assert res.status_code == 400
 
-    res = client.post("/api/v1/auth/2fa/verify", headers=headers, json={"code": _code(setup["secret"])})
+    verify_code = _code(setup["secret"])
+    res = client.post("/api/v1/auth/2fa/verify", headers=headers, json={"code": verify_code})
     assert res.status_code == 200, res.text
     assert client.get("/api/v1/auth/me", headers=headers).json()["is_2fa_enabled"] is True
-    return {**setup, "headers": headers}
+    return {**setup, "headers": headers, "verify_code": verify_code}
 
 
 def test_2fa_login_with_totp_and_backup_code(client, two_fa):
@@ -71,9 +72,10 @@ def test_2fa_login_without_temp_token(client, two_fa):
 
 
 def test_2fa_totp_code_cannot_be_reused(client, two_fa):
-    # verify에서 쓴 현재 코드는 로그인에 다시 쓸 수 없다.
+    # verify에서 쓴 코드는 로그인에 다시 쓸 수 없다. 다시 계산하지 않고 verify에 보낸 코드를 그대로 보낸다
+    # (다시 계산하면 그 사이 30초 경계를 넘었을 때 새 코드가 되어 정상 로그인된다 — CI가 느릴 때 실패하던 원인).
     _login(client)
-    res = client.post("/api/v1/auth/2fa/login", json={"code": _code(two_fa["secret"])})
+    res = client.post("/api/v1/auth/2fa/login", json={"code": two_fa["verify_code"]})
     assert res.status_code == 401
 
 

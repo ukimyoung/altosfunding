@@ -116,6 +116,18 @@ export interface StartNewChallengeTranslations {
   discountApplied: string; // "{rate}% off applied"
   discountInvalid: string;
   discountAmount: string;
+  couponErrors: {
+    coupon_not_found: string;
+    coupon_inactive: string;
+    coupon_not_started: string;
+    coupon_expired: string;
+    coupon_exhausted: string;
+    coupon_not_applicable: string;
+    coupon_already_used: string;
+    coupon_changed: string;
+    check_failed: string;
+  };
+  totalPayment: string;
   remainingBalance: string;
   paymentInfoTitle: string;
   paymentInfoItems: string[];

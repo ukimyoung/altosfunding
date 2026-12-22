@@ -1,12 +1,15 @@
 // 트레이더 관리 > 제휴사 회원 — 제휴사(10Power·xnsoft)에서 가져온 회원 목록과 가져오기 실행·이력.
 // Core: /api/v1/admin/partner-members (목록·요약·가져오기 상태·실행·이력)
 // 가져오기는 Worker가 작업 큐에서 실행한다. 실행 중에는 3초마다 상태를 다시 읽는다.
-// 회원사전가입: Member ID 앞 체크박스로 고른 회원만 Altos 계정을 활성화 전 상태로 미리 만든다 (자동 실행 없음).
+// 회원사전가입: Member ID 앞 체크박스로 고른 회원만 Altos 계정을 활성화 전 상태로 미리 만든다.
+// 자동 사전가입: 스위치가 켜져 있으면 가져오기가 성공한 직후 Worker가 계정 없는 제휴 회원의 계정을 만든다
+// (켜기·끄기 사유 필수, 변경 이력). 결과는 가져오기 이력에 함께 보인다.
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CloudDownload, History, RefreshCw, Search, UserPlus, Users, X } from 'lucide-react';
+import { AlertTriangle, CloudDownload, History, RefreshCw, Search, UserPlus, Users, Wand2, X } from 'lucide-react';
 import { useAppShell } from '../../layouts/AppShell';
+import { useCan } from '../../queries/permissions';
 import { Toast } from '../../components/shared/Toast';
 import {
   TablePagination,
@@ -17,6 +20,8 @@ import {
 import { getMemberDetailRoute } from '../../config/navigation';
 import { apiErrorMessage, formatKst } from '../../../api/affiliate';
 import {
+  getAutoPreRegister,
+  getAutoPreRegisterHistory,
   getPartnerMemberSummary,
   getPartnerMembers,
   getSyncRun,
@@ -25,6 +30,7 @@ import {
   preRegisterPartnerMembers,
   resyncPartnerNetwork,
   startSync,
+  updateAutoPreRegister,
 } from '../../../api/partnerMembers';
 import type {
   NetworkResult,
@@ -77,6 +83,17 @@ const STATUS_COLOR: Record<PartnerStatus, string> = {
 const RUN_LABEL: Record<string, string> = { QUEUED: '대기', RUNNING: '가져오는 중', SUCCEEDED: '성공', FAILED: '실패' };
 const RUN_COLOR: Record<string, string> = { QUEUED: '#2563EB', RUNNING: '#2563EB', SUCCEEDED: '#16A34A', FAILED: '#DC2626' };
 const MODE_LABEL: Record<SyncMode, string> = { INCREMENTAL: '변경분', FULL: '전체' };
+const PRE_RUN_LABEL: Record<string, string> = { QUEUED: '대기', RUNNING: '진행 중', SUCCEEDED: '완료', FAILED: '실패' };
+const PRE_REASON_LABEL: Record<string, string> = {
+  ...SKIP_LABEL,
+  switched_off: '스위치를 꺼서 멈춤',
+};
+const preReason = (reason: string) => {
+  if (reason.startsWith('error: ')) return `오류 · ${reason.slice(7)}`;
+  if (reason.startsWith('job_failed: ')) return `작업 실패 · ${reason.slice(12)}`;
+  return PRE_REASON_LABEL[reason] ?? reason;
+};
+const REASON_MAX = 500;
 
 export function PartnerMembersPage() {
   const { dark } = useAppShell();
@@ -94,6 +111,13 @@ export function PartnerMembersPage() {
   const [confirmFull, setConfirmFull] = useState(false);
   const [detailRunId, setDetailRunId] = useState<number | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
+  // 자동 사전가입 켜기·끄기 확인 창 (바꿀 값), 변경 이력 창
+  const [autoTarget, setAutoTarget] = useState<boolean | null>(null);
+  const [autoReason, setAutoReason] = useState('');
+  const [autoHistoryOpen, setAutoHistoryOpen] = useState(false);
+  const [autoHistoryPage, setAutoHistoryPage] = useState(1);
+  const perms = useCan();
+  const canEditAuto = !perms.ready || perms.can('partner_member.create');
 
   const t = {
     surface: dark ? '#0F1829' : '#ffffff',
@@ -138,6 +162,29 @@ export function PartnerMembersPage() {
   }, [running, lastRunningId, queryClient]);
 
   const summary = useQuery({ queryKey: [...KEY, 'summary'], queryFn: getPartnerMemberSummary });
+  // 자동 사전가입은 가져오기 뒤에 따로 돌므로 대상 수를 30초마다 다시 읽는다.
+  const auto = useQuery({ queryKey: [...KEY, 'auto'], queryFn: getAutoPreRegister, refetchInterval: 30000 });
+  const autoHistory = useQuery({
+    queryKey: [...KEY, 'auto-history', autoHistoryPage],
+    queryFn: () => getAutoPreRegisterHistory(autoHistoryPage),
+    placeholderData: keepPreviousData,
+    enabled: autoHistoryOpen,
+  });
+  const updateAuto = useMutation({
+    mutationFn: ({ enabled, reason }: { enabled: boolean; reason: string }) => updateAutoPreRegister(enabled, reason),
+    onSuccess: (result) => {
+      setAutoTarget(null);
+      setAutoReason('');
+      setToast({
+        message: result.enabled
+          ? '자동 사전가입을 켰습니다. 다음 가져오기가 성공하면 계정을 만듭니다.'
+          : '자동 사전가입을 껐습니다.',
+        type: 'success',
+      });
+      void queryClient.invalidateQueries({ queryKey: KEY });
+    },
+    onError: (error) => setToast({ message: apiErrorMessage(error, '자동 사전가입 설정을 바꾸지 못했습니다.'), type: 'warning' }),
+  });
   const members = useQuery({
     queryKey: [...KEY, 'list', filters, page, pageSize],
     queryFn: () => getPartnerMembers({ ...filters, page, size: pageSize }),
@@ -321,6 +368,40 @@ export function PartnerMembersPage() {
         <button type="button" disabled={!canRun} onClick={() => setConfirmFull(true)} style={button(false, !canRun)}>
           전체 다시 가져오기
         </button>
+      </div>
+
+      {/* 자동 사전가입 스위치 */}
+      <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 18, marginBottom: 16, flexWrap: 'wrap' }}>
+        <div style={{ width: 38, height: 38, borderRadius: 10, background: t.accentBg, color: t.accent, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Wand2 size={18} />
+        </div>
+        <div style={{ flex: 1, minWidth: 280, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: t.text }}>
+            자동 사전가입
+            {auto.data && (auto.data.enabled ? pill('#16A34A', '켜짐') : pill('#6B7280', '꺼짐'))}
+          </div>
+          <div style={{ fontSize: 12, color: t.textSec }}>
+            가져오기가 성공할 때마다 계정 없는 제휴 회원의 Altos 계정을 '활성화 전' 상태로 자동 생성합니다. (이메일 없음·제휴사 삭제 회원 제외)
+          </div>
+          <div style={{ fontSize: 12, color: t.textSec }}>
+            지금 대상: <b style={{ color: t.text, ...mono }}>{auto.data ? auto.data.pending_count.toLocaleString() : '-'}</b>명
+            {auto.data?.enabled && state?.next_auto_at ? <> · 다음 가져오기 {formatKst(state.next_auto_at)} (GMT+9) 직후 실행</> : null}
+          </div>
+        </div>
+        <button type="button" onClick={() => { setAutoHistoryPage(1); setAutoHistoryOpen(true); }} style={button(false, false)}>
+          <History size={14} /> 변경 이력
+        </button>
+        {auto.data && (
+          <button
+            type="button"
+            disabled={!canEditAuto}
+            title={canEditAuto ? '' : '제휴사 회원 생성 권한이 필요합니다'}
+            onClick={() => { setAutoReason(''); setAutoTarget(!auto.data.enabled); }}
+            style={button(!auto.data.enabled, !canEditAuto)}
+          >
+            {auto.data.enabled ? '끄기' : '켜기'}
+          </button>
+        )}
       </div>
 
       {/* 요약 */}
@@ -525,7 +606,9 @@ export function PartnerMembersPage() {
                       ) : (
                         <span style={{ color: t.textHint }}>없음</span>
                       )}
-                      {m.user_id && !m.activated_at ? <span style={{ marginLeft: 6 }}>{pill('#6B7280', '사전 가입 · 활성화 전')}</span> : null}
+                      {m.user_id && !m.activated_at ? (
+                        <span style={{ marginLeft: 6 }}>{pill('#6B7280', m.pre_registered_auto ? '자동 사전 가입 · 활성화 전' : '사전 가입 · 활성화 전')}</span>
+                      ) : null}
                       {m.user_status && m.user_status !== 'ACTIVE' ? <span style={{ marginLeft: 6 }}>{pill('#DC2626', m.user_status)}</span> : null}
                     </td>
                     <td style={{ ...td, color: t.textSec }}>{formatKst(m.last_synced_at)}</td>
@@ -546,10 +629,10 @@ export function PartnerMembersPage() {
       ) : (
         <div style={card}>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1080 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1220 }}>
               <thead>
                 <tr>
-                  {['회차', '종류', '상태', '실행', 'since (GMT+9)', '받은 건수', '신규', '변경', '변화 없음', '실패', '계정 비활성·복구', '시작 (GMT+9)', '종료 (GMT+9)'].map((h) => (
+                  {['회차', '종류', '상태', '실행', 'since (GMT+9)', '받은 건수', '신규', '변경', '변화 없음', '실패', '계정 비활성·복구', '자동 사전가입', '시작 (GMT+9)', '종료 (GMT+9)'].map((h) => (
                     <th key={h} style={th}>{h}</th>
                   ))}
                 </tr>
@@ -568,12 +651,23 @@ export function PartnerMembersPage() {
                     <td style={{ ...td, ...mono, color: t.textSec }}>{run.unchanged}</td>
                     <td style={{ ...td, ...mono, color: run.failed ? '#DC2626' : t.textSec }}>{run.failed}</td>
                     <td style={{ ...td, ...mono, color: t.textSec }}>{run.deactivated} / {run.reactivated}</td>
+                    <td style={td}>
+                      {run.preregister_status ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          {pill(RUN_COLOR[run.preregister_status], PRE_RUN_LABEL[run.preregister_status])}
+                          <span style={{ ...mono }}>{run.preregister_created.toLocaleString()}명</span>
+                          {run.preregister_failed ? <span style={{ ...mono, color: '#DC2626' }}>오류 {run.preregister_failed}</span> : null}
+                        </span>
+                      ) : (
+                        <span style={{ color: t.textHint }}>-</span>
+                      )}
+                    </td>
                     <td style={{ ...td, color: t.textSec }}>{formatKst(run.started_at ?? run.created_at)}</td>
                     <td style={{ ...td, color: t.textSec }}>{formatKst(run.finished_at)}</td>
                   </tr>
                 ))}
                 {runs.data && runs.data.items.length === 0 && (
-                  <tr><td colSpan={13} style={{ ...td, textAlign: 'center', color: t.textHint, padding: 40 }}>가져오기 이력이 없습니다.</td></tr>
+                  <tr><td colSpan={14} style={{ ...td, textAlign: 'center', color: t.textHint, padding: 40 }}>가져오기 이력이 없습니다.</td></tr>
                 )}
               </tbody>
             </table>
@@ -693,10 +787,114 @@ export function PartnerMembersPage() {
                 ) : (
                   <div style={{ fontSize: 12, color: t.textHint }}>없음</div>
                 )}
+                <div style={{ fontSize: 13, fontWeight: 600, color: t.text, margin: '18px 0 8px' }}>자동 사전가입</div>
+                {runDetail.data.preregister_status ? (
+                  <>
+                    <div style={{ fontSize: 12, color: t.textSec, lineHeight: 1.8, marginBottom: 8 }}>
+                      {PRE_RUN_LABEL[runDetail.data.preregister_status]} · 만든 계정 {runDetail.data.preregister_created.toLocaleString()} · 건너뜀 {runDetail.data.preregister_skipped} · 오류 {runDetail.data.preregister_failed}
+                      {runDetail.data.preregister_remaining !== null ? ` · 남은 대상 ${runDetail.data.preregister_remaining.toLocaleString()}` : ''}
+                      <br />시작 {formatKst(runDetail.data.preregister_started_at, true)} · 종료 {formatKst(runDetail.data.preregister_finished_at, true)}
+                      {runDetail.data.preregister_failed ? <><br />오류가 난 회원은 다음 가져오기 때 다시 시도합니다.</> : null}
+                    </div>
+                    {runDetail.data.preregister_failures.length > 0 && (
+                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead><tr><th style={th}>Member ID</th><th style={th}>사유</th></tr></thead>
+                        <tbody>
+                          {runDetail.data.preregister_failures.map((f, i) => (
+                            <tr key={`pre-${f.member_id}-${i}`}>
+                              <td style={{ ...td, ...mono }}>{f.member_id === '-' ? '(전체)' : f.member_id}</td>
+                              <td style={{ ...td, whiteSpace: 'normal', color: t.textSec }}>{preReason(f.reason)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ fontSize: 12, color: t.textHint }}>실행 안 함 (스위치 꺼짐 또는 가져오기 실패)</div>
+                )}
               </>
             ) : (
               <div style={{ fontSize: 12, color: t.textHint }}>불러오는 중...</div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 자동 사전가입 켜기·끄기 확인 */}
+      {autoTarget !== null && (
+        <div onClick={() => !updateAuto.isPending && setAutoTarget(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 480, background: t.surface, borderRadius: 12, border: `1px solid ${t.border}`, padding: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 600, color: t.text, marginBottom: 10 }}>
+              <Wand2 size={16} color={t.accent} /> 자동 사전가입 {autoTarget ? '켜기' : '끄기'}
+            </div>
+            <div style={{ fontSize: 13, color: t.textSec, lineHeight: 1.7, marginBottom: 14 }}>
+              {autoTarget ? (
+                <>
+                  다음 회원 가져오기가 성공한 직후부터, 계정이 없는 제휴 회원의 Altos 계정을 자동으로 만듭니다.
+                  <br />지금 대상은 <b style={{ color: t.text }}>{(auto.data?.pending_count ?? 0).toLocaleString()}명</b>이며, 200명씩 나눠 처리합니다.
+                  <br />'회원사전가입' 버튼과 같은 규칙입니다: 비밀번호 없는 '활성화 전' 계정, 환영 메일 없음, 제휴사 추천인 연결, IB 등록 없음.
+                  <br />이메일이 없거나 제휴사에서 삭제된 회원은 만들지 않습니다.
+                </>
+              ) : (
+                <>더 이상 계정을 자동으로 만들지 않습니다. 진행 중인 자동 사전가입도 멈춥니다. 이미 만든 계정은 그대로 둡니다.</>
+              )}
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: t.text, marginBottom: 6 }}>변경 사유 (필수)</div>
+            <textarea
+              value={autoReason}
+              onChange={(e) => setAutoReason(e.target.value.slice(0, REASON_MAX))}
+              rows={3}
+              placeholder="예: 제휴 회원 계정 생성을 자동으로 처리"
+              style={{ width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 8, border: `1px solid ${t.border2}`, background: t.surface2, color: t.text, fontSize: 12, resize: 'vertical', outline: 'none' }}
+            />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+              <button type="button" onClick={() => setAutoTarget(null)} style={button(false, false)}>취소</button>
+              <button
+                type="button"
+                disabled={updateAuto.isPending || !autoReason.trim()}
+                onClick={() => updateAuto.mutate({ enabled: autoTarget, reason: autoReason.trim() })}
+                style={button(true, updateAuto.isPending || !autoReason.trim())}
+              >
+                {updateAuto.isPending ? '저장 중...' : autoTarget ? '켜기' : '끄기'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 자동 사전가입 변경 이력 */}
+      {autoHistoryOpen && (
+        <div onClick={() => setAutoHistoryOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 680, maxHeight: '80vh', overflowY: 'auto', background: t.surface, borderRadius: 12, border: `1px solid ${t.border}`, padding: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: t.text }}>자동 사전가입 변경 이력</div>
+              <button type="button" onClick={() => setAutoHistoryOpen(false)} style={{ border: 'none', background: 'none', color: t.textSec, cursor: 'pointer' }}><X size={16} /></button>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  {['변경 시각 (GMT+9)', '변경', '사유', '관리자'].map((h) => <th key={h} style={th}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {(autoHistory.data?.items ?? []).map((h) => (
+                  <tr key={h.id}>
+                    <td style={{ ...td, color: t.textSec }}>{formatKst(h.changed_at, true)}</td>
+                    <td style={td}>
+                      {h.old_enabled === null ? '' : `${h.old_enabled ? '켜짐' : '꺼짐'} → `}
+                      {h.new_enabled ? pill('#16A34A', '켜짐') : pill('#6B7280', '꺼짐')}
+                    </td>
+                    <td style={{ ...td, whiteSpace: 'normal', color: t.textSec }}>{h.reason ?? '-'}</td>
+                    <td style={{ ...td, color: t.textSec }}>{h.admin_email ?? '-'}</td>
+                  </tr>
+                ))}
+                {autoHistory.data && autoHistory.data.items.length === 0 && (
+                  <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textHint, padding: 30 }}>변경 이력이 없습니다.</td></tr>
+                )}
+              </tbody>
+            </table>
+            {pager(autoHistory.data, autoHistoryPage, setAutoHistoryPage, '건')}
           </div>
         </div>
       )}

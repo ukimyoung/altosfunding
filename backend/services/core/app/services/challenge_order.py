@@ -9,7 +9,8 @@
 - 발급 완료:  차) LIABILITY:ORDER_PENDING / 대) REVENUE:CHALLENGE_SALES   (계좌 1개 단가)
 - 발급 실패:  차) LIABILITY:ORDER_PENDING / 대) LIABILITY:USER_WALLET     (역분개, 지갑으로 되돌림)
 
-쿠폰은 아직 없다. 주문에 coupon_code·discount_amount 자리만 있고, 결제 요청에 쿠폰을 넣으면 거절한다.
+쿠폰(app.services.coupon): 상품 판매가 × 수량에서 쿠폰 할인을 뺀 금액을 결제한다. IB 커미션 기준도 이 금액이다.
+계좌별 결제 몫(trading_accounts.unit_price)은 합계가 주문 금액과 정확히 같게 나눈다 (환불·매출 분개 기준).
 """
 
 import logging
@@ -24,8 +25,9 @@ from app.config import settings
 from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Job, Mt4AccountIssuedHistory, Product, TradingAccount, User
 from app.security import generate_human_code
+from app.services import coupon as coupons
 from app.services import ib_commission, jobs, mt4, reward_admin, service_control
-from app.services.wallet import KST, USER_WALLET, Line, _change_balance, _post_journal, get_wallet
+from app.services.wallet import CENT, KST, USER_WALLET, Line, _change_balance, _post_journal, as_float, get_wallet
 
 logger = logging.getLogger(__name__)
 
@@ -115,12 +117,11 @@ async def daily_limit_status(session: AsyncSession, user_id: uuid.UUID, now: dat
 
 
 async def purchase(
-    session: AsyncSession, user: User, challenge_id: str, quantity: int, coupon_code: str | None = None
+    session: AsyncSession, user: User, challenge_id: str, quantity: int, coupon_code: str | None = None,
+    expected_total: float | None = None,
 ) -> ChallengeOrder:
     """모집 중인 대회에 참가 신청하고 통합 지갑으로 결제한다. 커밋까지 한다."""
     await service_control.ensure_open(session, "purchase")  # 긴급 점검: 결제 진행하기
-    if coupon_code and coupon_code.strip():
-        raise AppError(400, "coupon_not_supported", "쿠폰은 아직 사용할 수 없습니다.")
     if not 1 <= quantity <= MAX_QUANTITY:
         raise AppError(422, "invalid_quantity", f"한 번에 1~{MAX_QUANTITY}개까지 구매할 수 있습니다.")
 
@@ -153,11 +154,24 @@ async def purchase(
         )
 
     unit = unit_price_of(product)
-    total = unit * quantity
+    subtotal = unit * quantity
     original_total = product.price_usdt * quantity
+    quote = None
+    if coupon_code and coupon_code.strip():
+        quote = await coupons.reserve(session, user, product, subtotal, coupon_code, now)
+    total = quote.final if quote else subtotal
+    if quote and expected_total is not None and Decimal(str(expected_total)).quantize(CENT) != total:
+        # 결제 창을 연 뒤 쿠폰 할인율·상품 가격이 바뀌었다. 화면에 보인 금액과 다르게 결제하지 않는다.
+        raise AppError(
+            409, "coupon_changed", "할인 금액이 바뀌었습니다. 할인코드를 다시 확인해 주세요.",
+            data={"total_price": as_float(total)},
+        )
     # IB 커미션: 결제 시각 기준 경로·비율로 미리 계산하고, 구매자·IB 지갑을 정해진 순서로 잠근다.
     commission = await ib_commission.plan(session, user.id, total, now)
-    await ib_commission.lock_wallets(session, [user.id, *(commission.payee_ids if commission else [])])
+    payees = list(commission.payee_ids) if commission else []
+    if quote and quote.commission > 0:
+        payees.append(quote.partner_id)
+    await ib_commission.lock_wallets(session, [user.id, *payees])
     wallet = await get_wallet(session, user.id, lock=True)
     if wallet.balance_usdt < total:
         raise AppError(400, "insufficient_balance", f"Total Asset 잔고가 부족합니다 (필요 금액: {total} USDT).")
@@ -173,7 +187,9 @@ async def purchase(
         original_unit_price=product.price_usdt,
         unit_price=unit,
         original_price=original_total,
-        discount_amount=max(original_total - total, Decimal(0)),
+        discount_amount=max(original_total - subtotal, Decimal(0)),
+        coupon_code=quote.coupon.code if quote else None,
+        coupon_discount_amount=quote.discount if quote else Decimal(0),
         total_price=total,
         status=PENDING,
     )
@@ -198,6 +214,8 @@ async def purchase(
         order.wallet_tx_id, order.journal_entry_id = tx.id, journal.id
     if commission is not None:
         await ib_commission.apply(session, commission, order)
+    if quote is not None:
+        await coupons.apply(session, quote, order)
 
     challenge.current_participants += quantity
     server = mt4.SERVER_OF_TIER[product.tier_type]
@@ -213,14 +231,14 @@ async def purchase(
             leverage=product.leverage,
             capital=product.capital,
             type_code=product.type_code,
-            unit_price=unit,
+            unit_price=share,
             status="PENDING",
             is_read_only=True,
             provision_status=QUEUED,
             start_at=challenge.start_at,
             end_at=challenge.end_at,
         )
-        for _ in range(quantity)
+        for share in coupons.split_amount(total, quantity)
     ]
     session.add_all(accounts)
     await session.flush()
@@ -389,6 +407,7 @@ async def refund_account(session: AsyncSession, account: TradingAccount, reason:
                 row.status, row.reason = "BLACKLISTED", "발급 실패로 쓰지 않은 번호"
 
     if order is not None:
+        usage = await coupons.lock_for_refund(session, order)
         if account.unit_price > 0:
             wallet = await get_wallet(session, account.user_id, lock=True)
             journal = await _post_journal(
@@ -412,6 +431,8 @@ async def refund_account(session: AsyncSession, account: TradingAccount, reason:
             await ib_commission.refund(session, order, account.unit_price, f"trading_account:{account.id}")
         order.refunded_quantity += 1
         order.refunded_amount += account.unit_price
+        if usage is not None:
+            await coupons.refund(session, usage, order, account)
         await _finish_if_done(session, order, now)
         await reward_admin.on_order_completed(session, order)
     if account.challenge_id:

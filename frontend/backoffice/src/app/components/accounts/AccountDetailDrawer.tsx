@@ -959,7 +959,7 @@ export function AccountDetailDrawer({
                 <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
                   <colgroup>
                     <col style={{ width: 72 }} />
-                    <col style={{ width: 150 }} />
+                    <col style={{ width: 170 }} />
                     <col style={{ width: 72 }} />
                     <col style={{ width: 72 }} />
                     <col style={{ width: 50 }} />
@@ -1000,7 +1000,9 @@ export function AccountDetailDrawer({
                   </thead>
                   <tbody>
                     {tradeRows.map((row: AccountTrade, i) => {
-                      const tradeDate = formatKstDateTimeParts(row.date);
+                      // MT4 터미널의 Time 열과 같은 진입 시각 (row.date는 청산 시각)
+                      const tradeDate = row.open_time ? formatKstDateTimeParts(row.open_time) : null;
+                      const serverTime = row.open_server_time ?? row.open_trading_date;
                       const netProfit = row.profit + row.fee + row.swap;
                       const profit = formatSignedUsdMoney(netProfit);
 
@@ -1026,28 +1028,21 @@ export function AccountDetailDrawer({
                           </td>
                           <td style={{ padding: '0 8px' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                              {row.trading_date ? (
+                              {serverTime ? (
                                 <span
-                                  style={{ fontSize: 11, color: t.textSec }}
-                                  title="거래일 = MT4 서버 날짜 (최소 거래일 판정 기준)"
+                                  style={{ fontSize: 11, color: t.textSec, whiteSpace: 'nowrap' }}
+                                  title="진입 시각(MT4 서버 시각). 최소 거래일은 진입일과 청산일을 모두 서버 날짜로 셉니다."
                                 >
-                                  {row.trading_date}
+                                  {serverTime}
                                   <span style={{ fontSize: 9, color: t.textHint, marginLeft: 4 }}>
                                     (서버)
                                   </span>
                                 </span>
                               ) : null}
-                              {row.trading_date &&
-                                row.open_trading_date &&
-                                row.open_trading_date !== row.trading_date && (
-                                  <span style={{ fontSize: 9, color: t.textHint }}>
-                                    진입 거래일 {row.open_trading_date} (서버)
-                                  </span>
-                                )}
                               <span
                                 style={{ fontSize: 9, color: t.textHint, fontStyle: 'italic' }}
                               >
-                                {tradeDate.date} {tradeDate.time} (GMT+9)
+                                {tradeDate ? `${tradeDate.date} ${tradeDate.time} (GMT+9)` : '-'}
                               </span>
                             </div>
                           </td>

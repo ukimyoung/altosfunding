@@ -92,7 +92,12 @@ export interface AccountStats {
 
 export interface AccountTrade {
   deal_id: number;
+  /** 청산 시각 */
   date: string;
+  /** 진입 시각 (MT4 터미널의 Time 열) */
+  open_time?: string | null;
+  /** 진입 시각 (MT4 서버 시각 YYYY-MM-DD HH:MM:SS) */
+  open_server_time?: string | null;
   /** 청산 시각의 거래일 (MT4 서버 날짜 YYYY-MM-DD, 최소 거래일 판정 기준) */
   trading_date?: string | null;
   /** 진입 시각의 거래일 (MT4 서버 날짜) */

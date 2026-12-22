@@ -58,6 +58,7 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 | POST | `/api/v1/admin/users/{id}/withdraw` | 관리자 탈퇴 처리 |
 | POST | `/api/v1/admin/users/{id}/reset-password` | 비밀번호 강제 재설정 |
 | GET | `/api/v1/admin/users/{id}/status-history` | 상태 변경 이력 |
+| GET | `/api/v1/admin/users/{id}/partner-stats` | 파트너 실적: 이 회원이 담당 파트너인 쿠폰별 사용 건수·매출·할인·커미션 (환불분 제외) |
 
 | GET | `/api/v1/catalog/products` | 상품 목록 (로그인 불필요, `tier_type`, `active_only`, `page`, `size`) |
 | POST | `/api/v1/catalog/products` | 상품 생성. `product_id`를 비우면 `CHALLENGE_10K`처럼 만든다. 펀디드 상품은 `related_id`(연관 챌린지 상품 id, 예: 1001)를 지정할 수 있고, 챌린지 상품 하나에 펀디드 상품 하나만 연결된다 |
@@ -101,6 +102,19 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 | GET·POST | `/api/v1/wallets/me/krw-deposit/{id}`, `/{id}/cancel` | 신청 상세(송금 안내 다시 보기), 취소(PENDING만). 기한 지나면 Worker가 EXPIRED |
 | POST | `/api/v1/admin/krw-deposit/requests/{id}/preview` | 받은 원화·입금 시각으로 적립할 USDT 미리 계산. 승인은 `/admin/wallets/deposits/{id}/approve` 본문 `{received_krw, received_at}` (기한 안=신청 환율, 기한 뒤=승인 시점 환율, 금액 다르면 받은 원화로 다시 계산) |
 
+할인 쿠폰 (`app/services/coupon.py`)
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| POST | `/api/v1/coupons/validate` | 결제 창 할인코드 확인 `{coupon_code, challenge_id, quantity}` → 할인액·결제 금액 (저장 안 함) |
+| GET·POST | `/api/v1/admin/coupons` | 목록(`keyword`=코드·쿠폰명·파트너, `status`)·발행. `issuer_type` COMPANY=할인만, PARTNER=할인+담당 파트너 커미션 |
+| GET·PATCH·DELETE | `/api/v1/admin/coupons/{id}` | 상세(누적 금액)·수정(코드는 못 바꿈)·삭제(사용 이력이 없을 때만) |
+| GET | `/api/v1/admin/coupons/stats`, `/{id}/usages` | 요약 카드, 사용 내역(`keyword`, `status`=USED·REFUNDED) |
+
+- 결제(`POST /challenges/{id}/join`의 `coupon_code`)는 쿠폰 행을 잠그고 다시 검사한다. 할인은 상품 할인가 × 수량 기준, 커미션(담당 파트너·IB 둘 다)은 쿠폰까지 뺀 실제 결제 금액 기준.
+- 유효 기간은 한국 날짜(시작일 00:00 ~ 종료일 23:59:59). 1인당 1회. 적용 대상은 상품명에 든 Starter·Professional·Elite·Prime으로 정한다.
+- 계좌 발급 실패로 환불되면 환불 비율만큼 담당 파트너 커미션을 회수하고, 전액 환불이면 사용 횟수를 되돌려 다시 쓸 수 있다.
+
 상품의 MT4 계좌번호 범위는 같은 MT4 서버를 쓰는 상품끼리 겹칠 수 없다 (챌린지·데모 = 데모 서버, 펀디드·라이브 = 실서버).
 
 챌린지 회차 자동 생성 (`app/services/challenge.py`)
@@ -110,7 +124,7 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/altos_te
 - Background Worker가 1분마다 이 작업을 돌린다 (아래 'Background Worker'). 백오피스 '지금 실행'(`run-due`)은 즉시 확인용으로만 남겨 둔다.
 
 관리자 API는 `role=ADMIN` 계정만 쓸 수 있다. 첫 관리자는 가입 후 Supabase SQL Editor에서 `update core.users set role = 'ADMIN' where email = '...'`로 지정한다.
-아직 없는 기능: 회원별 파트너 실적(`partner-stats`)은 쿠폰 기능과 함께, 계좌 수·총자산은 트레이딩 계좌 기능과 함께 채운다.
+아직 없는 기능: 계좌 수·총자산은 트레이딩 계좌 기능과 함께 채운다.
 
 ## Background Worker (`python -m app.worker`)
 Core와 같은 코드·같은 DB를 쓰는 Render Background Worker(`altosfunding-worker-sandbox`). Celery·Redis 없이 Postgres만 쓴다.

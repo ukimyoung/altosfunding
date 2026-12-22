@@ -79,8 +79,6 @@ const toAccountType = (offer: ChallengeOffer): AccountType => ({
 
 // 결제: Core가 통합 지갑에서 차감하고 주문을 만든 뒤 바로 응답한다. MT4 계좌는 Worker가 발급한다(발급 중 → 완료).
 const PAYMENT_ENABLED = true;
-// 쿠폰은 Core에 아직 없다. 기능이 들어오면 true로 바꾸면 결제 모달의 할인 코드 입력이 다시 보인다.
-const COUPON_ENABLED = false;
 // 결제 뒤 계좌 발급 상태를 확인하는 간격·최대 시간
 const ORDER_POLL_MS = 3000;
 const ORDER_POLL_LIMIT_MS = 3 * 60 * 1000;
@@ -92,6 +90,22 @@ const DAILY_PURCHASE_LIMIT = 10;
 
 const formatUsdt = (amount: number) =>
   `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT`;
+
+// 할인코드 오류 (Core app/services/coupon.py의 error_code)
+const COUPON_ERROR_CODES = [
+  'coupon_not_found',
+  'coupon_inactive',
+  'coupon_not_started',
+  'coupon_expired',
+  'coupon_exhausted',
+  'coupon_not_applicable',
+  'coupon_already_used',
+  'coupon_changed',
+] as const;
+type CouponErrorCode = (typeof COUPON_ERROR_CODES)[number];
+
+const isCouponErrorCode = (code: string): code is CouponErrorCode =>
+  (COUPON_ERROR_CODES as readonly string[]).includes(code);
 
 type ApiErrorResponse = {
   error_code?: string;
@@ -176,6 +190,7 @@ export function StartNewChallengePage() {
   // 결제 결과 (계좌 발급 진행 상황)
   const [purchaseResult, setPurchaseResult] = useState<OrderDetail | null>(null);
   const pollStartedAt = useRef<number>(0);
+  const couponRequestId = useRef<number>(0);
   const {
     data: challengeOffers,
     isLoading: isChallengeSummaryLoading,
@@ -273,7 +288,7 @@ export function StartNewChallengePage() {
     setCouponPreview(null);
     setDiscountMessage('');
     setDiscountStatus('idle');
-  }, [quantity, selectedAccountFee]);
+  }, [quantity, selectedAccountFee, selectedAccountData?.challengeId]);
 
   // 하루 구매 한도 안내 (수량을 늘릴 때·결제 전·서버가 한도 초과로 거부할 때 같은 토스트)
   const showDailyLimitToast = (remaining: number, limit = dailyLimitValue) => {
@@ -301,40 +316,54 @@ export function StartNewChallengePage() {
     }
   };
 
+  const showCouponError = (message: string) => {
+    setCouponPreview(null);
+    setDiscountMessage(message);
+    setDiscountStatus('error');
+  };
+
+  // 서버 문구는 한국어라 사이트 언어에 맞춰 화면에서 정한다.
+  const couponErrorText = (error: unknown) => {
+    const code = getApiErrorCode(error);
+    if (isCouponErrorCode(code)) return text.couponErrors[code];
+    return code ? text.discountInvalid : text.couponErrors.check_failed;
+  };
+
   const handleVerifyCode = async () => {
     const couponCode = discountCode.trim();
 
-    if (!couponCode || !selectedAccountData) {
+    if (!couponCode || !selectedAccountData?.challengeId) {
       return;
     }
 
+    const requestId = ++couponRequestId.current;
     setDiscountStatus('loading');
 
     try {
       const preview = await validateCoupon({
         coupon_code: couponCode,
-        product_tier: selectedAccountData.name,
-        unit_price: selectedAccountFee,
+        challenge_id: selectedAccountData.challengeId,
         quantity,
       });
+      if (requestId !== couponRequestId.current) return;
 
-      if (preview.valid) {
-        setCouponPreview(preview);
-        setDiscountMessage(preview.message);
-        setDiscountStatus('success');
-      } else {
-        setCouponPreview(null);
-        setDiscountMessage(text.discountInvalid);
-        setDiscountStatus('error');
+      // 상품 가격이 그 사이 바뀌어 화면 금액과 다르면 결제하지 않고 다시 확인하게 한다.
+      if (Math.abs(preview.total_price - baseAmount) >= 0.005) {
+        showCouponError(text.challengeChanged);
+        void refetchChallengeSummary();
+        return;
       }
+      setCouponPreview(preview);
+      setDiscountMessage('');
+      setDiscountStatus('success');
     } catch (error) {
-      setCouponPreview(null);
-      setDiscountMessage(getPaymentErrorMessage(error, text.discountInvalid));
-      setDiscountStatus('error');
+      if (requestId !== couponRequestId.current) return;
+      showCouponError(couponErrorText(error));
     }
   };
 
   const resetDiscount = () => {
+    couponRequestId.current += 1; // 확인 중이던 요청의 응답은 버린다
     setDiscountCode('');
     setCouponPreview(null);
     setDiscountMessage('');
@@ -440,8 +469,8 @@ export function StartNewChallengePage() {
       const order = await completePayment({
         challenge_id: selectedAccountData.challengeId,
         quantity,
-        ...(COUPON_ENABLED && couponPreview?.coupon_code
-          ? { coupon_code: couponPreview.coupon_code }
+        ...(couponPreview
+          ? { coupon_code: couponPreview.coupon_code, expected_total: couponPreview.final_amount }
           : {}),
       });
       await Promise.allSettled([refetchMyAsset(), refetchChallengeSummary(), refetchDailyLimit()]);
@@ -461,6 +490,9 @@ export function StartNewChallengePage() {
         const data = getApiErrorData<{ limit?: number; remaining?: number }>(error);
         setShowPaymentModal(false);
         showDailyLimitToast(data?.remaining ?? 0, data?.limit ?? dailyLimitValue);
+      } else if (isCouponErrorCode(getApiErrorCode(error))) {
+        // 확인한 뒤 쿠폰이 소진·만료·변경됨: 결제 창을 그대로 두고 할인을 뺀 금액을 다시 보여 준다
+        showCouponError(couponErrorText(error));
       } else {
         setApiErrorMessage(getPaymentErrorMessage(error, text.completePaymentError));
       }
@@ -793,21 +825,12 @@ export function StartNewChallengePage() {
                       <div className="flex items-center justify-between">
                         <span className="text-sm text-gray-400">{text.challengeFee}</span>
                         <div className="flex items-baseline gap-1">
-                          {discountAmount > 0 && (
-                            <span className="text-xs text-gray-500 line-through">
-                              $
-                              {baseAmount.toLocaleString('en-US', {
-                                minimumFractionDigits: 2,
-                              })}
-                            </span>
-                          )}
                           <span className="font-medium text-white">
-                            ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            ${baseAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                           </span>
                           <span className="text-xs font-normal text-white/50">USDT</span>
                         </div>
                       </div>
-                      {COUPON_ENABLED && (
                       <div className="space-y-2">
                         <span className="flex items-center gap-1.5 text-xs font-medium text-gray-400">
                           <Tag size={12} />
@@ -855,11 +878,10 @@ export function StartNewChallengePage() {
                             className="flex items-center gap-1.5 text-xs font-medium text-[#00FF94]"
                           >
                             <Check size={12} />
-                            {discountMessage ||
-                              text.discountApplied.replace(
-                                '{rate}',
-                                String((couponPreview?.discount_rate ?? 0) * 100),
-                              )}
+                            {text.discountApplied.replace(
+                              '{rate}',
+                              formatPrice((couponPreview?.discount_rate ?? 0) * 100),
+                            )}
                           </motion.p>
                         )}
                         {discountStatus === 'error' && (
@@ -873,7 +895,6 @@ export function StartNewChallengePage() {
                           </motion.p>
                         )}
                       </div>
-                      )}
                       {discountAmount > 0 && (
                         <div className="flex items-center justify-between">
                           <span className="text-sm text-gray-400">{text.discountAmount}</span>
@@ -887,12 +908,26 @@ export function StartNewChallengePage() {
                         <span className="font-medium text-[#00FF94]">{text.free}</span>
                       </div>
                       <div className="h-px bg-[#2a2a3a]" />
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 py-1">
+                        <span className="text-base font-bold text-white">{text.totalPayment}</span>
+                        <div className="flex items-baseline gap-1.5">
+                          {discountAmount > 0 && (
+                            <span className="text-sm text-gray-500 line-through">
+                              ${baseAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            </span>
+                          )}
+                          <span className="text-2xl font-bold text-[#00FF94]">
+                            ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          </span>
+                          <span className="text-sm font-normal text-white/50">USDT</span>
+                        </div>
+                      </div>
                       <div className="flex items-center justify-between gap-4">
-                        <span className="font-semibold text-white">{text.remainingBalance}</span>
+                        <span className="text-sm text-gray-400">{text.remainingBalance}</span>
                         <div className="flex items-baseline gap-1.5">
                           <span
-                            className={`text-lg font-bold ${
-                              remainingBalance >= 0 ? 'text-[#00FF94]' : 'text-red-400'
+                            className={`text-sm font-medium ${
+                              remainingBalance >= 0 ? 'text-white' : 'text-red-400'
                             }`}
                           >
                             $

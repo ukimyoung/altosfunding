@@ -106,6 +106,18 @@ export const startNewChallengeKo: StartNewChallengeTranslations = {
   discountApplied: '{rate}% 할인이 적용되었습니다.',
   discountInvalid: '유효하지 않은 할인코드입니다.',
   discountAmount: '할인 금액',
+  couponErrors: {
+    coupon_not_found: '유효하지 않은 할인코드입니다.',
+    coupon_inactive: '사용할 수 없는 할인코드입니다.',
+    coupon_not_started: '아직 사용 기간이 아닌 할인코드입니다.',
+    coupon_expired: '사용 기간이 지난 할인코드입니다.',
+    coupon_exhausted: '사용 가능 횟수를 모두 채운 할인코드입니다.',
+    coupon_not_applicable: '이 상품에는 사용할 수 없는 할인코드입니다.',
+    coupon_already_used: '이미 사용한 할인코드입니다. (1인당 1회)',
+    coupon_changed: '할인 금액이 바뀌었습니다. 할인코드를 다시 확인해 주세요.',
+    check_failed: '할인코드를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  },
+  totalPayment: '총 결제 금액',
   remainingBalance: '결제 후 잔여 잔액',
   paymentInfoTitle: '결제 안내',
   paymentInfoItems: [

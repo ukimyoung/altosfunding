@@ -6,6 +6,8 @@ export interface CompletePaymentRequest {
   mt4_login?: number;
   quantity: number;
   coupon_code?: string;
+  /** 쿠폰을 쓸 때 화면에 보인 총 결제 금액. 실제 금액과 다르면 서버가 거절한다 (coupon_changed) */
+  expected_total?: number;
 }
 
 /** QUEUED: 발급 중 / DONE: 발급 완료 / FAILED: 발급 실패(자동 환불) */
