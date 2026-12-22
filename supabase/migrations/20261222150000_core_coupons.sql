@@ -42,7 +42,7 @@ create table core.coupons (
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   constraint coupons_period_check check (valid_from <= valid_until),
-  constraint coupons_max_uses_check check (used_count <= max_uses),
+  constraint coupons_used_within_max_check check (used_count <= max_uses),
   constraint coupons_issuer_check check (
     (issuer_type = 'COMPANY' and partner_id is null and commission_rate = 0)
     or (issuer_type = 'PARTNER' and partner_id is not null and commission_rate > 0)
