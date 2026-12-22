@@ -44,8 +44,7 @@ export function useUpdateCouponMutation() {
   return useMutation({
     mutationFn: ({ couponId, payload }: { couponId: number; payload: UpdateCouponRequest }) =>
       updateCoupon(couponId, payload),
-    onSuccess: (updatedCoupon, { couponId }) => {
-      queryClient.setQueryData(couponQueryKeys.detail(couponId), updatedCoupon);
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: couponQueryKeys.all });
     },
   });
@@ -56,8 +55,11 @@ export function useDeleteCouponMutation() {
 
   return useMutation({
     mutationFn: (couponId: number) => deleteCoupon(couponId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: couponQueryKeys.all });
+    onSuccess: (_, couponId) => {
+      // 지운 쿠폰의 상세를 다시 읽지 않게 먼저 뺀다
+      queryClient.removeQueries({ queryKey: [...couponQueryKeys.all, couponId] });
+      void queryClient.invalidateQueries({ queryKey: [...couponQueryKeys.all, 'list'] });
+      void queryClient.invalidateQueries({ queryKey: couponQueryKeys.stats() });
     },
   });
 }

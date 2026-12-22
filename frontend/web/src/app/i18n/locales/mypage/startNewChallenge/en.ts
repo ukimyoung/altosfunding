@@ -108,6 +108,18 @@ export const startNewChallengeEn: StartNewChallengeTranslations = {
   discountApplied: '{rate}% discount applied',
   discountInvalid: 'Invalid discount code',
   discountAmount: 'Discount Amount',
+  couponErrors: {
+    coupon_not_found: 'Invalid discount code.',
+    coupon_inactive: 'This discount code is not available.',
+    coupon_not_started: 'This discount code is not active yet.',
+    coupon_expired: 'This discount code has expired.',
+    coupon_exhausted: 'This discount code has reached its usage limit.',
+    coupon_not_applicable: 'This discount code does not apply to this challenge.',
+    coupon_already_used: 'You have already used this discount code (one use per person).',
+    coupon_changed: 'The discount has changed. Please verify the code again.',
+    check_failed: 'Unable to verify the discount code. Please try again shortly.',
+  },
+  totalPayment: 'Total Payment',
   remainingBalance: 'Remaining Balance After Payment',
   paymentInfoTitle: 'Payment Information',
   paymentInfoItems: [

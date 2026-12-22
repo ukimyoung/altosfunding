@@ -33,6 +33,7 @@ import { CompetitionListPage } from './pages/competitions/CompetitionListPage';
 import { ScheduleManagementPage } from './pages/competitions/ScheduleManagementPage';
 import { HedgeReviewPage } from './pages/hedge-reviews/HedgeReviewPage';
 import { RewardReferralPage } from './pages/reward-referrals/RewardReferralPage';
+import { CouponDetailPage } from './pages/coupons/CouponDetailPage';
 import { CouponManagementPage } from './pages/coupons/CouponManagementPage';
 import { DemoOptionsManagementPage } from './pages/demo-options/DemoOptionsManagementPage';
 import { InquiryListPage } from './pages/inquiries/InquiryListPage';
@@ -243,6 +244,10 @@ export const router = createBrowserRouter([
       {
         path: appPath(ROUTE_BY_PAGE_ID['coupon-management']),
         Component: CouponManagementPage,
+      },
+      {
+        path: appPath(ROUTE_BY_PAGE_ID['coupon-detail']),
+        Component: CouponDetailPage,
       },
       {
         path: appPath(ROUTE_BY_PAGE_ID['demo-option-management']),

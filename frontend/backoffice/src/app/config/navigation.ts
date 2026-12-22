@@ -264,6 +264,7 @@ export const PAGE_PERMISSION: Record<string, string> = {
   'marketing-popup': 'popup.view',
   'reward-referral': 'reward.view',
   'coupon-management': 'coupon.view',
+  'coupon-detail': 'coupon.view',
   'demo-option-management': 'demo_option.view',
   'inquiry': 'inquiry.view',
   'faq': 'faq.view',
@@ -332,6 +333,7 @@ export const BC: Record<string, { parts: string[] }> = {
   'marketing-popup': { parts: ['운영 관리', '마케팅 관리', '마케팅 팝업 관리'] },
   'reward-referral': { parts: ['운영 관리', '리워드/래퍼럴 관리'] },
   'coupon-management': { parts: ['운영 관리', '마케팅 관리', '쿠폰 관리'] },
+  'coupon-detail': { parts: ['운영 관리', '마케팅 관리', '쿠폰 관리', '쿠폰 상세'] },
   inquiry: { parts: ['운영 관리', '문의하기'] },
   faq: { parts: ['운영 관리', 'FAQ'] },
   'email-notification': { parts: ['운영 관리', '이메일/알림 관리'] },
@@ -395,6 +397,7 @@ export const ROUTE_BY_PAGE_ID: Record<string, string> = {
   'marketing-popup': '/marketing-popup',
   'reward-referral': '/reward-referral',
   'coupon-management': '/coupon-management',
+  'coupon-detail': '/coupon-management/:couponId',
   'demo-option-management': '/demo-option-management',
   inquiry: '/inquiry',
   faq: '/faq',
@@ -435,8 +438,15 @@ export function getMemberDetailRoute(memberId: number | string) {
   return `/member-list/${encodeURIComponent(String(memberId))}`;
 }
 
+const COUPON_DETAIL_ROUTE_RE = /^\/coupon-management\/([^/]+)$/;
+
+export function getCouponDetailRoute(couponId: number) {
+  return `/coupon-management/${couponId}`;
+}
+
 export function getPageIdFromPath(pathname: string) {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (MEMBER_DETAIL_ROUTE_RE.test(normalized)) return 'member-detail';
+  if (COUPON_DETAIL_ROUTE_RE.test(normalized)) return 'coupon-detail';
   return PAGE_ID_BY_ROUTE[normalized] ?? DEFAULT_PAGE_ID;
 }

@@ -45,7 +45,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const pageId = getPageIdFromPath(location.pathname);
-  const navId = pageId === "member-detail" ? "member-list" : pageId;
+  const navId = pageId === "member-detail" ? "member-list" : pageId === "coupon-detail" ? "coupon-management" : pageId;
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
