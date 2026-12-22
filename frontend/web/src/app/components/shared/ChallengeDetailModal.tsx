@@ -12,7 +12,6 @@ type Trade = {
   date: string;
   rawDate?: string;
   tradingDate?: string | null;
-  openTradingDate?: string | null;
   action: 'Buy' | 'Sell' | 'Balance';
   entry: 'In' | 'Out';
   volume: number;
@@ -241,10 +240,10 @@ export function ChallengeDetailModal({
       tradeHistoryResponse?.items.map((trade) => ({
         deal: String(trade.deal_id),
         symbol: trade.symbol || '-',
-        date: formatDateTimeByBrowserTimeZone(trade.date) || '-',
-        rawDate: trade.date,
-        tradingDate: trade.trading_date,
-        openTradingDate: trade.open_trading_date,
+        // MT4 터미널의 Time 열과 같은 진입 시각 (trade.date는 청산 시각)
+        date: (trade.open_time && formatDateTimeByBrowserTimeZone(trade.open_time)) || '-',
+        rawDate: trade.open_time ?? undefined,
+        tradingDate: trade.open_trading_date,
         action:
           trade.action.toUpperCase() === 'BUY'
             ? 'Buy'
@@ -508,14 +507,6 @@ export function ChallengeDetailModal({
                                   </span>
                                 </p>
                               )}
-                              {trade.tradingDate &&
-                                trade.openTradingDate &&
-                                trade.openTradingDate !== trade.tradingDate && (
-                                  <p className="text-gray-500 text-xs mt-0.5">
-                                    {text.entryTradingDay} {trade.openTradingDate}{' '}
-                                    {text.serverDayTag}
-                                  </p>
-                                )}
                               <span
                                 className={
                                   trade.tradingDate
