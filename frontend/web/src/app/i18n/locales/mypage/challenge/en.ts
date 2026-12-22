@@ -140,7 +140,7 @@ export const challengeEn: ChallengeTranslations = {
     colSymbol: 'Symbol',
     colDate: 'Trading Day (Server) / Date',
     serverDayTag: '(server)',
-    serverDayHint: 'MT4 server date of the entry time. The minimum trading days rule counts both entry and exit days by server date.',
+    serverDayHint: 'Entry time in MT4 server time. The minimum trading days rule counts both entry and exit days by server date.',
     colTrade: 'Action',
     colEntry: 'Entry',
     colVolume: 'Volume',

@@ -294,4 +294,19 @@ def test_trade_out_trading_date_uses_mt4_server_day():
     out = mt4_ingest.trade_out(t)
     assert out["trading_date"] == date(2026, 12, 10)
     assert out["open_trading_date"] == date(2026, 12, 9)
-    assert mt4_ingest.trade_out(TradingAccountTrade(mt4_order=2, action="BUY"))["trading_date"] is None
+    assert out["open_server_time"] == "2026-12-09 23:30:00"
+    empty = mt4_ingest.trade_out(TradingAccountTrade(mt4_order=2, action="BUY"))
+    assert empty["trading_date"] is None and empty["open_server_time"] is None
+
+
+def test_trade_out_open_server_time_matches_mt4_terminal(monkeypatch):
+    """진입 서버 시각은 MT4 터미널 Time 열과 같고, 여름에는 서머타임(UTC+3)을 따른다."""
+    from app.models import TradingAccountTrade
+
+    monkeypatch.setattr(settings, "mt4_server_timezone", "Europe/Athens")
+
+    def server_time(value):
+        return mt4_ingest.trade_out(TradingAccountTrade(mt4_order=1, action="SELL", open_time=value))["open_server_time"]
+
+    assert server_time(datetime(2026, 12, 21, 14, 49, 53, tzinfo=UTC)) == "2026-12-21 16:49:53"
+    assert server_time(datetime(2026, 7, 1, 14, 49, 53, tzinfo=UTC)) == "2026-07-01 17:49:53"

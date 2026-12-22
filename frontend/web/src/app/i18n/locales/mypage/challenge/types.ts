@@ -154,7 +154,7 @@ export interface ChallengeTranslations {
   colDeal: string;
   colSymbol: string;
   colDate: string;
-  /** 진입 시각의 서버 기준 거래일 옆 표시 */
+  /** 진입 서버 시각 옆 표시 */
   serverDayTag: string;
   serverDayHint: string;
   colTrade: string;

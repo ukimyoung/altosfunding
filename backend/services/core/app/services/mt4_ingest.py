@@ -973,6 +973,8 @@ def trade_out(t: TradingAccountTrade) -> dict:
         "price": float(t.open_price or 0),
         "close_price": float(t.close_price) if t.close_price is not None else None,
         "open_time": t.open_time,
+        # MT4 터미널 Time 열과 같은 서버 시각 (화면 표시용)
+        "open_server_time": t.open_time.astimezone(server_zone()).strftime("%Y-%m-%d %H:%M:%S") if t.open_time else None,
         # 거래일 = MT4 서버 날짜 (최소 거래일 판정과 같은 기준, trading_rules.trading_date)
         "trading_date": trading_rules.trading_date(t.close_time) if t.close_time else None,
         "open_trading_date": trading_rules.trading_date(t.open_time) if t.open_time else None,

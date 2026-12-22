@@ -140,7 +140,7 @@ export const challengeKo: ChallengeTranslations = {
     colSymbol: '종목',
     colDate: '거래일(서버) / 일시',
     serverDayTag: '(서버)',
-    serverDayHint: '진입 시각의 MT4 서버 날짜입니다. 최소 거래일은 진입일과 청산일을 모두 이 서버 날짜로 셉니다.',
+    serverDayHint: '진입 시각(MT4 서버 시각)입니다. 최소 거래일은 진입일과 청산일을 모두 서버 날짜로 셉니다.',
     colTrade: '매매 유형',
     colEntry: '진입',
     colVolume: '거래량',

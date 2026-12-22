@@ -11,7 +11,7 @@ type Trade = {
   symbol: string;
   date: string;
   rawDate?: string;
-  tradingDate?: string | null;
+  serverTime?: string | null;
   action: 'Buy' | 'Sell' | 'Balance';
   entry: 'In' | 'Out';
   volume: number;
@@ -243,7 +243,7 @@ export function ChallengeDetailModal({
         // MT4 터미널의 Time 열과 같은 진입 시각 (trade.date는 청산 시각)
         date: (trade.open_time && formatDateTimeByBrowserTimeZone(trade.open_time)) || '-',
         rawDate: trade.open_time ?? undefined,
-        tradingDate: trade.open_trading_date,
+        serverTime: trade.open_server_time ?? trade.open_trading_date,
         action:
           trade.action.toUpperCase() === 'BUY'
             ? 'Buy'
@@ -499,9 +499,9 @@ export function ChallengeDetailModal({
                           </td>
                           <td className="px-6 py-4">
                             <div className="whitespace-nowrap">
-                              {trade.tradingDate && (
+                              {trade.serverTime && (
                                 <p className="text-gray-300 text-sm" title={text.serverDayHint}>
-                                  {trade.tradingDate}
+                                  {trade.serverTime}
                                   <span className="text-gray-500 text-xs ml-1">
                                     {text.serverDayTag}
                                   </span>
@@ -509,17 +509,17 @@ export function ChallengeDetailModal({
                               )}
                               <span
                                 className={
-                                  trade.tradingDate
+                                  trade.serverTime
                                     ? 'text-gray-500 text-xs'
                                     : 'text-gray-400 text-sm'
                                 }
                               >
                                 {trade.date}
-                                {trade.tradingDate &&
+                                {trade.serverTime &&
                                   trade.rawDate &&
                                   ` (${formatBrowserGmtOffset(trade.rawDate)})`}
                               </span>
-                              {!trade.tradingDate && trade.rawDate && (
+                              {!trade.serverTime && trade.rawDate && (
                                 <p className="text-gray-500 text-xs mt-1">
                                   {formatBrowserGmtOffset(trade.rawDate)}
                                 </p>
