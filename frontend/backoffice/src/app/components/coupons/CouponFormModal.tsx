@@ -73,7 +73,7 @@ export function CouponFormModal({ t, editing, onClose, onSaved }: CouponFormModa
     if (!(discountPct > 0 && discountPct <= 100)) return "할인율을 0 초과 100 이하로 입력해 주세요.";
     if (!allTiers && tiers.length === 0) return "적용 대상 상품을 하나 이상 선택해 주세요.";
     const uses = Number(maxUses);
-    if (!Number.isInteger(uses) || uses < 1) return "총 사용 가능 횟수를 1 이상의 정수로 입력해 주세요.";
+    if (!Number.isInteger(uses) || uses < 1) return "총 발행 수량을 1 이상의 정수로 입력해 주세요.";
     if (!from || !until) return "유효 기간 시작일과 종료일을 모두 입력해 주세요.";
     if (from > until) return "시작일이 종료일보다 늦을 수 없습니다.";
     return {
@@ -209,7 +209,7 @@ export function CouponFormModal({ t, editing, onClose, onSaved }: CouponFormModa
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
             <div>
-              <label htmlFor="coupon-max" style={label}>총 사용 가능 횟수 (선착순 인원) *</label>
+              <label htmlFor="coupon-max" style={label}>총 발행 수량 *</label>
               <input id="coupon-max" type="number" min="1" step="1" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="예: 100" style={input} />
               <p style={hint}>모든 회원이 합쳐서 사용할 수 있는 횟수입니다. 결제 완료 시 1회 차감됩니다.</p>
             </div>
