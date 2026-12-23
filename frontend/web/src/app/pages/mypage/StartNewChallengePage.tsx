@@ -950,7 +950,9 @@ export function StartNewChallengePage() {
                         </p>
                         <ul className="text-gray-400 text-xs space-y-1">
                           {text.paymentInfoItems.map((item) => (
-                            <li key={item}>• {item}</li>
+                            <li key={item.text} className={item.warning ? 'text-red-400' : undefined}>
+                              • {item.text}
+                            </li>
                           ))}
                         </ul>
                       </div>

@@ -121,10 +121,13 @@ export const startNewChallengeKo: StartNewChallengeTranslations = {
   remainingBalance: '결제 후 잔여 잔액',
   paymentInfoTitle: '결제 안내',
   paymentInfoItems: [
-    '결제 금액은 총 자산 잔액에서 차감됩니다.',
-    "결제 완료 후 환불은 불가능하며 결제 완료는 환불 불가에 '동의' 한것으로 간주됩니다.",
-    '결제 완료 시 참가 확정이 됩니다.',
-    '결제 완료 후 챌린지의 계좌 정보는 이메일로 발송됩니다.',
+    { text: '결제 금액은 총 자산 잔액에서 차감됩니다.' },
+    {
+      text: "결제 완료 후 환불은 불가능하며 결제 완료는 환불 불가에 '동의' 한것으로 간주됩니다.",
+      warning: true,
+    },
+    { text: '결제 완료 시 참가 확정이 됩니다.' },
+    { text: '결제 완료 후 챌린지의 계좌 정보는 이메일로 발송됩니다.' },
   ],
   cancel: '취소',
   completePaymentBtn: '결제 완료',
