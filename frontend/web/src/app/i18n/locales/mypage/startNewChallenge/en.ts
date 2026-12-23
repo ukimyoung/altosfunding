@@ -123,10 +123,13 @@ export const startNewChallengeEn: StartNewChallengeTranslations = {
   remainingBalance: 'Remaining Balance After Payment',
   paymentInfoTitle: 'Payment Information',
   paymentInfoItems: [
-    'The payment amount will be deducted from your total asset balance.',
-    "Refunds are not possible after payment is completed, and completing the payment is considered as 'agreeing' to the non-refundable policy.",
-    'Participation is confirmed upon completion of payment.',
-    'After payment is completed, the challenge account information will be sent via email.',
+    { text: 'The payment amount will be deducted from your total asset balance.' },
+    {
+      text: "Refunds are not possible after payment is completed, and completing the payment is considered as 'agreeing' to the non-refundable policy.",
+      warning: true,
+    },
+    { text: 'Participation is confirmed upon completion of payment.' },
+    { text: 'After payment is completed, the challenge account information will be sent via email.' },
   ],
   cancel: 'Cancel',
   completePaymentBtn: 'Complete Payment',
