@@ -331,6 +331,8 @@ export function ChallengeAccountPage() {
         return text.statusBanned;
       case 'CLOSED':
         return text.statusClosed;
+      case 'CANCELLED':
+        return text.statusCancelled;
       case 'INACTIVE':
       default:
         return text.statusInactive;

@@ -25,6 +25,7 @@ export const purchaseHistoryEn: PurchaseHistoryTranslations = {
     statusFailed: 'Failed',
     statusPending: 'Pending',
     statusRefunded: 'Refunded',
+    partialRefund: '{n} refunded (${amount})',
 
     colOrderNo: 'Order No',
     colDateOfPurchase: 'Date of Purchase',

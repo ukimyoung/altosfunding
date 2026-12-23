@@ -635,6 +635,41 @@ DEFAULT_TEMPLATES.update(
                 },
             },
         },
+        "challenge_order_cancelled": {
+            "name": "챌린지 주문 취소·환불 안내",
+            "description": "관리자가 대회 시작 전 챌린지 주문(전체 또는 일부 계좌)을 취소하고 결제 금액을 지갑으로 환불했을 때",
+            "variables": ["user_name", "order_id", "challenge_name", "quantity", "mt4_logins", "amount"],
+            "locales": {
+                "en": {
+                    "subject": "[Altos Funding] Your challenge order has been cancelled and refunded",
+                    "html": _H2 + "Challenge Order Cancelled</h2>\n<p>Dear {{ user_name }},</p>\n"
+                    "<p>Your challenge order has been cancelled and the payment has been refunded to your wallet. "
+                    "The cancelled account(s) can no longer be used.</p>\n"
+                    + _rows(
+                        ("Order Number", "{{ order_id }}"),
+                        ("Challenge", "{{ challenge_name }}"),
+                        ("Cancelled Quantity", "{{ quantity }}"),
+                        ("MT4 Login Account", "{{ mt4_logins }}"),
+                        ("Refunded Amount", "{{ amount }} USDT"),
+                    )
+                    + "\n<p>If you have any questions, please contact us through <strong>1:1 Inquiry</strong> on our website.</p>",
+                },
+                "ko": {
+                    "subject": "[Altos Funding] 챌린지 주문 취소 및 환불 안내",
+                    "html": _H2 + "챌린지 주문 취소 안내</h2>\n<p>{{ user_name }}님, 안녕하세요.</p>\n"
+                    "<p>챌린지 주문이 취소되어 결제하신 금액이 지갑으로 환불되었습니다. "
+                    "취소된 계좌는 더 이상 사용할 수 없습니다.</p>\n"
+                    + _rows(
+                        ("주문번호", "{{ order_id }}"),
+                        ("챌린지", "{{ challenge_name }}"),
+                        ("취소 수량", "{{ quantity }}"),
+                        ("MT4 계좌", "{{ mt4_logins }}"),
+                        ("환불 금액", "{{ amount }} USDT"),
+                    )
+                    + "\n<p>궁금한 점은 웹사이트의 <strong>1:1 문의</strong>로 남겨 주세요.</p>",
+                },
+            },
+        },
     }
 )
 

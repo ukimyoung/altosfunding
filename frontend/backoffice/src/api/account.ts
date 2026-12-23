@@ -9,7 +9,8 @@ export type AccountStatus =
   | 'PASSED'
   | 'FAILED'
   | 'INACTIVE'
-  | 'BANNED';
+  | 'BANNED'
+  | 'CANCELLED'; // 대회 시작 전 주문 취소·환불
 export type AccountTier = 'CHALLENGE' | 'FUNDED' | 'DEMO' | 'LIVE';
 
 export interface ListAccountsParams {

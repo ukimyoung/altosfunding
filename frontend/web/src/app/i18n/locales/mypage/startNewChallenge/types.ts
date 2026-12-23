@@ -130,7 +130,8 @@ export interface StartNewChallengeTranslations {
   totalPayment: string;
   remainingBalance: string;
   paymentInfoTitle: string;
-  paymentInfoItems: string[];
+  /** warning이 true인 줄은 빨간색으로 표시 */
+  paymentInfoItems: { text: string; warning?: boolean }[];
   cancel: string;
   completePaymentBtn: string;
 

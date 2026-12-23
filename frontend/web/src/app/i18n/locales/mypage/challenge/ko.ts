@@ -24,6 +24,7 @@ export const challengeKo: ChallengeTranslations = {
     statusPending: '대기 중',
     statusBanned: '영구정지',
     statusClosed: '종료',
+    statusCancelled: '취소·환불',
     statusResultPending: '결과 확인 중',
     statusAll: '전체',
 

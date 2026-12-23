@@ -1,3 +1,4 @@
+import uuid
 from datetime import date as Date, datetime
 from typing import Literal
 
@@ -173,14 +174,57 @@ class AdminOrderPage(BaseModel):
     pages: int
 
 
+class OrderAccountCancel(BaseModel):
+    """관리자가 주문을 취소한 기록."""
+
+    cancelled_at: datetime
+    reason: str | None
+    admin_name: str | None
+
+
 class AdminOrderAccount(OrderAccountOut):
     mt4_server: str
     provision_error: str | None
     issued_at: datetime | None
+    paid_amount: float  # 이 계좌의 결제 몫 (쿠폰 할인 뒤)
+    cancellable: bool
+    cancel: OrderAccountCancel | None = None
 
 
 class AdminOrderDetail(AdminOrderItem):
+    challenge_name: str | None = None
+    challenge_status: str | None = None
+    challenge_start_at: datetime | None = None
+    challenge_end_at: datetime | None = None
+    cancel_blocked: str | None = None  # 주문 전체를 취소할 수 없는 이유 (없으면 null)
     accounts: list[AdminOrderAccount]
+
+
+class OrderCancelPreviewIn(BaseModel):
+    account_ids: list[uuid.UUID] = Field(min_length=1, max_length=50, description="취소할 계좌 (주문 상세의 accounts[].account_id)")
+
+
+class OrderCancelIn(OrderCancelPreviewIn):
+    reason: str = Field(min_length=1, max_length=500, description="취소 사유 (이력에 남고 회원에게는 보이지 않는다)")
+
+
+class OrderCancelWallet(BaseModel):
+    """취소로 지갑이 바뀌는 회원."""
+
+    uid: str
+    name: str | None
+    kind: str  # REFUND(구매 회원 환불) | IB_COMMISSION | COUPON_COMMISSION | REFERRAL_REWARD (회수)
+    amount: float
+    balance_after: float
+
+
+class OrderCancelResult(BaseModel):
+    order_id: str
+    status: str
+    quantity: int
+    refund_amount: float
+    wallets: list[OrderCancelWallet]
+    referral_reward: str | None  # REJECTED(지급 전 반려) | CLAWED_BACK(지갑에서 회수) | null(해당 없음)
 
 
 class AdminOrderSummary(BaseModel):

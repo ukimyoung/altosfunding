@@ -55,6 +55,7 @@ class P(StrEnum):
     REVENUE_VIEW = "revenue.view"
     REVENUE_EXPORT = "revenue.export"
     ORDER_VIEW = "order.view"
+    ORDER_EXECUTE = "order.execute"  # 대회 시작 전 주문 취소(환불)
     ORDER_EXPORT = "order.export"
     WALLET_TX_VIEW = "wallet_tx.view"
     WALLET_TX_APPROVE = "wallet_tx.approve"

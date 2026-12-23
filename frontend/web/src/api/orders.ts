@@ -70,6 +70,8 @@ export interface Order {
   quantity: number;
   status: string;
   total_price: number;
+  refunded_quantity?: number;
+  refunded_amount?: number;
   created_at: string;
 }
 

@@ -44,6 +44,9 @@ from app.schemas.trading import (
     FundedSalesReport,
     JoinChallengeRequest,
     JoinChallengeResponse,
+    OrderCancelIn,
+    OrderCancelPreviewIn,
+    OrderCancelResult,
     OrderOut,
     OrderPage,
     SalesPeriod,
@@ -53,6 +56,7 @@ from app.services import (
     challenge_order,
     demo_account,
     mt4_ingest,
+    order_cancel,
 )
 from app.services import trading_query as q
 from app.services.challenge_order import TRADABLE_STATUSES
@@ -257,6 +261,26 @@ async def admin_order_summary(admin: Annotated[User, RequirePerm(P.ORDER_VIEW)],
 @admin_router.get("/admin/challenges/orders/{order_id}", response_model=AdminOrderDetail, summary="주문 상세")
 async def admin_order(order_id: str, admin: Annotated[User, RequirePerm(P.ORDER_VIEW)], session: Session) -> AdminOrderDetail:
     return AdminOrderDetail(**await q.admin_order(session, order_id))
+
+
+@admin_router.post(
+    "/admin/challenges/orders/{order_id}/cancel/preview", response_model=OrderCancelResult, summary="주문 취소 미리보기"
+)
+async def preview_order_cancel(
+    order_id: str, body: OrderCancelPreviewIn, admin: Annotated[User, RequirePerm(P.ORDER_EXECUTE)], session: Session
+) -> OrderCancelResult:
+    """실제 취소와 같은 계산을 하고 되돌린다. 바뀌는 것은 없다."""
+    return OrderCancelResult(**await order_cancel.preview(session, admin, order_id, body.account_ids))
+
+
+@admin_router.post(
+    "/admin/challenges/orders/{order_id}/cancel", response_model=OrderCancelResult, summary="대회 시작 전 주문 취소(환불)"
+)
+async def cancel_order(
+    order_id: str, body: OrderCancelIn, admin: Annotated[User, RequirePerm(P.ORDER_EXECUTE, reauth=True)], session: Session
+) -> OrderCancelResult:
+    """고른 계좌를 취소하고 결제 금액을 회원 지갑으로 환불한다. 커미션·추천인 리워드도 회수한다. 재인증이 필요하다."""
+    return OrderCancelResult(**await order_cancel.cancel(session, admin, order_id, body.account_ids, body.reason))
 
 
 @admin_router.get("/admin/reports/sales/challenge", response_model=ChallengeSalesReport, summary="챌린지 매출 집계")

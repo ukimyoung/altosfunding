@@ -16,7 +16,8 @@ export type ChallengeAccountStatus =
   | 'FAILED' // 실패 : 탈락 사유 조회 가능
   | 'CLOSED' // 종료? : 현재 테스트 시 응답에 내려오고 있어서 임시 추가함.
   | 'INACTIVE' // 비활성 : 중지 또는 폐쇄 처리
-  | 'BANNED'; // 영구정지 : 어뷰징, 악용 등 영구 조치
+  | 'BANNED' // 영구정지 : 어뷰징, 악용 등 영구 조치
+  | 'CANCELLED'; // 취소 : 대회 시작 전 주문 취소·환불
 
 export type FundedAccountStatus =
   | 'PENDING' // 대기 : MT4 계좌 생성은 되어있으나 미공개 상태
@@ -39,6 +40,7 @@ export const CHALLENGE_ACCOUNT_STATUSES = [
   'CLOSED',
   'INACTIVE',
   'BANNED',
+  'CANCELLED',
 ] as const satisfies readonly ChallengeAccountStatus[];
 
 export const FUNDED_ACCOUNT_STATUSES = [

@@ -91,7 +91,7 @@ const getDrawerStatus = (status: AccountStatus) => {
   if (status === 'PENDING_PAYOUT') return 'Active';
   if (status === 'INACTIVE' || status === 'PENDING') return 'Inactive';
   if (status === 'BANNED') return 'Banned';
-  if (status === 'CLOSED' || status === 'FAILED') return 'Closed';
+  if (status === 'CLOSED' || status === 'FAILED' || status === 'CANCELLED') return 'Closed';
   return status;
 };
 
@@ -105,6 +105,7 @@ const getListStatus = (status: AccountStatus) => {
   if (status === 'FAILED') return '실패';
   if (status === 'INACTIVE') return '비활성';
   if (status === 'BANNED') return '영구정지';
+  if (status === 'CANCELLED') return '주문 취소';
   return status;
 };
 

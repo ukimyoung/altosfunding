@@ -26,6 +26,8 @@ export interface PurchaseHistoryTranslations {
   statusFailed: string;
   statusPending: string;
   statusRefunded: string;
+  /** 일부 계좌만 환불된 주문. {n} = 수량, {amount} = 금액 */
+  partialRefund: string;
 
   // Table column headers
   colOrderNo: string;
