@@ -23,6 +23,8 @@ import {
 import { useChallengeOrdersSummaryQuery, useListChallengeOrdersQuery } from '../../queries/orders';
 import { formatKstDateTime, formatUsdMoney } from '../../utils/utils';
 import { useSearchParams } from 'react-router';
+import { OrderDetailModal } from '../../components/purchases/OrderDetailModal';
+import { Toast } from '../../components/shared/Toast';
 import type { ListChallengeOrdersParams } from '@/api/order';
 
 type OrderRow = {
@@ -34,6 +36,7 @@ type OrderRow = {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  refundedQuantity: number;
   status: string;
   createdAt: string;
 };
@@ -61,6 +64,8 @@ export function PurchaseHistoryPage() {
   const endDate = searchParams.get('endDate') ?? '';
   const currentPage = Number(searchParams.get('page') ?? '1') || 1;
   const [searchDraft, setSearchDraft] = useState(search);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const tableQueryParams = useMemo<ListChallengeOrdersParams>(
     () => ({
@@ -109,6 +114,7 @@ export function PurchaseHistoryPage() {
             ? Math.abs(order.total_price) / order.quantity
             : Math.abs(order.total_price)),
         totalPrice: order.total_price,
+        refundedQuantity: order.refunded_quantity ?? 0,
         status: order.status,
         createdAt: order.created_at,
       })),
@@ -244,11 +250,13 @@ export function PurchaseHistoryPage() {
         rows={visiblePurchases}
         isLoading={isLoading}
         rowKey={(purchase) => purchase.id}
+        onRowClick={(purchase) => setSelectedOrderId(purchase.id)}
         rowStyle={(_, i, isHovered) => ({
           height: 56,
           background: isHovered ? t.surface2 : 'transparent',
           borderBottom: i < visiblePurchases.length - 1 ? `1px solid ${t.border}` : 'none',
           transition: 'background 0.1s',
+          cursor: 'pointer',
         })}
         shellStyle={{
           background: t.surface,
@@ -469,11 +477,26 @@ export function PurchaseHistoryPage() {
                 >
                   {statusConfig.label}
                 </span>
+                {purchase.status === 'COMPLETED' && purchase.refundedQuantity > 0 && (
+                  <div style={{ fontSize: 11, color: t.textHint, marginTop: 4 }}>
+                    {purchase.refundedQuantity}개 환불
+                  </div>
+                )}
               </td>
             </>
           );
         }}
       />
+
+      {selectedOrderId && (
+        <OrderDetailModal
+          orderId={selectedOrderId}
+          dark={dark}
+          onClose={() => setSelectedOrderId(null)}
+          onCancelled={setToast}
+        />
+      )}
+      {toast && <Toast message={toast} dark={dark} onDone={() => setToast(null)} />}
     </div>
   );
 }

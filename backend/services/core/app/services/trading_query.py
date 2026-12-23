@@ -13,7 +13,7 @@ from app.errors import AppError
 from app.models import Challenge, ChallengeOrder, Product, TradingAccount, User
 from app.security import decrypt_text
 from app.services import challenge_order as orders
-from app.services import hedge_check, mt4, payout, payout_settings
+from app.services import hedge_check, mt4, order_cancel, payout, payout_settings
 from app.services.wallet import as_float, day_range
 
 PAYMENT_METHOD_LABEL = "통합 지갑 (USDT)"
@@ -196,14 +196,25 @@ async def admin_order(session: AsyncSession, order_id: str) -> dict:
         raise AppError(404, "order_not_found", "주문을 찾을 수 없습니다.")
     order, user = row
     accounts = (await orders.order_accounts(session, [order.id])).get(order.id, [])
+    challenge = await session.get(Challenge, order.challenge_id)
+    cancels = await order_cancel.cancel_history(session, [a.id for a in accounts])
+    blocked = order_cancel.order_block(order, challenge, datetime.now(UTC))
     return {
         **admin_order_item(order, user),
+        "challenge_name": challenge.name if challenge else None,
+        "challenge_status": challenge.status if challenge else None,
+        "challenge_start_at": challenge.start_at if challenge else None,
+        "challenge_end_at": challenge.end_at if challenge else None,
+        "cancel_blocked": blocked.message if blocked else None,
         "accounts": [
             {
                 **order_account_out(a),
                 "mt4_server": a.mt4_server,
                 "provision_error": a.provision_error,
                 "issued_at": a.issued_at,
+                "paid_amount": _f(a.unit_price),
+                "cancellable": blocked is None and order_cancel.account_block(a) is None,
+                "cancel": cancels.get(a.id),
             }
             for a in accounts
         ],
@@ -263,7 +274,8 @@ def money_out(a: TradingAccount) -> dict:
 
 def account_out(a: TradingAccount, product: Product | None, challenge: Challenge | None, user: User) -> dict:
     # 발급이 끝난 계좌는 대회 시작 전(PENDING, 거래 잠금)에도 본인에게 비밀번호를 보여 준다 (발급 메일에도 담겨 나간다).
-    revealed = a.provision_status == orders.DONE
+    # 취소·환불한 계좌의 비밀번호는 보여 주지 않는다.
+    revealed = a.provision_status == orders.DONE and a.status != "CANCELLED"
     password = decrypt_text(a.password_encrypted) if revealed and a.password_encrypted else None
     return {
         "mt4_login": a.mt4_login,
@@ -432,6 +444,7 @@ async def challenge_account_summary(session: AsyncSession, user: User) -> dict:
         TradingAccount.user_id == user.id,
         TradingAccount.tier == "CHALLENGE",
         TradingAccount.provision_status != "FAILED",
+        TradingAccount.status != "CANCELLED",  # 취소·환불한 계좌
     )
     row = (
         await session.execute(

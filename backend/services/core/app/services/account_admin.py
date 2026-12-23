@@ -165,7 +165,7 @@ async def account_stats(session: AsyncSession, tier: str | None) -> dict:
         # 진행중 = 대회가 시작돼 거래 중인 계좌 (Core는 ACTIVE만 쓴다)
         func.count().filter(TradingAccount.status == "ACTIVE"),
         func.coalesce(func.sum(TradingAccount.capital), 0),
-    ).where(TradingAccount.provision_status != "FAILED")
+    ).where(TradingAccount.provision_status != "FAILED", TradingAccount.status != "CANCELLED")
     if t:
         query = query.where(TradingAccount.tier == t)
     total, active, capital = (await session.execute(query)).one()

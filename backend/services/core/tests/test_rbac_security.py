@@ -115,7 +115,7 @@ def test_reauth_required_for_sensitive_actions(client, sup, secure):  # noqa: F8
 
 
 def test_reauth_routes():
-    """역할·권한 변경, 관리자 지정·해제, 입출금·펀디드 출금 승인만 재인증을 요구한다."""
+    """역할·권한 변경, 관리자 지정·해제, 입출금·펀디드 출금 승인, 주문 취소만 재인증을 요구한다."""
     from tests.test_rbac import _admin_routes
 
     got = {f"{m} {p}" for m, p, perms, _ in _admin_routes() if perms and getattr(perms[0], "reauth", False)}
@@ -133,6 +133,7 @@ def test_reauth_routes():
         "POST /api/v1/admin/wallets/deposits/{request_id}/approve",
         "POST /api/v1/admin/wallets/withdrawals/{request_id}/approve",
         "POST /api/v1/admin/payouts/{payout_id}/approve",
+        "POST /api/v1/admin/challenges/orders/{order_id}/cancel",
     }
 
 
