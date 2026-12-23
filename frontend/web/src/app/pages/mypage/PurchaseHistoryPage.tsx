@@ -46,6 +46,8 @@ const toPurchaseHistoryItem = (order: Order, accountTypeLabels: Record<string, s
   rawDate: order.created_at,
   quantity: order.quantity,
   amountPaid: order.total_price,
+  refundedQuantity: order.refunded_quantity ?? 0,
+  refundedAmount: order.refunded_amount ?? 0,
   status: order.status.trim().toUpperCase() as PurchaseStatus,
   // 챌린지 유형은 상품명에서 공통 접두어 'Challenge '를 뺀 이름 (예: Challenge Starter → Starter).
   // 상품명이 없으면 기존 type_code 표시를 쓴다.
@@ -270,6 +272,13 @@ export function PurchaseHistoryPage() {
     }
   };
 
+  const getPartialRefundLabel = (purchase: (typeof purchaseHistory)[number]) =>
+    purchase.status === 'COMPLETED' && purchase.refundedQuantity > 0
+      ? text.partialRefund
+          .replace('{n}', String(purchase.refundedQuantity))
+          .replace('{amount}', () => purchase.refundedAmount.toLocaleString('en-US', { minimumFractionDigits: 2 }))
+      : null;
+
   const totalItems = ordersResponse?.total ?? purchaseHistory.length;
   const serverTotalPages = ordersResponse?.pages;
   const totalPages = Math.max(1, serverTotalPages ?? currentPage);
@@ -401,6 +410,9 @@ export function PurchaseHistoryPage() {
             ${purchase.amountPaid.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
           <p className="text-gray-500 text-xs">USDT</p>
+          {getPartialRefundLabel(purchase) && (
+            <p className="text-[#4f8cff] text-xs mt-1">{getPartialRefundLabel(purchase)}</p>
+          )}
         </div>
       ),
     },
@@ -570,6 +582,9 @@ export function PurchaseHistoryPage() {
                     <span className="text-gray-500 text-xs ml-1">USDT</span>
                   </span>
                 </div>
+                {getPartialRefundLabel(purchase) && (
+                  <p className="text-right text-[#4f8cff] text-xs">{getPartialRefundLabel(purchase)}</p>
+                )}
               </div>
             </motion.div>
           )}

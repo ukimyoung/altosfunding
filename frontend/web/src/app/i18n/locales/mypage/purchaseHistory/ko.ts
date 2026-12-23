@@ -25,6 +25,7 @@ export const purchaseHistoryKo: PurchaseHistoryTranslations = {
     statusFailed: '결제 실패',
     statusPending: '결제 대기 중',
     statusRefunded: '환불 완료',
+    partialRefund: '{n}개 환불 (${amount})',
 
     colOrderNo: '주문번호',
     colDateOfPurchase: '결제 일시',

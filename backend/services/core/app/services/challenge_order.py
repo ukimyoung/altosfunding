@@ -53,6 +53,8 @@ ISSUED_MAIL_JOB = "notify.challenge_account_issued"
 # 주문의 계좌 발급이 모두 끝난 뒤(발급·환불 결과가 정해진 뒤) 보내는 메일: 구매 완료(발급된 계좌가 있을 때),
 # 발급 실패 환불 안내(환불된 계좌가 있을 때). 결제 순간에는 메일을 보내지 않는다 (2026-12-18 사용자 결정).
 ORDER_RESULT_MAIL_JOB = "notify.challenge_order_result"
+# 관리자가 대회 시작 전 주문을 취소·환불했을 때 (app.services.order_cancel)
+ORDER_CANCELLED_MAIL_JOB = "notify.challenge_order_cancelled"
 # 룰 위반으로 FAILED 처리 안내 (account_violated), 챌린지 최종 결과 안내 (challenge_passed / challenge_failed)
 VIOLATION_MAIL_JOB = "notify.account_violated"
 RESULT_MAIL_JOB = "notify.challenge_result"

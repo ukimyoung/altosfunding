@@ -19,6 +19,7 @@ mt4.close_all_and_lock — 미결 포지션·대기 주문을 모두 청산하�
 notify.challenge_account_issued — 계좌 발급 메일 (계좌 번호·비밀번호)
 notify.account_violated — 룰 위반으로 FAILED 처리 안내 메일
 notify.challenge_result — 챌린지 최종 결과(합격·불합격) 메일
+notify.challenge_order_cancelled — 관리자가 대회 시작 전 주문을 취소·환불했을 때 안내 메일
 notify.funded_account_issued — 펀디드 계좌 발급 메일 (funding_account_issued, 계좌 번호·비밀번호)
 
 펀디드 계좌(합격한 챌린지 계좌로 만든 계좌, app.services.funded)도 mt4.provision_challenge_account로 LIVE 서버에 발급한다.
@@ -567,6 +568,8 @@ async def send_account_issued_mail(session: AsyncSession, job: Job) -> dict | No
     account = await session.get(TradingAccount, _account_id(job))
     if account is None or account.provision_status != orders.DONE or account.password_encrypted is None:
         return {"skipped": True}
+    if account.status == "CANCELLED":
+        return {"skipped": "cancelled"}  # 메일이 나가기 전에 관리자가 주문을 취소했다
     user = await session.get(User, account.user_id)
     challenge = await session.get(Challenge, account.challenge_id) if account.challenge_id else None
     sent = await notify.to_user(
@@ -610,17 +613,43 @@ async def send_order_result_mail(session: AsyncSession, job: Job) -> dict | None
             },
             meta={"order_id": order.id},
         )
-    if order.refunded_quantity > 0:
+    # 관리자가 취소한 계좌(provision_status = DONE)는 여기서 빼고 취소 메일로 따로 안내한다.
+    accounts = (await orders.order_accounts(session, [order.id])).get(order.id, [])
+    failed = [a for a in accounts if a.provision_status == "FAILED"]
+    if failed:
         result["refunded"] = await notify.to_user(
             session, sender, user, "challenge_order_refunded",
             {
                 "challenge_name": name,
-                "quantity": order.refunded_quantity,
-                "amount": notify.amount_text(order.refunded_amount),
+                "quantity": len(failed),
+                "amount": notify.amount_text(sum((a.unit_price for a in failed), Decimal(0))),
             },
             meta={"order_id": order.id},
         )
     return result
+
+
+@jobs.handler(orders.ORDER_CANCELLED_MAIL_JOB)
+async def send_order_cancelled_mail(session: AsyncSession, job: Job) -> dict | None:
+    """관리자가 대회 시작 전 주문을 취소·환불했을 때. 수량·금액은 그때 취소한 계좌 기준."""
+    order = await session.get(ChallengeOrder, str(job.payload.get("order_id") or ""))
+    user = await session.get(User, order.user_id) if order else None
+    if order is None or user is None:
+        return {"skipped": True}
+    challenge = await session.get(Challenge, order.challenge_id)
+    logins = job.payload.get("mt4_logins") or []
+    sent = await notify.to_user(
+        session, get_email_sender(), user, "challenge_order_cancelled",
+        {
+            "order_id": order.id,
+            "challenge_name": challenge.name if challenge else order.product_name,
+            "quantity": job.payload.get("quantity"),
+            "mt4_logins": ", ".join(str(login) for login in logins),
+            "amount": notify.amount_text(job.payload.get("amount")),
+        },
+        meta={"order_id": order.id},
+    )
+    return {"sent": sent}
 
 
 @jobs.handler(funded.ISSUED_MAIL_JOB)

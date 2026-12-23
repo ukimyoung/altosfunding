@@ -167,6 +167,7 @@ async def build(
                 TradingAccount.challenge_id.in_(list(by_id)),
                 TradingAccount.tier == "CHALLENGE",
                 TradingAccount.provision_status == "DONE",
+                TradingAccount.status != "CANCELLED",  # 대회 시작 전에 취소·환불한 계좌
                 TradingAccount.mt4_login.is_not(None),
             )
         )
