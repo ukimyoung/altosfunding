@@ -21,7 +21,7 @@ import { FundedProductPage } from './pages/products/FundedProductPage';
 import { LiveProductPage } from './pages/products/LiveProductPage';
 import { DemoProductPage } from './pages/products/DemoProductPage';
 import { RulesetManagementPage } from './pages/products/RulesetManagementPage';
-import { LiveAccountPage } from './pages/accounts/LiveAccountPage';
+// import { LiveAccountPage } from './pages/accounts/LiveAccountPage';
 import { DemoAccountPage } from './pages/accounts/DemoAccountPage';
 import { PurchaseHistoryPage } from './pages/purchases/PurchaseHistoryPage';
 import { RevenuePage } from './pages/revenue/RevenuePage';
@@ -161,10 +161,11 @@ export const router = createBrowserRouter([
         path: appPath(ROUTE_BY_PAGE_ID['funded-account']),
         Component: AccountManagementPage,
       },
-      {
-        path: appPath(ROUTE_BY_PAGE_ID['live-account']),
-        Component: LiveAccountPage,
-      },
+      // 라이브 계좌관리는 사용하지 않아 메뉴와 함께 숨김 (2026-12-24 사용자 요청)
+      // {
+      //   path: appPath(ROUTE_BY_PAGE_ID['live-account']),
+      //   Component: LiveAccountPage,
+      // },
       {
         path: appPath(ROUTE_BY_PAGE_ID['demo-account']),
         Component: DemoAccountPage,

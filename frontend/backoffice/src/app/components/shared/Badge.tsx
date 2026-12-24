@@ -7,11 +7,13 @@ export function Badge({
   bg,
   color,
   border,
+  fontSize = 10,
 }: {
   label: string;
   bg: string;
   color: string;
   border: string;
+  fontSize?: number;
 }) {
   return (
     <span
@@ -20,7 +22,7 @@ export function Badge({
         alignItems: 'center',
         padding: '2px 8px',
         borderRadius: 9999,
-        fontSize: 10,
+        fontSize,
         fontWeight: 600,
         background: bg,
         color,
@@ -35,15 +37,25 @@ export function Badge({
   );
 }
 
-export function UserTypeBadge({ type, t }: { type: 'VIP' | 'Normal'; t: Tok }) {
+export function UserTypeBadge({
+  type,
+  t,
+  fontSize,
+  normalColor = t.textSec,
+}: {
+  type: 'VIP' | 'Normal';
+  t: Tok;
+  fontSize?: number;
+  normalColor?: string;
+}) {
   return type === 'VIP' ? (
-    <Badge label="VIP" bg={t.accentBg} color={t.accent} border={t.accentBd} />
+    <Badge label="VIP" bg={t.accentBg} color={t.accent} border={t.accentBd} fontSize={fontSize} />
   ) : (
-    <Badge label="일반" bg={t.surface2} color={t.textSec} border={t.border2} />
+    <Badge label="일반" bg={t.surface2} color={normalColor} border={t.border2} fontSize={fontSize} />
   );
 }
 
-export function KycBadge({ status, t }: { status: string; t: Tok }) {
+export function KycBadge({ status, t, fontSize, neutralColor = t.textHint }: { status: string; t: Tok; fontSize?: number; neutralColor?: string }) {
   const m: Record<string, { label: string; bg: string; color: string; border: string }> = {
     APPROVED: {
       label: 'Approved',
@@ -57,13 +69,13 @@ export function KycBadge({ status, t }: { status: string; t: Tok }) {
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
-    Unverified: { label: 'Unverified', bg: t.surface2, color: t.textHint, border: t.border },
+    Unverified: { label: 'Unverified', bg: t.surface2, color: neutralColor, border: t.border },
   };
   const s = m[status] ?? m['Unverified'];
-  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} />;
+  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} fontSize={fontSize} />;
 }
 
-export function StatusBadge({ status, t }: { status: string; t: Tok }) {
+export function StatusBadge({ status, t, fontSize, neutralColor = t.textHint }: { status: string; t: Tok; fontSize?: number; neutralColor?: string }) {
   const m: Record<string, { label: string; bg: string; color: string; border: string }> = {
     Active: {
       label: '활성',
@@ -83,8 +95,8 @@ export function StatusBadge({ status, t }: { status: string; t: Tok }) {
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
-    Withdrawn: { label: '탈퇴', bg: t.surface2, color: t.textHint, border: t.border2 },
+    Withdrawn: { label: '탈퇴', bg: t.surface2, color: neutralColor, border: t.border2 },
   };
-  const s = m[status] ?? { label: status, bg: t.surface2, color: t.textHint, border: t.border };
-  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} />;
+  const s = m[status] ?? { label: status, bg: t.surface2, color: neutralColor, border: t.border };
+  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} fontSize={fontSize} />;
 }
