@@ -98,6 +98,7 @@ def _requests_union(*, payouts: str | None = None):
         cast(null(), String).label("account_holder"),
         DepositRequest.deposit_address.label("deposit_address"),
         DepositRequest.reject_reason_en.label("reject_reason_en"),
+        DepositRequest.received_at.label("received_at"),
     )
     withdrawals = select(
         WithdrawalRequest.id,
@@ -129,6 +130,7 @@ def _requests_union(*, payouts: str | None = None):
         WithdrawalRequest.account_holder,
         cast(null(), String),
         WithdrawalRequest.rejected_reason_en,
+        cast(null(), DateTime(timezone=True)),
     )
     parts = [deposits, withdrawals]
     if payouts:
@@ -167,6 +169,7 @@ def _requests_union(*, payouts: str | None = None):
                 cast(null(), String),
                 cast(null(), String),
                 PayoutRequest.rejected_reason_en,
+                cast(null(), DateTime(timezone=True)),
             )
         if wallet_view:
             stmt = stmt.where(PayoutRequest.status == "EXECUTED")
@@ -209,7 +212,7 @@ def _krw_fields(row, *, mask: bool = False) -> dict:
             "account_number": number,
             "account_holder": row.account_holder,
         }
-    return {
+    fields = {
         "method": "KRW",
         "krw_amount": row.krw_amount,
         "received_krw": row.received_krw,
@@ -217,6 +220,9 @@ def _krw_fields(row, *, mask: bool = False) -> dict:
         "sender_name": row.sender_name,
         "quote_expires_at": _iso(row.quote_expires_at),
     }
+    if not mask:  # 관리자가 승인 때 확인한 통장 입금 시각은 백오피스에만 보여 준다
+        fields["received_at"] = _iso(row.received_at)
+    return fields
 
 
 # ── 웹: 내 거래 내역 ────────────────────────────────────────

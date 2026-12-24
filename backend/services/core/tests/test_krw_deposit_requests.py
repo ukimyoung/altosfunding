@@ -1,6 +1,7 @@
 """원화(KRW) 입금 2단계: 회원 신청·취소, 송금 기한 만료, 관리자 승인 정산·원장."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -234,6 +235,21 @@ def test_approve_late_uses_current_rate(client, krw_on, trader):  # noqa: F811
     row = run_sql("select settled_rate, settled_rate_basis, fee_usdt from core.deposit_requests where id = $1", rid)[0]
     assert row["settled_rate"] == Decimal("1507.50") and row["settled_rate_basis"] == "CURRENT"
     assert row["fee_usdt"] == Decimal("1.98") and _ledger_balanced()
+
+
+def test_received_at_in_admin_history(client, krw_on, trader):  # noqa: F811
+    """승인 때 넣은 통장 입금 시각은 저장되어 백오피스 내역에만 나온다."""
+    rid = _request(client, trader).json()["request_id"]
+    pending = client.get("/api/v1/admin/wallets/requests/pending", headers=krw_on).json()["items"][0]
+    assert pending["received_at"] is None
+
+    at = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=10)
+    assert _approve(client, krw_on, rid, received_krw=151715, received_at=at.isoformat()).status_code == 200
+    assert run_sql("select received_at from core.deposit_requests where id = $1", rid)[0]["received_at"] == at
+    item = client.get("/api/v1/admin/wallets/requests/history", headers=krw_on).json()["items"][0]
+    assert item["display_status"] == "Completed" and datetime.fromisoformat(item["received_at"]) == at
+    mine = client.get("/api/v1/wallets/me/transactions", headers=trader).json()["items"][0]
+    assert mine["id"] == rid and "received_at" not in mine
 
 
 def test_usdt_deposit_unchanged(client, admin_headers, trader):  # noqa: F811
