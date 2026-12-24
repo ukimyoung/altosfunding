@@ -29,6 +29,7 @@ export interface WalletTransaction {
   method?: 'USDT' | 'KRW';
   krw_amount?: number | null;
   received_krw?: number | null;
+  received_at?: string | null; // 승인 때 관리자가 확인한 통장 입금 시각
   requested_usdt?: number | null;
   sender_name?: string | null;
   quote_expires_at?: string | null;

@@ -739,7 +739,14 @@ export function TransactionDetailModal({
                 )}
               </>
             )}
-            <DetailField label="일시" value={formatKstDateTime(transfer.created_at)} t={t} />
+            {isKrwIn && transfer.received_at ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <DetailField label="신청일시" value={formatKstDateTime(transfer.created_at)} t={t} />
+                <DetailField label="통장 입금 일시" value={formatKstDateTime(transfer.received_at)} t={t} />
+              </div>
+            ) : (
+              <DetailField label="신청일시" value={formatKstDateTime(transfer.created_at)} t={t} />
+            )}
           </div>
 
           {isPayout && payoutId != null && (
