@@ -55,7 +55,7 @@ export function UserTypeBadge({
   );
 }
 
-export function KycBadge({ status, t }: { status: string; t: Tok }) {
+export function KycBadge({ status, t, fontSize, neutralColor = t.textHint }: { status: string; t: Tok; fontSize?: number; neutralColor?: string }) {
   const m: Record<string, { label: string; bg: string; color: string; border: string }> = {
     APPROVED: {
       label: 'Approved',
@@ -69,13 +69,13 @@ export function KycBadge({ status, t }: { status: string; t: Tok }) {
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
-    Unverified: { label: 'Unverified', bg: t.surface2, color: t.textHint, border: t.border },
+    Unverified: { label: 'Unverified', bg: t.surface2, color: neutralColor, border: t.border },
   };
   const s = m[status] ?? m['Unverified'];
-  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} />;
+  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} fontSize={fontSize} />;
 }
 
-export function StatusBadge({ status, t }: { status: string; t: Tok }) {
+export function StatusBadge({ status, t, fontSize, neutralColor = t.textHint }: { status: string; t: Tok; fontSize?: number; neutralColor?: string }) {
   const m: Record<string, { label: string; bg: string; color: string; border: string }> = {
     Active: {
       label: '활성',
@@ -95,8 +95,8 @@ export function StatusBadge({ status, t }: { status: string; t: Tok }) {
       color: '#DC2626',
       border: 'rgba(220,38,38,0.2)',
     },
-    Withdrawn: { label: '탈퇴', bg: t.surface2, color: t.textHint, border: t.border2 },
+    Withdrawn: { label: '탈퇴', bg: t.surface2, color: neutralColor, border: t.border2 },
   };
-  const s = m[status] ?? { label: status, bg: t.surface2, color: t.textHint, border: t.border };
-  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} />;
+  const s = m[status] ?? { label: status, bg: t.surface2, color: neutralColor, border: t.border };
+  return <Badge label={s.label} bg={s.bg} color={s.color} border={s.border} fontSize={fontSize} />;
 }

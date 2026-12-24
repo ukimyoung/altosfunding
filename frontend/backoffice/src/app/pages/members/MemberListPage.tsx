@@ -444,14 +444,14 @@ export function MemberListPage() {
 
       <DataTable
         columns={[
-          { key: 'user', label: '유저', width: '21%' },
-          { key: 'userType', label: '회원 등급', width: '8%' },
-          { key: 'nation', label: '국가', width: '8%' },
-          { key: 'kyc', label: 'KYC 상태', width: '9%' },
-          { key: 'accountCount', label: '보유 계좌 수', width: '13%' },
-          { key: 'totalAssets', label: '총 자산', width: '11%' },
-          { key: 'regDate', label: '가입일', width: '12%' },
-          { key: 'lastLogin', label: '최종 로그인', width: '10%' },
+          { key: 'user', label: '유저', width: '18.5%' },
+          { key: 'userType', label: '회원 등급', width: '7%' },
+          { key: 'nation', label: '국가', width: '7%' },
+          { key: 'kyc', label: 'KYC 상태', width: '8.5%' },
+          { key: 'accountCount', label: '보유 계좌 수', width: '10.5%' },
+          { key: 'totalAssets', label: '총 자산', width: '10.5%' },
+          { key: 'regDate', label: '가입일', width: '15%' },
+          { key: 'lastLogin', label: '최종 로그인', width: '15%' },
           { key: 'status', label: '상태' },
         ]}
         rows={visibleMembers}
@@ -459,7 +459,7 @@ export function MemberListPage() {
         rowKey={(m) => m.id}
         onRowClick={(m) => navigate(getMemberDetailRoute(m.id))}
         rowStyle={(_, i, isHovered) => ({
-          height: 56,
+          height: 76,
           background: isHovered ? t.surface2 : 'transparent',
           borderBottom: i < visibleMembers.length - 1 ? `1px solid ${t.border}` : 'none',
           cursor: 'pointer',
@@ -472,14 +472,14 @@ export function MemberListPage() {
           borderRadius: 12,
           overflow: 'hidden',
         }}
-        tableStyle={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
+        tableStyle={{ width: '100%', minWidth: 1080, borderCollapse: 'collapse', tableLayout: 'fixed' }}
         headerRowStyle={{
           background: t.surface2,
           height: 40,
           borderBottom: `1px solid ${t.border}`,
         }}
         headerCellStyle={{
-          padding: '0 16px',
+          padding: '0 12px',
           textAlign: 'left',
           fontSize: 10,
           fontWeight: 600,
@@ -521,12 +521,12 @@ export function MemberListPage() {
         }
         rowRenderer={(m: MemberRow) => (
           <>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span
                   style={{
-                    fontSize: 12,
-                    fontWeight: 500,
+                    fontSize: 14,
+                    fontWeight: 600,
                     color: t.text,
                     fontFamily: "'DM Sans',sans-serif",
                     overflow: 'hidden',
@@ -538,20 +538,18 @@ export function MemberListPage() {
                 </span>
                 <span
                   style={{
-                    fontSize: 10,
-                    color: t.textHint,
+                    fontSize: 12,
+                    color: t.text,
                     fontFamily: "'DM Sans',sans-serif",
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {m.email}
                 </span>
                 <span
                   style={{
-                    fontSize: 10,
-                    color: t.textHint,
+                    fontSize: 12,
+                    color: t.text,
                     fontFamily: "'DM Mono',monospace",
                     whiteSpace: 'nowrap',
                   }}
@@ -565,7 +563,7 @@ export function MemberListPage() {
                     style={{
                       padding: '1px 6px',
                       borderRadius: 999,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: 600,
                       background: 'rgba(217,119,6,0.12)',
                       color: '#D97706',
@@ -582,7 +580,7 @@ export function MemberListPage() {
                       style={{
                         padding: '1px 6px',
                         borderRadius: 999,
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: 600,
                         background: 'rgba(107,114,128,0.14)',
                         color: '#6B7280',
@@ -596,61 +594,61 @@ export function MemberListPage() {
                 ) : null}
               </div>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
-              <UserTypeBadge type={m.userType} t={t} />
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
+              <UserTypeBadge type={m.userType} t={t} fontSize={11} normalColor={t.text} />
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
               <span
-                style={{ fontSize: 12, color: t.textSec, fontFamily: "'Noto Sans KR',sans-serif" }}
+                style={{ fontSize: 13, color: t.text, fontFamily: "'Noto Sans KR',sans-serif" }}
               >
                 {m.nation}
               </span>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
-              <KycBadge status={m.kyc} t={t} />
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
+              <KycBadge status={m.kyc} t={t} fontSize={11} neutralColor={t.text} />
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
-              <span style={{ fontSize: 11, color: t.textSec, fontFamily: "'DM Mono',monospace" }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
+              <span style={{ fontSize: 13, wordBreak: 'keep-all', color: t.text, fontFamily: "'DM Mono',monospace" }}>
                 {m.accountCount}
               </span>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
-              <span style={{ fontSize: 11, color: t.textSec, fontFamily: "'DM Mono',monospace" }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
+              <span style={{ fontSize: 13, color: t.text, fontFamily: "'DM Mono',monospace" }}>
                 {m.totalAssets}
               </span>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span
                   style={{
-                    fontSize: 11,
-                    color: t.textSec,
+                    fontSize: 12,
+                    color: t.text,
                     fontFamily: "'DM Mono',monospace",
                     whiteSpace: 'nowrap',
                   }}
                 >
                   {m.regDate}
                 </span>
-                <span style={{ fontSize: 9, color: t.textHint }}>(GMT +9)</span>
+                <span style={{ fontSize: 11, color: t.text }}>(GMT +9)</span>
               </div>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span
                   style={{
-                    fontSize: 11,
-                    color: t.textSec,
+                    fontSize: 12,
+                    color: t.text,
                     fontFamily: "'DM Mono',monospace",
                     whiteSpace: 'nowrap',
                   }}
                 >
                   {m.lastLogin}
                 </span>
-                <span style={{ fontSize: 9, color: t.textHint }}>(GMT +9)</span>
+                <span style={{ fontSize: 11, color: t.text }}>(GMT +9)</span>
               </div>
             </td>
-            <td style={{ padding: '0 16px', verticalAlign: 'middle' }}>
-              <StatusBadge status={m.status} t={t} />
+            <td style={{ padding: '6px 12px', verticalAlign: 'middle' }}>
+              <StatusBadge status={m.status} t={t} fontSize={11} neutralColor={t.text} />
             </td>
           </>
         )}

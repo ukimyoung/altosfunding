@@ -641,6 +641,8 @@ export function MemberDetailPage() {
                 `Email : ${member.email}`,
                 `가입일: ${member.regDate}`,
                 ...(user?.partner_member_id ? [`제휴사 Member ID : ${user.partner_member_id}`] : []),
+                // 잔고 = 통합 지갑 잔액 (회원 목록의 총 자산과 같은 값)
+                ...(user ? [`잔고 : ${formatUsdMoney(user.total_assets)}`] : []),
                 ...(isWithdrawn ? [`탈퇴일: ${formatMemberDate(user?.withdrawn_at)}`] : []),
               ].map(
                 (info, i) => (
