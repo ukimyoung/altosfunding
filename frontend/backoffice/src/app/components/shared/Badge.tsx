@@ -7,11 +7,13 @@ export function Badge({
   bg,
   color,
   border,
+  fontSize = 10,
 }: {
   label: string;
   bg: string;
   color: string;
   border: string;
+  fontSize?: number;
 }) {
   return (
     <span
@@ -20,7 +22,7 @@ export function Badge({
         alignItems: 'center',
         padding: '2px 8px',
         borderRadius: 9999,
-        fontSize: 10,
+        fontSize,
         fontWeight: 600,
         background: bg,
         color,
@@ -35,11 +37,21 @@ export function Badge({
   );
 }
 
-export function UserTypeBadge({ type, t }: { type: 'VIP' | 'Normal'; t: Tok }) {
+export function UserTypeBadge({
+  type,
+  t,
+  fontSize,
+  normalColor = t.textSec,
+}: {
+  type: 'VIP' | 'Normal';
+  t: Tok;
+  fontSize?: number;
+  normalColor?: string;
+}) {
   return type === 'VIP' ? (
-    <Badge label="VIP" bg={t.accentBg} color={t.accent} border={t.accentBd} />
+    <Badge label="VIP" bg={t.accentBg} color={t.accent} border={t.accentBd} fontSize={fontSize} />
   ) : (
-    <Badge label="일반" bg={t.surface2} color={t.textSec} border={t.border2} />
+    <Badge label="일반" bg={t.surface2} color={normalColor} border={t.border2} fontSize={fontSize} />
   );
 }
 

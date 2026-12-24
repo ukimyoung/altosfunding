@@ -101,7 +101,8 @@ export const NAV: NavSection[] = [
         children: [
           { id: 'challenge-account', label: '챌린지 계좌관리' },
           { id: 'funded-account', label: '펀디드 계좌관리' },
-          { id: 'live-account', label: '라이브 계좌관리' },
+          // 사용하지 않는 메뉴라 숨김 (2026-12-24 사용자 요청)
+          // { id: 'live-account', label: '라이브 계좌관리' },
           { id: 'demo-account', label: '데모 계좌관리' },
         ],
       },

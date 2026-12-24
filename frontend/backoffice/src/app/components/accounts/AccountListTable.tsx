@@ -1,7 +1,8 @@
 import type { AccountStatus, AccountTier, AdminAccount } from '@/api/account';
 import type React from 'react';
+import { Fragment } from 'react';
 import type { Account } from '../../types/account';
-import { tok } from '../../theme/tokens';
+import { tok, type Tok } from '../../theme/tokens';
 import { DataTable } from '../shared/DataTable';
 import { UserTypeBadge } from '../shared/Badge';
 import { AcctStatusBadge } from './AccountStatusBadge';
@@ -43,6 +44,26 @@ interface AccountListTableProps {
   context?: 'management' | 'memberDetail';
   onRowClick?: (row: AccountListTableRow) => void;
 }
+
+// 목록 글씨 크기·색. 계좌관리 화면(챌린지·펀디드·데모)은 크고 진하게(2026-12-24 사용자 요청),
+// 회원 상세의 계좌 목록은 기존 크기를 유지한다.
+type CellStyle = {
+  accountNumber: number;
+  member: number;
+  memberOpacity: number;
+  value: number;
+  period: number;
+  demoValue: number;
+  date: number;
+  badge: number;
+  color: string;
+  padding: string;
+};
+
+const getCellStyle = (context: AccountListTableProps['context'], t: Tok): CellStyle =>
+  context === 'memberDetail'
+    ? { accountNumber: 11, member: 10, memberOpacity: 0.72, value: 11, period: 9.5, demoValue: 13, date: 12, badge: 10, color: t.textSec, padding: '0 16px' }
+    : { accountNumber: 13, member: 12, memberOpacity: 1, value: 13, period: 12, demoValue: 14, date: 13, badge: 11, color: t.text, padding: '0 12px' };
 
 const display = (value: unknown) =>
   value === undefined || value === null || value === '' ? emptyValue : String(value);
@@ -206,6 +227,22 @@ const getColumns = (tier: AccountTier, context: AccountListTableProps['context']
     ];
   }
 
+  if (!isMemberDetail) {
+    // 글씨를 키운 만큼 계좌번호·기간·상태 열을 넓힌 비율
+    const isChallenge = tier === 'CHALLENGE';
+    return [
+      { key: 'account', label: '계좌번호', width: '15%' },
+      { key: 'userType', label: '회원 등급', width: '7%' },
+      { key: 'type', label: '계좌 유형', width: '9%' },
+      { key: 'balance', label: '잔고', width: '10.5%' },
+      { key: 'capital', label: isChallenge ? '자본금' : '펀디드 자본금', width: '10.5%' },
+      { key: 'profit', label: '수익', width: '10%' },
+      { key: 'profitRate', label: '수익률', width: '8%' },
+      { key: 'period', label: isChallenge ? '챌린지 기간' : '펀디드 시작일', width: '20.5%' },
+      { key: 'status', label: '상태', width: '9.5%' },
+    ];
+  }
+
   return tier === 'CHALLENGE'
     ? [
         { key: 'account', label: '계좌번호', width: '13%' },
@@ -243,6 +280,7 @@ export function AccountListTable({
 }: AccountListTableProps) {
   const t = tok(dark);
   const rows = accounts.map(toAccountListTableRow);
+  const cell = getCellStyle(context, t);
 
   return (
     <DataTable
@@ -252,7 +290,7 @@ export function AccountListTable({
       rowKey={(row) => `${row.id}-${row.mt4Login ?? ''}`}
       onRowClick={onRowClick}
       rowStyle={(_, index, isHovered) => ({
-        height: 56,
+        height: context === 'memberDetail' ? 56 : 68,
         background: isHovered ? t.surface2 : 'transparent',
         borderBottom: index < rows.length - 1 ? `1px solid ${t.border}` : 'none',
         cursor: onRowClick ? 'pointer' : 'default',
@@ -264,14 +302,14 @@ export function AccountListTable({
         borderRadius: 12,
         overflow: 'hidden',
       }}
-      tableStyle={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
+      tableStyle={{ width: '100%', minWidth: context === 'memberDetail' ? undefined : 1080, borderCollapse: 'collapse', tableLayout: 'fixed' }}
       headerRowStyle={{
         background: t.surface2,
         height: 40,
         borderBottom: `1px solid ${t.border}`,
       }}
       headerCellStyle={{
-        padding: '0 16px',
+        padding: cell.padding,
         textAlign: 'left',
         fontSize: 10,
         fontWeight: 600,
@@ -293,7 +331,7 @@ export function AccountListTable({
             <LiveRow
               row={row}
               text={t.text}
-              textSec={t.textSec}
+              cell={cell}
             />
           );
         }
@@ -303,73 +341,76 @@ export function AccountListTable({
             <DemoRow
               row={row}
               text={t.text}
-              textSec={t.textSec}
+              cell={cell}
             />
           );
         }
 
-        return <ChallengeFundedRow row={row} tier={tier} t={t} />;
+        return <ChallengeFundedRow row={row} t={t} cell={cell} />;
       }}
     />
   );
 }
 
-function AccountCell({ row }: { row: AccountListTableRow }) {
+function AccountCell({ row, cell }: { row: AccountListTableRow; cell: CellStyle }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <span style={{ fontSize: 11, fontFamily: "'DM Mono',monospace", color: 'inherit' }}>
+      <span style={{ fontSize: cell.accountNumber, fontFamily: "'DM Mono',monospace", color: 'inherit' }}>
         {row.accountNumber}
       </span>
-      <span style={{ fontSize: 10, color: 'inherit', opacity: 0.72 }}>{row.user}</span>
-      <span style={{ fontSize: 10, color: 'inherit', opacity: 0.72 }}>{row.email}</span>
+      <span style={{ fontSize: cell.member, color: 'inherit', opacity: cell.memberOpacity, overflowWrap: 'anywhere' }}>{row.user}</span>
+      <span style={{ fontSize: cell.member, color: 'inherit', opacity: cell.memberOpacity, overflowWrap: 'anywhere' }}>
+        {/* 칸이 좁으면 @ 앞에서 줄을 바꾼다 */}
+        {row.email.split('@').map((part, i) => (i === 0 ? part : <Fragment key={i}><wbr />@{part}</Fragment>))}
+      </span>
     </div>
   );
 }
 
 function ChallengeFundedRow({
   row,
-  tier,
   t,
+  cell,
 }: {
   row: AccountListTableRow;
-  tier: AccountTier;
-  t: ReturnType<typeof tok>;
+  t: Tok;
+  cell: CellStyle;
 }) {
   return (
     <>
-      <td style={{ padding: '0 16px', color: t.text }}>
-        <AccountCell row={row} />
+      <td style={{ padding: cell.padding, color: t.text }}>
+        <AccountCell row={row} cell={cell} />
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <UserTypeBadge type={row.userType} t={t} />
+      <td style={{ padding: cell.padding }}>
+        <UserTypeBadge type={row.userType} t={t} fontSize={cell.badge} normalColor={cell.color} />
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <span style={{ fontSize: 11, fontFamily: "'DM Mono',monospace", color: t.textSec }}>
+      <td style={{ padding: cell.padding }}>
+        <span style={{ fontSize: cell.value, fontFamily: "'DM Mono',monospace", color: cell.color }}>
           {row.accountType}
         </span>
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <span style={{ fontSize: 11, fontFamily: "'DM Mono',monospace", color: t.textSec }}>
+      <td style={{ padding: cell.padding }}>
+        <span style={{ fontSize: cell.value, fontFamily: "'DM Mono',monospace", color: cell.color }}>
           {row.balance}
         </span>
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <span style={{ fontSize: 11, fontFamily: "'DM Mono',monospace", color: t.textSec }}>
+      <td style={{ padding: cell.padding }}>
+        <span style={{ fontSize: cell.value, fontFamily: "'DM Mono',monospace", color: cell.color }}>
           {row.capital}
         </span>
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <PerformanceText value={row.profit} positive={row.profitPos} />
+      <td style={{ padding: cell.padding }}>
+        <PerformanceText value={row.profit} positive={row.profitPos} fontSize={cell.value} />
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <PerformanceText value={row.profitRate} positive={row.profitPos} />
+      <td style={{ padding: cell.padding }}>
+        <PerformanceText value={row.profitRate} positive={row.profitPos} fontSize={cell.value} />
       </td>
-      <td style={{ padding: '0 16px' }}>
+      <td style={{ padding: cell.padding }}>
         <span
           style={{
-            fontSize: 9.5,
+            fontSize: cell.period,
             fontFamily: "'DM Mono',monospace",
-            color: t.textSec,
+            color: cell.color,
             whiteSpace: 'nowrap',
           }}
         >
@@ -386,8 +427,8 @@ function ChallengeFundedRow({
           })()}
         </span>
       </td>
-      <td style={{ padding: '0 16px' }}>
-        <AcctStatusBadge status={row.status} />
+      <td style={{ padding: cell.padding }}>
+        <AcctStatusBadge status={row.status} fontSize={cell.badge} />
       </td>
     </>
   );
@@ -396,22 +437,22 @@ function ChallengeFundedRow({
 function LiveRow({
   row,
   text,
-  textSec,
+  cell,
 }: {
   row: AccountListTableRow;
   text: string;
-  textSec: string;
+  cell: CellStyle;
 }) {
   return (
     <>
-      <td style={{ padding: '0 16px', color: text }}>
-        <AccountCell row={row} />
+      <td style={{ padding: cell.padding, color: text }}>
+        <AccountCell row={row} cell={cell} />
       </td>
-      <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace" }}>
+      <td style={{ padding: cell.padding, fontSize: cell.demoValue, color: text, fontFamily: "'DM Mono', monospace" }}>
         {row.balance}
       </td>
-      <DateCell value={row.issuedDate} color={textSec} />
-      <StatusCell status={row.status} />
+      <DateCell value={row.issuedDate} cell={cell} />
+      <StatusCell status={row.status} cell={cell} />
     </>
   );
 }
@@ -419,41 +460,41 @@ function LiveRow({
 function DemoRow({
   row,
   text,
-  textSec,
+  cell,
 }: {
   row: AccountListTableRow;
   text: string;
-  textSec: string;
+  cell: CellStyle;
 }) {
   return (
     <>
-      <td style={{ padding: '0 16px', color: text }}>
-        <AccountCell row={row} />
+      <td style={{ padding: cell.padding, color: text }}>
+        <AccountCell row={row} cell={cell} />
       </td>
       {/* 현재잔고 열 숨김 (데모 계좌 잔고 미수집, 2026-12-02)
-      <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace" }}>
+      <td style={{ padding: cell.padding, fontSize: cell.demoValue, color: text, fontFamily: "'DM Mono', monospace" }}>
         {row.currentBalance}
       </td>
       */}
-      <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace" }}>
+      <td style={{ padding: cell.padding, fontSize: cell.demoValue, color: text, fontFamily: "'DM Mono', monospace" }}>
         {row.initialBalance}
       </td>
-      <td style={{ padding: '0 16px', fontSize: 13, color: text, fontFamily: "'DM Mono', monospace", fontWeight: 600 }}>
+      <td style={{ padding: cell.padding, fontSize: cell.demoValue, color: text, fontFamily: "'DM Mono', monospace", fontWeight: 600 }}>
         {row.leverage}
       </td>
-      <DateCell value={row.issuedDate} color={textSec} />
-      <StatusCell status={row.status} />
+      <DateCell value={row.issuedDate} cell={cell} />
+      <StatusCell status={row.status} cell={cell} />
     </>
   );
 }
 
-function DateCell({ value, color }: { value: string; color: string }) {
+function DateCell({ value, cell }: { value: string; cell: CellStyle }) {
   return (
     <td
       style={{
-        padding: '0 16px',
-        fontSize: 12,
-        color,
+        padding: cell.padding,
+        fontSize: cell.date,
+        color: cell.color,
         fontFamily: "'DM Mono', monospace",
         whiteSpace: 'nowrap',
       }}
@@ -463,19 +504,19 @@ function DateCell({ value, color }: { value: string; color: string }) {
   );
 }
 
-function StatusCell({ status }: { status: string }) {
+function StatusCell({ status, cell }: { status: string; cell: CellStyle }) {
   return (
-    <td style={{ padding: '0 16px' }}>
-      <AcctStatusBadge status={status} />
+    <td style={{ padding: cell.padding }}>
+      <AcctStatusBadge status={status} fontSize={cell.badge} />
     </td>
   );
 }
 
-function PerformanceText({ value, positive }: { value: string; positive: boolean }) {
+function PerformanceText({ value, positive, fontSize }: { value: string; positive: boolean; fontSize: number }) {
   return (
     <span
       style={{
-        fontSize: 11,
+        fontSize,
         fontFamily: "'DM Mono',monospace",
         color: positive ? '#16A34A' : '#DC2626',
       }}
